@@ -33,7 +33,7 @@ import (
 
 // Set by the release workflow; local builds keep the dev defaults.
 var (
-	version = "v0.4.5"
+	version = "v0.5.0-dev"
 	commit  = "unknown"
 )
 

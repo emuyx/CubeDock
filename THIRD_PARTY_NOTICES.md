@@ -66,8 +66,9 @@ CubeDock 不代表或隶属于任何权利人，也不附带游戏客户端、�
 ## 许可义务摘要
 
 1. 自用、不对外分发：保持仓库内许可文件完整即可；
-2. 分发 CubeDock 二进制：随包提供 `LICENSE`、`NOTICE`、本文件与 `licenses/`
-   目录（含 MIT/BSD/Apache 文本和 vendored 组件的 LICENSE 副本）；
+2. 分发 CubeDock 二进制：随包提供 `THIRD_PARTY_NOTICES.txt`。该文件由
+   `scripts/package_release.py` 从 `LICENSE`、`NOTICE`、本文件和 `licenses/`
+   目录（含 MIT/BSD/Apache 文本和 vendored 组件的 LICENSE 副本）合并生成；
 3. 当前发布包不再包含 AGPL 代码或 `SOURCE/`，无需 AGPL 源码提供义务；
 4. 公开分发前仍建议对 `nemc-tan-lobby-solver` 的来源与许可做法律复核。
 

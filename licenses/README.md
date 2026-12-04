@@ -10,8 +10,9 @@ in CubeDock binaries and the embedded web console.
 - `BSD-3-Clause.txt` — BSD 3-Clause License
 - `Apache-2.0.txt` — Apache License 2.0
 
-Vendored license files are copied next to this README under `vendored/` when a
-release package is built.
+Vendored license files are merged into the release's single
+`THIRD_PARTY_NOTICES.txt` when a release package is built; this directory keeps
+the source copies.
 
 ## Components
 
@@ -71,9 +72,11 @@ or official game assets.
 
 ## Distribution
 
-When distributing a CubeDock binary, include this directory (and the vendored
-license files) together with `LICENSE`, `NOTICE` and
-`THIRD_PARTY_NOTICES.md`. No AGPL source offer is required for the current
+Release archives built by `scripts/package_release.py` contain only the
+CubeDock executable and one consolidated `THIRD_PARTY_NOTICES.txt`. That file
+combines `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and this directory
+(including the vendored license files). The repository keeps this directory as
+the authoritative source. No AGPL source offer is required for the current
 authentication implementation.
 
 This is an engineering record, not legal advice; have counsel review before a
