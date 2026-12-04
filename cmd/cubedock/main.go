@@ -27,7 +27,6 @@ import (
 	"github.com/emuyx/cubedock/internal/fileutil"
 	"github.com/emuyx/cubedock/internal/platform"
 	"github.com/emuyx/cubedock/internal/server"
-	"github.com/emuyx/cubedock/internal/tui"
 )
 
 // Set by the release workflow; local builds keep the dev defaults.
@@ -166,27 +165,14 @@ func run() error {
 	address := fmt.Sprintf("http://127.0.0.1:%d", cfg.WebPort)
 	localURL := address + "/"
 	addresses := console.IPv4Addresses()
-	lanURLs := make([]string, 0, len(addresses))
-	for _, ip := range addresses {
-		lanURLs = append(lanURLs, fmt.Sprintf("http://%s:%d/", ip.String(), cfg.WebPort))
-	}
 
-	// The TUI is the default view on an interactive terminal. It coexists with
-	// the web console: both drive the same Manager. Redirected output, CI and
-	// dumb terminals keep the plain banner and log stream.
-	useTUI := tui.Enabled()
-	printPlainStatus := func() {
-		console.Banner(os.Stdout, version, commit)
-		console.URLs(os.Stdout, cfg.WebPort, addresses)
-		fmt.Println("管理员账号：", admin.Username())
-		if admin.NeedsSetup() {
-			fmt.Println("管理员账户尚未创建：请打开控制台，按页面提示设置账号和密码。")
-		} else {
-			fmt.Println("管理员密码：已设置。忘记密码需停止程序后备份并删除 admin.json，重启后在控制台重新初始化。")
-		}
-	}
-	if !useTUI {
-		printPlainStatus()
+	console.Banner(os.Stdout, version, commit)
+	console.URLs(os.Stdout, cfg.WebPort, addresses)
+	fmt.Println("管理员账号：", admin.Username())
+	if admin.NeedsSetup() {
+		fmt.Println("管理员账户尚未创建：请打开控制台，按页面提示设置账号和密码。")
+	} else {
+		fmt.Println("管理员密码：已设置。忘记密码需停止程序后备份并删除 admin.json，重启后在控制台重新初始化。")
 	}
 	if !*headless {
 		_ = opener.OpenURL(localURL)
@@ -233,29 +219,7 @@ func run() error {
 		}
 	}()
 
-	if useTUI {
-		err := tui.Run(runCtx, tui.Options{
-			Manager:        manager,
-			Version:        version,
-			Commit:         commit,
-			AdminName:      admin.Username(),
-			SetupRequired:  admin.NeedsSetup(),
-			LocalURL:       localURL,
-			LANURLs:        lanURLs,
-			OpenURL:        func(url string) { _ = opener.OpenURL(url) },
-			CreateAdmin:    admin.CompleteSetup,
-			ChangePassword: admin.ChangePassword,
-		})
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "终端控制台不可用：", err)
-			if runCtx.Err() == nil {
-				printPlainStatus()
-				<-runCtx.Done()
-			}
-		}
-	} else {
-		<-runCtx.Done()
-	}
+	<-runCtx.Done()
 
 	eng.Stop(10 * time.Second)
 	shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)

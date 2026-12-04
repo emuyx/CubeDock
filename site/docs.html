@@ -167,14 +167,16 @@
             <li><strong>转服模式</strong>：玩家先进入本地 limbo 虚空世界，预加载资源包并显示表单，再直连目标服务器。</li>
           </ul>
           <p>
-            当前版本还提供终端控制台（TUI）、多配置方案、每账号独立房间 runtime、账号头像、房间卡片与网易大厅二维码、
+            v0.4.5 稳定版还提供终端控制台（TUI）；`main` 开发版已改用 CLI。
+            此外还有多配置方案、每账号独立房间 runtime、账号头像、房间卡片与网易大厅二维码、
             玩家列表区分（已进服务器 / 仅加入房间）、自动刷新开关、空闲账号保活、可选本地保存密码、
             房间侧踢人、房间标签、准入等级、网易房间成员列表、手动好友申请和第一方认证链。
           </p>
           <div class="doc-callout doc-note">
             <strong>版本提示：</strong>本文档对应当前稳定版 v0.4.5；下载按钮指向 Releases。
             TUI、网易手游、4399 手游和账号起名等功能均已包含在 v0.4.5 稳定版中。
-            <code>main</code> 分支当前为开发版 v0.5.0-dev，包含尚未正式发布的新改动。
+            <code>main</code> 分支当前为开发版 v0.5.0-dev，已移除 TUI 并改用 CLI，
+            包含尚未正式发布的新改动。
             普通用户也可以从
             <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain" target="_blank" rel="noreferrer">GitHub Actions 的测试版构建</a>
             下载 artifacts，解压方式与稳定版相同；只是可能不稳定，长期使用仍推荐 Releases。
@@ -232,6 +234,13 @@
 
         <section id="tui" class="doc-section reveal">
           <h2>终端控制台（TUI）</h2>
+          <div class="doc-callout doc-note">
+            <strong>版本差异：</strong>v0.4.5 稳定版包含 TUI；<code>main</code>
+            开发版（v0.5.x）已移除 TUI，改用非交互式 CLI
+            （<code>cubedock status</code>、<code>rooms</code>、<code>logs</code>、
+            <code>accounts</code>、<code>config</code> 等）。本页 TUI 内容仅适用于
+            v0.4.5 稳定版；浏览器控制台始终可用。
+          </div>
           <p>
             从 v0.4.5 起，在交互式终端里启动时会直接显示字符版控制台；
             浏览器控制台仍然可以同时使用，两边操作同一套房间。
@@ -645,7 +654,7 @@
               <tr><td>房间侧踢人 / 标签 / 准入等级</td><td>✅ 实机验证（踢人依赖 dockerB）</td></tr>
               <tr><td>网易房间成员列表</td><td>✅ 实机验证</td></tr>
               <tr><td>手动同意好友申请</td><td>✅ 实机验证</td></tr>
-              <tr><td>终端控制台（TUI）</td><td>✅ 本地测试与 Windows 冒烟；真实终端/输入法待复测</td></tr>
+              <tr><td>终端界面</td><td>v0.4.5 稳定版包含 TUI；<code>main</code> 已移除，改用 CLI</td></tr>
               <tr><td>房间玩家区分 / 自动刷新 / 走秒 / 头像 / 二维码 / 保活 / 本地密码</td><td>✅ 本地测试与 demo 验证</td></tr>
               <tr><td>网易手游会话导入（PE/资料）</td><td>✅ 真实抓包 + 本地端到端探针；同一 sauth 链路已真机开房/进服</td></tr>
               <tr><td>网易手游邮箱/密码直登</td><td>✅ 真机验证：登录 / 开房 / 进服</td></tr>
