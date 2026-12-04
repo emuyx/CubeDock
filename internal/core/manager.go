@@ -33,6 +33,7 @@ const (
 // Event is one console/log line. Room is 1-based and zero for system-wide
 // events; Profile names the room's configuration profile when known.
 type Event struct {
+	Seq     uint64 `json:"seq,omitempty"`
 	Time    string `json:"time"`
 	Source  string `json:"source"`
 	Level   string `json:"level"`
@@ -103,6 +104,7 @@ type Manager struct {
 	status         Status
 	runtimes       map[int]*roomRuntime
 	hosts          map[int]roomHost
+	eventSeq       uint64
 	friendSessions map[int]friendCredentials
 	limbos         map[string]*limboGroup
 	idle           chan struct{}
@@ -323,9 +325,10 @@ func (m *Manager) record(source, message string, debug bool, room int, profile s
 	for _, token := range m.tokens {
 		message = redact.Sanitize(message, token)
 	}
+	m.eventSeq++
 	event := Event{
-		Time: time.Now().Format("15:04:05"), Source: source, Level: level,
-		Message: message, Room: room, Profile: profile,
+		Seq: m.eventSeq, Time: time.Now().Format("15:04:05"),
+		Source: source, Level: level, Message: message, Room: room, Profile: profile,
 	}
 	m.status.Events = append(m.status.Events, event)
 	if len(m.status.Events) > maxEvents {

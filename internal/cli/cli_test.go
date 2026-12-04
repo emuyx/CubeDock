@@ -57,6 +57,10 @@ func testServer(t *testing.T, onStart func(map[string]any)) *httptest.Server {
 			Rooms: []core.RoomStatus{{
 				Phase: "online", RoomID: 12345, Players: 2, Account: "Player",
 			}},
+			Events: []core.Event{
+				{Seq: 1, Time: "12:00:00", Source: "系统", Message: "启动"},
+				{Seq: 2, Time: "12:00:01", Source: "房间", Message: "已在线", Room: 1},
+			},
 		}
 		_ = json.NewEncoder(w).Encode(status)
 	})
@@ -94,6 +98,45 @@ func TestStatus(t *testing.T) {
 	if !strings.Contains(text, "阶段: online") || !strings.Contains(text, "账号: 1") ||
 		!strings.Contains(text, "房间 12345") {
 		t.Fatalf("unexpected output:\n%s", text)
+	}
+}
+
+func TestLogsRoomFilter(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"logs", "--room", "1", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "已在线") || strings.Contains(text, "启动") {
+		t.Fatalf("unexpected filtered logs:\n%s", text)
+	}
+}
+
+func TestLogsJSON(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"logs", "--json", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var events []core.Event
+	if err := json.Unmarshal([]byte(out.String()), &events); err != nil {
+		t.Fatalf("json logs: %v\n%s", err, out.String())
+	}
+	if len(events) != 2 || events[1].Seq != 2 {
+		t.Fatalf("unexpected events: %#v", events)
 	}
 }
 

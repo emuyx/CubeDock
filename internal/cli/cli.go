@@ -4,6 +4,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,9 +13,11 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -29,6 +32,7 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   cubedock status [--json] [--url URL] [--data-dir DIR]
   cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
   cubedock diagnostics [--json] [选项]
+  cubedock logs [-f] [--room N] [--limit N] [--json] [选项]
   cubedock backup [--out FILE] [选项]
   cubedock help
 
@@ -38,6 +42,9 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   --username NAME       管理员账号（默认 admin 或 CUBEDOCK_ADMIN_USERNAME）
   --password-stdin      从标准输入读取管理员密码
   --json                输出原始 JSON
+  --follow, -f          持续跟随日志事件
+  --room N             只显示房间 N 的事件（1 起始）
+  --limit N            显示最近 N 条事件（默认 100，最大 300）
   --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）
 
 密码也可以通过 CUBEDOCK_ADMIN_PASSWORD 提供；交互式终端会提示输入。
@@ -52,6 +59,9 @@ type options struct {
 	json          bool
 	out           string
 	help          bool
+	follow        bool
+	limit         int
+	room          int
 	positionals   []string
 }
 
@@ -66,7 +76,7 @@ func Handled(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "status", "rooms", "diagnostics", "backup", "help":
+	case "status", "rooms", "diagnostics", "logs", "backup", "help":
 		return true
 	default:
 		return false
@@ -125,6 +135,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return errors.New("diagnostics 不接受额外参数")
 		}
 		return runDiagnostics(cli, opts, stdout)
+	case "logs":
+		return runLogs(cli, opts, stdout, stderr)
 	case "backup":
 		if len(opts.positionals) != 0 {
 			return errors.New("backup 不接受额外参数")
@@ -183,6 +195,26 @@ func parseOptions(args []string) (options, error) {
 			opts.passwordStdin = true
 		case "--json":
 			opts.json = true
+		case "--follow", "-f":
+			opts.follow = true
+		case "--limit":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.limit, err = strconv.Atoi(value)
+			if err != nil || opts.limit <= 0 {
+				return opts, errors.New("--limit 必须是正整数")
+			}
+		case "--room":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.room, err = strconv.Atoi(value)
+			if err != nil || opts.room < 0 {
+				return opts, errors.New("--room 必须是非负整数")
+			}
 		case "-h", "--help":
 			opts.help = true
 		default:
@@ -387,6 +419,115 @@ func runRooms(c *client, opts options, out io.Writer) error {
 	}
 	actionLabel := map[string]string{"start": "启动", "stop": "停止", "restart": "重连"}[action]
 	fmt.Fprintf(out, "已%s账号 %s（序号 %d）\n", actionLabel, accountLabel(account), account.Index+1)
+	return nil
+}
+
+func runLogs(c *client, opts options, out, stderr io.Writer) error {
+	if len(opts.positionals) != 0 {
+		return errors.New("logs 不接受额外参数")
+	}
+	limit := opts.limit
+	if limit == 0 {
+		limit = 100
+	}
+	if limit > 300 {
+		limit = 300
+	}
+	events, err := fetchEvents(c)
+	if err != nil {
+		return err
+	}
+	filtered := filterEvents(events, opts.room)
+	if len(filtered) > limit {
+		filtered = filtered[len(filtered)-limit:]
+	}
+	if err := printEvents(out, filtered, opts.json); err != nil {
+		return err
+	}
+	if !opts.follow {
+		return nil
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	last := maxEventSeq(events)
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+		events, err := fetchEvents(c)
+		if err != nil {
+			fmt.Fprintf(stderr, "获取日志失败: %v\n", err)
+			continue
+		}
+		var fresh []core.Event
+		for _, event := range filterEvents(events, opts.room) {
+			if event.Seq > last {
+				fresh = append(fresh, event)
+			}
+		}
+		if next := maxEventSeq(events); next > last {
+			last = next
+		}
+		if len(fresh) == 0 {
+			continue
+		}
+		if err := printEvents(out, fresh, opts.json); err != nil {
+			return err
+		}
+	}
+}
+
+func fetchEvents(c *client) ([]core.Event, error) {
+	raw, err := c.do(http.MethodGet, "/api/status", nil)
+	if err != nil {
+		return nil, err
+	}
+	var status core.Status
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return nil, err
+	}
+	return status.Events, nil
+}
+
+func filterEvents(events []core.Event, room int) []core.Event {
+	if room == 0 {
+		return events
+	}
+	filtered := make([]core.Event, 0, len(events))
+	for _, event := range events {
+		if event.Room == room {
+			filtered = append(filtered, event)
+		}
+	}
+	return filtered
+}
+
+func maxEventSeq(events []core.Event) uint64 {
+	var max uint64
+	for _, event := range events {
+		if event.Seq > max {
+			max = event.Seq
+		}
+	}
+	return max
+}
+
+func printEvents(out io.Writer, events []core.Event, asJSON bool) error {
+	if asJSON {
+		return json.NewEncoder(out).Encode(events)
+	}
+	for _, event := range events {
+		room := ""
+		if event.Room > 0 {
+			room = fmt.Sprintf(" (房间 %d)", event.Room)
+		}
+		fmt.Fprintf(out, "%s [%s] %s%s\n", event.Time, event.Source, event.Message, room)
+	}
 	return nil
 }
 
