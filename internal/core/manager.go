@@ -129,7 +129,7 @@ type Manager struct {
 	openRoom     func(context.Context, config.Profile, auth.RoomInfo, func(string)) (roomHost, error)
 	pingFn       func(context.Context, config.Profile) (string, error)
 	claimSession func(string) (*session.Lease, error)
-	startLimboFn func(string, config.Profile, string, *log.Logger, func(string)) (*limboProcess, error)
+	startLimboFn func(string, config.Profile, *log.Logger, func(string)) (*limboProcess, error)
 	pullFn       func(context.Context, config.Profile, string, string) (string, error)
 
 	exit     chan struct{}

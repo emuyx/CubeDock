@@ -1,15 +1,10 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -22,8 +17,6 @@ import (
 )
 
 type limboProcess struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
 	cleanup func()
 	done    chan struct{}
 	once    sync.Once
@@ -51,36 +44,6 @@ func (l *limboLease) Release() {
 		return
 	}
 	l.once.Do(func() { l.manager.releaseLimbo(l.profileID) })
-}
-
-func limboExecutable(limboPath string) (string, error) {
-	path := strings.TrimSpace(limboPath)
-	if path == "" {
-		exe, err := os.Executable()
-		if err != nil {
-			return "", err
-		}
-		name := "limbo"
-		if runtime.GOOS == "windows" {
-			name += ".exe"
-		}
-		path = filepath.Join(filepath.Dir(exe), name)
-	}
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return "", fmt.Errorf("limbo 路径无效: %w", err)
-	}
-	if runtime.GOOS == "windows" && strings.HasPrefix(filepath.VolumeName(absolute), `\\`) {
-		return "", fmt.Errorf("limbo 路径不能是网络共享")
-	}
-	info, err := os.Stat(absolute)
-	if err != nil {
-		return "", fmt.Errorf("未找到 limbo 辅助进程 %s: %w", absolute, err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("limbo 路径不是普通文件: %s", absolute)
-	}
-	return absolute, nil
 }
 
 func safeProfileID(id string) string {
@@ -122,120 +85,10 @@ func EnsureLimboPacksDir(dataDir string, profile config.Profile) (string, error)
 	return dir, nil
 }
 
-// limboOutput splits limbo's stdout/stderr into log lines and forwards selected
-// lines to the console event stream.
-type limboOutput struct {
-	logger *log.Logger
-	mu     sync.Mutex
-	buf    []byte
-	onLine func(string)
-}
-
-func (o *limboOutput) Write(p []byte) (int, error) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	o.buf = append(o.buf, p...)
-	for {
-		index := bytes.IndexByte(o.buf, '\n')
-		if index < 0 {
-			break
-		}
-		line := strings.TrimSpace(string(o.buf[:index]))
-		o.buf = o.buf[index+1:]
-		if line == "" {
-			continue
-		}
-		if o.logger != nil {
-			o.logger.Print(line)
-		}
-		if o.onLine != nil {
-			o.onLine(line)
-		}
-	}
-	if len(o.buf) > 64*1024 {
-		o.buf = o.buf[len(o.buf)-64*1024:]
-	}
-	return len(p), nil
-}
-
-// startLimboProcess is the legacy subprocess runner. Manager now uses
-// startLimboEmbedded by default; this function remains as a reference and
-// fallback for environments that still ship the standalone limbo helper.
-func startLimboProcess(dataDir string, profile config.Profile, limboPath string, logger *log.Logger, onLine func(string)) (*limboProcess, error) {
-	path, err := limboExecutable(limboPath)
-	if err != nil {
-		return nil, err
-	}
-	// The pack directory may have been changed after startup; create it before
-	// limbo is launched so an explicit path never points at a missing folder.
-	packsDir, err := EnsureLimboPacksDir(dataDir, profile)
-	if err != nil {
-		return nil, err
-	}
-	args := []string{
-		"-listen", profile.LimboUpstream,
-		"-target", profile.Upstream,
-		"-watch-parent=true",
-		"-packs", packsDir,
-		"-form-title", profile.LimboFormTitle,
-		"-form-content", profile.LimboFormContent,
-		"-form-button", profile.LimboFormButton,
-	}
-	cmd := exec.Command(path, args...)
-	cmd.Env = childEnv()
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	if logger != nil || onLine != nil {
-		output := &limboOutput{logger: logger, onLine: onLine}
-		cmd.Stdout = output
-		cmd.Stderr = output
-	}
-	configureLimboCmd(cmd)
-	if err := cmd.Start(); err != nil {
-		_ = stdin.Close()
-		return nil, fmt.Errorf("启动 limbo 失败: %w", err)
-	}
-	cleanup, err := attachLimboJob(cmd)
-	if err != nil {
-		_ = stdin.Close()
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		return nil, fmt.Errorf("绑定 limbo 生命周期失败: %w", err)
-	}
-	process := &limboProcess{cmd: cmd, stdin: stdin, cleanup: cleanup, done: make(chan struct{})}
-	go func() {
-		err := cmd.Wait()
-		close(process.done)
-		if err != nil && logger != nil {
-			logger.Printf("[limbo] 辅助进程已退出: %v", err)
-		}
-	}()
-
-	deadline := time.Now().Add(6 * time.Second)
-	for {
-		if _, err := goraknet.PingTimeout(profile.LimboUpstream, 400*time.Millisecond); err == nil {
-			return process, nil
-		}
-		select {
-		case <-process.done:
-			process.stop()
-			return nil, fmt.Errorf("limbo 辅助进程启动后立即退出")
-		case <-time.After(100 * time.Millisecond):
-		}
-		if time.Now().After(deadline) {
-			process.stop()
-			return nil, fmt.Errorf("limbo 辅助进程未在 %s 响应", profile.LimboUpstream)
-		}
-	}
-}
-
 // ensureLimboProcess starts the profile's limbo if it is not running. It does
 // not change the reference count; callers that own a room use acquireLimbo.
 func (m *Manager) ensureLimboProcess(profile config.Profile) error {
 	m.mu.Lock()
-	limboPath := m.cfg.LimboPath
 	group := m.limbos[profile.ID]
 	if group != nil && group.process != nil {
 		m.mu.Unlock()
@@ -261,7 +114,7 @@ func (m *Manager) ensureLimboProcess(profile config.Profile) error {
 	group.wait = make(chan struct{})
 	m.mu.Unlock()
 
-	process, err := m.startLimboFn(m.dir, profile, limboPath, m.logger, func(line string) {
+	process, err := m.startLimboFn(m.dir, profile, m.logger, func(line string) {
 		m.recordLimboLine(profile.Name, line)
 	})
 
@@ -418,18 +271,14 @@ func (p *limboProcess) stop() {
 		return
 	}
 	p.once.Do(func() {
-		if p.stdin != nil {
-			_ = p.stdin.Close()
-		}
-		if p.cmd != nil && p.cmd.Process != nil {
-			_ = p.cmd.Process.Kill()
-		}
 		if p.cleanup != nil {
 			p.cleanup()
 		}
-		select {
-		case <-p.done:
-		case <-time.After(3 * time.Second):
+		if p.done != nil {
+			select {
+			case <-p.done:
+			case <-time.After(3 * time.Second):
+			}
 		}
 	})
 }

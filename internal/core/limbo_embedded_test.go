@@ -79,7 +79,7 @@ func TestStartLimboEmbedded(t *testing.T) {
 	profile.LimboPacksDir = packs
 	profile.Upstream = "127.0.0.1:19132"
 
-	process, err := startLimboEmbedded(dir, profile, "", nil, nil)
+	process, err := startLimboEmbedded(dir, profile, nil, nil)
 	if err != nil {
 		t.Fatalf("startLimboEmbedded: %v", err)
 	}

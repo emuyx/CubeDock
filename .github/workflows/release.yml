@@ -169,18 +169,15 @@ jobs:
         run: |
           set -euo pipefail
           main=CubeDockMain
-          limbo=limbo
           launcher=CubeDock
-          if [[ "$GOOS" == windows ]]; then main=CubeDockMain.exe; limbo=limbo.exe; launcher=CubeDock.exe; fi
+          if [[ "$GOOS" == windows ]]; then main=CubeDockMain.exe; launcher=CubeDock.exe; fi
           mkdir -p build/bin
           go build -trimpath -ldflags "-s -w -X main.version=$VERSION -X main.commit=$GITHUB_SHA" -o "build/bin/$main" ./cmd/cubedock
-          (cd limbo && go build -trimpath -ldflags "-s -w" -o "../build/bin/$limbo" .)
           payload=cmd/cubedock-launcher/payload
           mkdir -p "$payload"
           cp "build/bin/$main" "$payload/$main"
-          cp "build/bin/$limbo" "$payload/$limbo"
           go build -trimpath -ldflags "-s -w" -o "build/$launcher" ./cmd/cubedock-launcher
-          rm -f "$payload/$main" "$payload/$limbo"
+          rm -f "$payload/$main"
           echo "binary=build/$launcher" >> "$GITHUB_OUTPUT"
       - name: Package executable and documentation
         env:

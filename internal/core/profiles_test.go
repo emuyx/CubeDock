@@ -54,7 +54,7 @@ type fakeLimboFactory struct {
 	stopped atomic.Int32
 }
 
-func (f *fakeLimboFactory) start(_ string, profile config.Profile, _ string, _ *log.Logger, _ func(string)) (*limboProcess, error) {
+func (f *fakeLimboFactory) start(_ string, profile config.Profile, _ *log.Logger, _ func(string)) (*limboProcess, error) {
 	f.mu.Lock()
 	f.started = append(f.started, profile)
 	f.mu.Unlock()

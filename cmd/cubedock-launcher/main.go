@@ -1,5 +1,5 @@
-// Command cubedock-launcher self-extracts CubeDockMain and limbo, then starts
-// the main program. It is the single entry point shipped to users.
+// Command cubedock-launcher self-extracts CubeDockMain, then starts the main
+// program. It is the single entry point shipped to users.
 package main
 
 import (
@@ -39,16 +39,11 @@ func main() {
 		}
 	}
 	mainName := "CubeDockMain"
-	limboName := "limbo"
 	if runtime.GOOS == "windows" {
 		mainName += ".exe"
-		limboName += ".exe"
 	}
 	if err := extract("payload/"+mainName, filepath.Join(dir, mainName)); err != nil {
 		fatal(fmt.Errorf("释放主程序失败: %w", err))
-	}
-	if err := extract("payload/"+limboName, filepath.Join(dir, limboName)); err != nil {
-		fatal(fmt.Errorf("释放 limbo 失败: %w", err))
 	}
 
 	cmd := exec.Command(filepath.Join(dir, mainName), args...)

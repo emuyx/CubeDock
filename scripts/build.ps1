@@ -39,7 +39,6 @@ try {
     New-Item -ItemType Directory -Path $payload -Force | Out-Null
     try {
         Copy-Item build\bin\CubeDockMain.exe (Join-Path $payload 'CubeDockMain.exe') -Force
-        Copy-Item build\bin\limbo.exe (Join-Path $payload 'limbo.exe') -Force
         go build -trimpath -o build/CubeDock.exe ./cmd/cubedock-launcher
         if ($LASTEXITCODE -ne 0) { throw 'launcher build failed' }
     } finally {
