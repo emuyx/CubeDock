@@ -17,8 +17,18 @@ require (
 )
 
 require (
+	github.com/coreos/go-oidc/v3 v3.17.0 // indirect
+	github.com/df-mc/go-playfab v1.0.0 // indirect
+	github.com/df-mc/go-xsapi v1.0.1 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
+	github.com/sandertv/gophertunnel v1.53.0 // indirect
+	golang.org/x/oauth2 v0.28.0 // indirect
+)
+
+require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/database64128/chacha8-go v0.0.0-20250815115417-e0f2726d8bd0 // indirect
+	github.com/emuyx/cubedock/limbo v0.0.0
 	github.com/go-gl/mathgl v1.2.0 // indirect
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/klauspost/compress v1.20.2 // indirect
@@ -41,3 +51,7 @@ require (
 )
 
 replace github.com/Happy2018new/nemc-tan-lobby-solver => ./vendor-src/nemc-tan-lobby-solver
+
+replace github.com/emuyx/cubedock/limbo => ./limbo
+
+replace github.com/sandertv/gophertunnel => ./limbo/third_party/gophertunnel

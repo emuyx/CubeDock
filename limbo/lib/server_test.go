@@ -1,4 +1,4 @@
-package main
+package lib
 
 import (
 	"archive/zip"
@@ -37,6 +37,30 @@ const testPackManifest = `{
     }
   ]
 }`
+
+func TestStartAndClose(t *testing.T) {
+	dir := t.TempDir()
+	if err := writePackZip(filepath.Join(dir, "test.mcpack"), testPackManifest); err != nil {
+		t.Fatal(err)
+	}
+	server, err := Start(context.Background(), Options{
+		Listen:   "127.0.0.1:0",
+		PacksDir: dir,
+		Logger:   slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Logf:     t.Logf,
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if err := server.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	select {
+	case <-server.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not stop")
+	}
+}
 
 func TestLoadResourcePacksExplicit(t *testing.T) {
 	dir := t.TempDir()
@@ -117,7 +141,7 @@ func TestPullResourcePacksFromStandardServer(t *testing.T) {
 		if err != nil {
 			return
 		}
-		serve(accepted.(*minecraft.Conn), "", 0, true, 0, form)
+		serve(accepted.(*minecraft.Conn), "", 0, true, 0, form, t.Logf)
 	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

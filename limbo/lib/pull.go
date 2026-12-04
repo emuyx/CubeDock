@@ -1,4 +1,4 @@
-package main
+package lib
 
 import (
 	"archive/zip"
@@ -25,6 +25,12 @@ import (
 )
 
 var errPacksPulled = errors.New("resource packs pulled")
+
+// Pull logs into upstream as a bot and downloads unencrypted resource packs
+// into dir. The caller controls cancellation through ctx.
+func Pull(ctx context.Context, upstream, dir, name, uid, network string) error {
+	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network)
+}
 
 // safeLog strips control characters from remote-provided values before they
 // are written to the log, so a pack version cannot forge extra log lines.
