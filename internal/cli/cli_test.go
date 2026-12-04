@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/core"
 )
 
@@ -30,6 +31,7 @@ type testState struct {
 	importBody map[string]any
 	loginBody  map[string]any
 	removeBody map[string]any
+	configBody map[string]any
 }
 
 func testServer(t *testing.T, state *testState) *httptest.Server {
@@ -61,8 +63,10 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 			return
 		}
 		status := core.Status{
-			Phase:   "online",
-			Players: 2,
+			Phase:          "online",
+			Players:        2,
+			ConfigRevision: 7,
+			Config:         config.Config{WebPort: 18321},
 			Accounts: []core.AccountStatus{{
 				Index: 0, Email: "player@example.com", Name: "Player", UID: "42",
 			}},
@@ -122,6 +126,22 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 			return
 		}
 		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("POST /api/config", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if body["revision"].(float64) != 7 {
+			http.Error(w, "revision changed", http.StatusConflict)
+			return
+		}
+		state.configBody = body
+		_, _ = w.Write([]byte(`{"ok":true,"config_revision":8}`))
 	})
 	mux.HandleFunc("POST /api/account/remove", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r) {
@@ -239,6 +259,52 @@ func TestAccountsRemoveUsesIdentity(t *testing.T) {
 	body := state.removeBody
 	if body == nil || body["index"].(float64) != 0 || body["uid"] != "42" || body["email"] != "player@example.com" {
 		t.Fatalf("unexpected body: %#v", body)
+	}
+}
+
+func TestConfigApplyUsesRevision(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"web_port":19000,"auto_start":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := Run(
+		[]string{"config", "apply", "--file", path, "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	body := state.configBody
+	if body == nil {
+		t.Fatal("config body missing")
+	}
+	if body["revision"].(float64) != 7 {
+		t.Fatalf("unexpected revision: %#v", body)
+	}
+	cfg, ok := body["config"].(map[string]any)
+	if !ok || cfg["web_port"].(float64) != 19000 || cfg["auto_start"] != true {
+		t.Fatalf("unexpected config: %#v", body["config"])
+	}
+}
+
+func TestConfigExport(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"config", "export", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(out.String(), `"web_port": 18321`) {
+		t.Fatalf("unexpected export:\n%s", out.String())
 	}
 }
 

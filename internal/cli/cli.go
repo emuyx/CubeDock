@@ -32,7 +32,7 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   cubedock status [--json] [--url URL] [--data-dir DIR]
   cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
   cubedock accounts [import|login|remove] ... [选项]
-  cubedock config [--json] [选项]
+  cubedock config [export|apply] [选项]
   cubedock diagnostics [--json] [选项]
   cubedock logs [-f] [--room N] [--limit N] [--json] [选项]
   cubedock backup [--out FILE] [选项]
@@ -48,6 +48,11 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   --room N             只显示房间 N 的事件（1 起始）
   --limit N            显示最近 N 条事件（默认 100，最大 300）
   --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）
+
+配置命令：
+  config                            输出当前配置 JSON
+  config export [--out FILE]        导出当前配置（默认输出到 stdout）
+  config apply --file FILE          从 JSON 应用完整配置（携带 revision CAS）
 
 账号命令：
   accounts                                    列出账号
@@ -115,6 +120,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if opts.passwordStdin && opts.accountStdin {
 		return errors.New("管理员密码与账号密码不能同时从标准输入读取；请用环境变量提供其中一个")
 	}
+	if opts.file == "-" && (opts.passwordStdin || opts.accountStdin) {
+		return errors.New("文件/stdin 数据与密码不能同时从标准输入读取；请用环境变量提供密码")
+	}
 	if command == "help" || opts.help {
 		_, err := io.WriteString(stdout, usage)
 		return err
@@ -160,10 +168,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	case "accounts":
 		return runAccounts(cli, opts, stdin, stdout, stderr)
 	case "config":
-		if len(opts.positionals) != 0 {
-			return errors.New("config 不接受额外参数")
-		}
-		return runConfig(cli, opts, stdout)
+		return runConfig(cli, opts, stdin, stdout)
 	case "logs":
 		return runLogs(cli, opts, stdout, stderr)
 	case "backup":
