@@ -508,7 +508,7 @@ export default function AccountDashboard({
               <Metric
                 label="已进入服务器"
                 value={proxy ? room.players ?? 0 : '—'}
-                hint={proxy ? '大厅内等待的玩家见下方' : '由目标服务器管理'}
+                hint={proxy ? '大厅内等待的玩家见下方' : '世界状态由目标服务器管理；房间成员见下方'}
               />
               <Metric
                 label="在线时间"

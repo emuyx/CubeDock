@@ -472,7 +472,7 @@
               <tr><td>上游要求</td><td>原生支持网易 RakNet v8</td><td>客户端可直连；资源包需匹配</td></tr>
               <tr><td>目标看到的 IP</td><td>CubeDock 侧连接</td><td>玩家真实 IP</td></tr>
               <tr><td>资源包</td><td>由上游处理</td><td>limbo 预加载，仅未加密静态包</td></tr>
-              <tr><td>玩家管理</td><td>支持 <code>list</code> / <code>kick</code> / 房间成员管理</td><td>玩家由中转房间/目标服务器承载</td></tr>
+              <tr><td>玩家管理</td><td>支持 <code>list</code> / <code>kick</code> / 房间成员管理</td><td>世界状态由目标服务器管理；TanLobby 房间成员仍可查看并按房间踢出（无法区分是否已进服）</td></tr>
               <tr><td>推荐场景</td><td>长期生产 · 兼容网易上游</td><td>大厅入口 · 静态包 · 真实 IP</td></tr>
             </tbody>
           </table>
@@ -481,13 +481,17 @@
         <section id="management" class="doc-section reveal">
           <h2>房间与玩家管理</h2>
           <p>
-            账号仪表盘的「房间玩家」分两段：
+            代理模式下，账号仪表盘的「房间玩家」分两段：
           </p>
           <ul>
             <li><strong>已进入服务器</strong>：已完成上游登录、进入世界的玩家；可房间踢出或断开本地连接；</li>
             <li><strong>仅加入房间</strong>：停留在联机房间、尚未进入服务器的成员；可按房间玩家 ID 踢出。</li>
           </ul>
-          <p>转服模式下，进入服务器后的玩家由目标服务器管理；CubeDock 仍会显示停留在本地房间的成员。</p>
+          <p>
+            转服模式下 CubeDock 只看到 TanLobby 房间成员，无法判断成员是否已进入目标服务器；
+            这些成员仍会显示，并可按房间踢出。房间踢出会向对方客户端发起离开房间流程，
+            世界内状态仍由目标服务器管理。
+          </p>
           <p>
             房间侧踢人通过 TanLobby 控制通道发送，并立即断开本地 NetherNet 连接。踢出依赖
             <code>dockerB</code> transfer 节点（SignalWebPort 8900）；<code>dockerA</code>
@@ -529,7 +533,7 @@
               <tr><td><code>transfer &lt;ID|名称&gt; &lt;host:port&gt;</code></td><td>代理模式下注入 Transfer（POC）</td></tr>
             </tbody>
           </table>
-          <p>转服模式的玩家已交给中转房间/目标服务器，CubeDock 不再提供世界玩家管理。</p>
+          <p>转服模式下，世界内状态由目标服务器管理，CubeDock 不提供世界玩家列表或断开操作；TanLobby 房间成员仍会显示，并可按房间踢出。</p>
         </section>
 
         <section id="api" class="doc-section reveal">

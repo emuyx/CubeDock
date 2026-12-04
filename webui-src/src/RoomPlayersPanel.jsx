@@ -178,7 +178,9 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
             <Typography variant="h6">房间玩家</Typography>
             <Typography variant="caption" color="text.secondary">
               {running
-                ? `${roomCount} 人在房间 · ${worldCount} 人已进入服务器`
+                ? proxy
+                  ? `${roomCount} 人在房间 · ${worldCount} 人已进入服务器`
+                  : `${roomCount} 个房间成员 · 世界状态由目标服务器管理`
                 : '房间未运行'}
               {' · '}
               {autoRefresh ? '每 2 秒刷新' : '自动刷新已暂停'}
@@ -197,12 +199,15 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
 
         {!running ? (
           <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
-            启动房间后，这里会区分「只加入房间」和「已进入服务器」的玩家。
+            {proxy
+              ? '启动房间后，这里会区分「只加入房间」和「已进入服务器」的玩家。'
+              : '启动房间后，这里会显示 TanLobby 房间成员；是否已进入目标服务器由目标服务器管理。'}
           </Typography>
         ) : (
           <Box sx={{ mt: 1 }}>
             {error && <Alert severity="error" sx={{ my: 1 }}>{error}</Alert>}
 
+            {proxy && (<>
             <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mt: 1.2 }}>
               <Typography variant="subtitle2" fontWeight={800}>已进入服务器</Typography>
               <Typography variant="caption" color="text.secondary">{worldCount} 人</Typography>
@@ -277,17 +282,18 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                 </Stack>
               </Box>
             ))}
+            </>)}
 
             <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mt: 2 }}>
-              <Typography variant="subtitle2" fontWeight={800}>仅加入房间</Typography>
-              <Typography variant="caption" color="text.secondary">{waiting.length} 人</Typography>
+              <Typography variant="subtitle2" fontWeight={800}>{proxy ? '仅加入房间' : '房间成员'}</Typography>
+              <Typography variant="caption" color="text.secondary">{proxy ? waiting.length : members.length} 人</Typography>
             </Stack>
-            {waiting.length === 0 ? (
+            {(proxy ? waiting.length === 0 : members.length === 0) ? (
               <Typography variant="body2" color="text.secondary" sx={{ py: 1.2 }}>
-                没有停留在房间界面的玩家。
+                {proxy ? '没有停留在房间界面的玩家。' : '当前没有房间成员。'}
               </Typography>
             ) : (
-              waiting.map(member => (
+              (proxy ? waiting : members).map(member => (
                 <Box key={member.id} sx={{ py: 1.1, borderTop: 1, borderColor: 'divider' }}>
                   <Stack
                     direction={{ xs: 'column', sm: 'row' }}
@@ -299,7 +305,7 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                       <Stack direction="row" spacing={0.8} alignItems="center">
                         <StatusDot color="info" />
                         <Typography fontWeight={750} noWrap>{memberName(member)}</Typography>
-                        <Typography variant="caption" color="text.secondary">等待进入服务器</Typography>
+                        <Typography variant="caption" color="text.secondary">{proxy ? '等待进入服务器' : '房间成员'}</Typography>
                       </Stack>
                       {member.joined_at && (
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
@@ -323,7 +329,8 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
 
             {!proxy && (
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.4 }}>
-                转服模式下，进入服务器后的玩家由目标服务器管理；这里仍会显示停留在本地房间的玩家。
+                转服模式下 CubeDock 只看到 TanLobby 房间成员，无法判断其是否已进入目标服务器；
+                「房间踢出」会向对方客户端发起离开房间流程，世界内状态仍由目标服务器管理。
               </Typography>
             )}
           </Box>

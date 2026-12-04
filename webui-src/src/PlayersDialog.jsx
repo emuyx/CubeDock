@@ -237,7 +237,7 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
         <Stack spacing={1.6}>
           {roomIndex !== null && (
             <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" allowScrollButtonsMobile>
-              <Tab label={`已进入世界（${visible.length}）`} />
+              <Tab label={proxy ? `已进入世界（${visible.length}）` : '世界玩家（目标服务器）'} />
               <Tab label={`网易房间成员（${members.length}）`} />
             </Tabs>
           )}
@@ -245,8 +245,8 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
             <>
           {!proxy && (
             <Alert severity="info">
-              当前为转服模式。玩家会被送到目标服务器，CubeDock 不再持有玩家连接，
-              因此这里不提供玩家列表、踢人或转服操作。请在目标服务器管理玩家。
+              当前为转服模式。世界玩家由目标服务器管理，这里不提供世界玩家列表、踢人或转服；
+              「网易房间成员」仍会显示 TanLobby 房间成员（可能已进入目标服务器），可按房间踢出。
             </Alert>
           )}
           {proxy && error && <Alert severity="error">{error}</Alert>}
@@ -389,7 +389,9 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
           {tab === 1 && (
             <Stack spacing={1.4}>
               <Alert severity="info" variant="outlined">
-                这里显示网易房间里的成员，包括已进房但还没进入世界的玩家；状态来自房间控制连接。
+                {proxy
+                  ? '这里显示网易房间里的成员，包括已进房但还没进入世界的玩家；状态来自房间控制连接。'
+                  : '这里显示 TanLobby 房间成员。转服模式下 CubeDock 无法判断成员是否已进入目标服务器；房间踢出会向对方客户端发起离开房间流程。'}
               </Alert>
               {membersError && <Alert severity="error">{membersError}</Alert>}
               {membersLoading && members.length === 0 ? (
@@ -413,11 +415,13 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                     </TableHead>
                     <TableBody>
                       {members.map(member => {
-                        const status = member.in_world
-                          ? { label: '已进入世界', color: 'success' }
-                          : member.connected
-                            ? { label: '已连接，等待进入世界', color: 'info' }
-                            : { label: '在房间中', color: 'warning' };
+                        const status = !proxy
+                          ? { label: '房间成员', color: 'info' }
+                          : member.in_world
+                            ? { label: '已进入世界', color: 'success' }
+                            : member.connected
+                              ? { label: '已连接，等待进入世界', color: 'info' }
+                              : { label: '在房间中', color: 'warning' };
                         return (
                           <TableRow key={member.id || member.room_player_id} hover>
                             <TableCell>
