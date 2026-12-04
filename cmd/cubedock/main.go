@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
@@ -25,9 +24,8 @@ import (
 	"github.com/emuyx/cubedock/internal/console"
 	"github.com/emuyx/cubedock/internal/core"
 	"github.com/emuyx/cubedock/internal/fileutil"
-	"github.com/emuyx/cubedock/internal/secret"
+	"github.com/emuyx/cubedock/internal/platform"
 	"github.com/emuyx/cubedock/internal/server"
-	"github.com/emuyx/cubedock/internal/session"
 	"github.com/emuyx/cubedock/internal/tui"
 )
 
@@ -91,7 +89,11 @@ func run() error {
 		cfg.Debug = true
 	}
 
-	tokens, err := loadTokens(dir)
+	secrets := platform.DesktopSecret{}
+	locker := platform.DesktopLocker{}
+	opener := platform.DesktopOpener{}
+
+	tokens, err := loadTokens(dir, secrets)
 	if err != nil {
 		return err
 	}
@@ -102,7 +104,7 @@ func run() error {
 	defer logFile.Close()
 
 	if *check {
-		return checkRooms(dir, cfg, tokens)
+		return checkRooms(dir, cfg, tokens, locker)
 	}
 
 	for _, profile := range cfg.Profiles {
@@ -185,7 +187,7 @@ func run() error {
 		printPlainStatus()
 	}
 	if !*headless {
-		openBrowser(localURL)
+		_ = opener.OpenURL(localURL)
 	}
 
 	if *runNow || cfg.AutoStart {
@@ -231,14 +233,14 @@ func run() error {
 
 	if useTUI {
 		err := tui.Run(runCtx, tui.Options{
-			Manager:       manager,
-			Version:       version,
-			Commit:        commit,
-			AdminName:     admin.Username(),
-			SetupRequired: admin.NeedsSetup(),
-			LocalURL:      localURL,
-			LANURLs:       lanURLs,
-			OpenURL:        openBrowser,
+			Manager:        manager,
+			Version:        version,
+			Commit:         commit,
+			AdminName:      admin.Username(),
+			SetupRequired:  admin.NeedsSetup(),
+			LocalURL:       localURL,
+			LANURLs:        lanURLs,
+			OpenURL:        func(url string) { _ = opener.OpenURL(url) },
 			CreateAdmin:    admin.CompleteSetup,
 			ChangePassword: admin.ChangePassword,
 		})
@@ -295,9 +297,9 @@ func stopManager(manager *core.Manager, timeout time.Duration) {
 // loadTokens reads the protected token file. CUBEDOCK_TOKEN is only a
 // bootstrap fallback when that file is empty; the bootstrap value is written to
 // the protected file so account metadata and tokens stay in sync.
-func loadTokens(dir string) ([]string, error) {
+func loadTokens(dir string, secrets platform.SecretStore) ([]string, error) {
 	path := filepath.Join(dir, "room-tokens.dat")
-	stored, err := secret.Load(path)
+	stored, err := secrets.Load(path)
 	if err != nil {
 		return nil, fmt.Errorf("无法读取房间会话，请检查当前用户权限或重新登录: %w", err)
 	}
@@ -305,7 +307,7 @@ func loadTokens(dir string) ([]string, error) {
 	if len(tokens) == 0 {
 		tokens = core.ParseTokens(os.Getenv("CUBEDOCK_TOKEN"))
 		if len(tokens) > 0 {
-			if err := secret.Save(path, core.FormatTokens(tokens)); err != nil {
+			if err := secrets.Save(path, core.FormatTokens(tokens)); err != nil {
 				return nil, fmt.Errorf("保存引导会话失败: %w", err)
 			}
 		}
@@ -317,7 +319,7 @@ func loadTokens(dir string) ([]string, error) {
 }
 
 // checkRooms is a one-shot diagnostic for scripts and first-time setup.
-func checkRooms(dataDir string, cfg config.Config, tokens []string) error {
+func checkRooms(dataDir string, cfg config.Config, tokens []string, locker platform.Locker) error {
 	if len(tokens) == 0 {
 		return fmt.Errorf("请先在控制台添加网易账号")
 	}
@@ -325,14 +327,14 @@ func checkRooms(dataDir string, cfg config.Config, tokens []string) error {
 	if err != nil {
 		return err
 	}
-	leases := make([]*session.Lease, 0, len(tokens))
+	leases := make([]platform.Lease, 0, len(tokens))
 	defer func() {
 		for _, lease := range leases {
 			lease.Release()
 		}
 	}()
 	for _, token := range tokens {
-		lease, err := session.Claim(token)
+		lease, err := locker.Claim(token)
 		if err != nil {
 			return err
 		}
@@ -389,15 +391,4 @@ func openLog(dir string) (*log.Logger, *os.File, error) {
 	// Correct the mode of a log file created by an older build or a restore.
 	_ = file.Chmod(0600)
 	return log.New(file, "", log.LstdFlags), file, nil
-}
-
-func openBrowser(address string) {
-	switch runtime.GOOS {
-	case "windows":
-		_ = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", address).Start()
-	case "darwin":
-		_ = exec.Command("open", address).Start()
-	default:
-		_ = exec.Command("xdg-open", address).Start()
-	}
 }
