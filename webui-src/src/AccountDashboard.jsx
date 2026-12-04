@@ -506,9 +506,9 @@ export default function AccountDashboard({
             <Divider sx={{ my: 2 }} />
             <Stack direction="row" spacing={{ xs: 2.4, sm: 4 }} flexWrap="wrap" useFlexGap rowGap={1.4}>
               <Metric
-                label="已进入服务器"
-                value={proxy ? room.players ?? 0 : '—'}
-                hint={proxy ? '大厅内等待的玩家见下方' : '世界状态由目标服务器管理；房间成员见下方'}
+                label={proxy ? '已进入服务器' : '已进入房间'}
+                value={proxy ? room.players ?? 0 : room.room_members ?? 0}
+                hint={proxy ? '大厅内等待的玩家见下方' : '详情见下方房间成员'}
               />
               <Metric
                 label="在线时间"

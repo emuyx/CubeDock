@@ -29,6 +29,7 @@ type roomHost interface {
 }
 
 func (m *Manager) run(ctx context.Context, index int, profile config.Profile, token string, authMethod netease.AuthMethod) {
+	defer m.clearMemberLookup(index)
 	rl := roomLog{manager: m, index: index, profile: profile.Name}
 	rl.event("启动本地联机房主机器人")
 	rl.event(fmt.Sprintf("直通模式 + 网易 RakNet v8（配置方案「%s」）：原始游戏批次直接转发，代客户端完成登录重签与加密握手",
@@ -85,6 +86,7 @@ func (m *Manager) run(ctx context.Context, index int, profile config.Profile, to
 			info, err = m.prepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token)
 			cancel()
 			if err == nil {
+				m.setMemberLookup(index, info.LookupUsers)
 				m.updateRoom(index, func(status *RoomStatus) {
 					status.Account = info.PlayerName
 					status.ProtocolID = info.ProtocolID

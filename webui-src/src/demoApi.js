@@ -142,10 +142,12 @@ function roomsView() {
     const profile = profileOf(account);
     const running = state.running.has(index);
     const players = state.players.filter(player => player.room === index + 1).length;
+    const waiting = state.waitingMembers.filter(member => member.room === index + 1).length;
     return {
       phase: running ? 'online' : 'stopped',
       room_id: running ? 600000 + index : 0,
       players,
+      room_members: running ? players + waiting : 0,
       account: account.name || account.label || account.email,
       profile_id: profile?.id || '',
       profile_name: profile?.name || '',
@@ -183,6 +185,7 @@ function startAccount(index) {
       player_id: 9000 + index,
       name: `等待中的玩家${index + 1}`,
       room: index + 1,
+      uid: String(900000 + index + 1),
       connected: false,
       in_world: false,
       joined_at: nowISO(),

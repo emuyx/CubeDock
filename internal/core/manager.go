@@ -48,6 +48,7 @@ type RoomStatus struct {
 	Phase           string `json:"phase"`
 	RoomID          uint32 `json:"room_id"`
 	Players         int    `json:"players"`
+	RoomMembers     int    `json:"room_members,omitempty"`
 	Account         string `json:"account"`
 	ProfileID       string `json:"profile_id,omitempty"`
 	ProfileName     string `json:"profile_name,omitempty"`
@@ -110,6 +111,12 @@ type Manager struct {
 	idle           chan struct{}
 	preparedPacks  map[string]bool
 
+	memberLookup     map[int]func(context.Context, []string) (map[string]netease.PublicProfile, error)
+	memberProfiles   map[int]map[uint32]netease.PublicProfile
+	memberLookupSeq  map[int]uint64
+	memberLookupAt   map[int]time.Time
+	memberLookupBusy map[int]bool
+
 	players playerRegistry
 
 	// lifecycleMu serializes lease claims and runtime registration only. It is
@@ -143,20 +150,25 @@ func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*M
 		return nil, fmt.Errorf("读取账号列表失败: %w", err)
 	}
 	m := &Manager{
-		dir:            dir,
-		logger:         logger,
-		cfg:            cfg.Clone(),
-		tokens:         append([]string(nil), tokens...),
-		accounts:       accounts,
-		status:         Status{Phase: "stopped", Events: []Event{}},
-		runtimes:       make(map[int]*roomRuntime),
-		hosts:          make(map[int]roomHost),
-		friendSessions: make(map[int]friendCredentials),
-		limbos:         make(map[string]*limboGroup),
-		preparedPacks:  make(map[string]bool),
-		actions:        make(map[int]*sync.Mutex),
-		prepLocks:      make(map[string]*sync.Mutex),
-		exit:           make(chan struct{}),
+		dir:              dir,
+		logger:           logger,
+		cfg:              cfg.Clone(),
+		tokens:           append([]string(nil), tokens...),
+		accounts:         accounts,
+		status:           Status{Phase: "stopped", Events: []Event{}},
+		runtimes:         make(map[int]*roomRuntime),
+		hosts:            make(map[int]roomHost),
+		friendSessions:   make(map[int]friendCredentials),
+		limbos:           make(map[string]*limboGroup),
+		preparedPacks:    make(map[string]bool),
+		memberLookup:     make(map[int]func(context.Context, []string) (map[string]netease.PublicProfile, error)),
+		memberProfiles:   make(map[int]map[uint32]netease.PublicProfile),
+		memberLookupSeq:  make(map[int]uint64),
+		memberLookupAt:   make(map[int]time.Time),
+		memberLookupBusy: make(map[int]bool),
+		actions:          make(map[int]*sync.Mutex),
+		prepLocks:        make(map[string]*sync.Mutex),
+		exit:             make(chan struct{}),
 
 		prepareRoom: auth.PrepareRoomFor,
 		openRoom: func(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (roomHost, error) {
@@ -294,6 +306,10 @@ func (m *Manager) syncRoomsLocked() {
 		} else {
 			status.ProfileName = ""
 			status.ConnectionMode = ""
+		}
+		status.RoomMembers = 0
+		if host := m.hosts[index]; host != nil {
+			status.RoomMembers = len(host.RoomMembers())
 		}
 		if status.Phase == "stopped" {
 			status.Account = firstNonEmpty(record.Name, record.Label, record.Email)

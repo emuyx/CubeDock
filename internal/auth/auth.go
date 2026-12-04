@@ -27,6 +27,11 @@ type RoomInfo struct {
 	EncryptKey       []byte
 	DecryptKey       []byte
 	ProtocolID       uint8
+
+	// LookupUsers resolves NetEase public profiles for room player IDs. It
+	// uses the authenticated room-owner client and is safe to call after the
+	// room has been created.
+	LookupUsers func(ctx context.Context, uids []string) (map[string]netease.PublicProfile, error)
 }
 
 // Profile is the NetEase game identity behind a stored session.
@@ -83,6 +88,7 @@ func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtoco
 		EncryptKey:       result.EncryptKey,
 		DecryptKey:       result.DecryptKey,
 		ProtocolID:       lobbyProtocolID,
+		LookupUsers:      client.LookupUsers,
 	}
 	if info.ProtocolID == 0 {
 		info.ProtocolID = 43

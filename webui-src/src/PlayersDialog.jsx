@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Chip,
@@ -425,12 +426,19 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                         return (
                           <TableRow key={member.id || member.room_player_id} hover>
                             <TableCell>
-                              <Typography variant="body2" fontWeight={700}>
-                                {member.name || `房间玩家 ${member.room_player_id}`}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                ID {member.room_player_id}
-                              </Typography>
+                              <Stack direction="row" spacing={1} alignItems="center">
+                                <Avatar src={member.avatar_url || undefined} sx={{ width: 30, height: 30, fontSize: 13 }}>
+                                  {(member.name || '?').slice(0, 1)}
+                                </Avatar>
+                                <Box sx={{ minWidth: 0 }}>
+                                  <Typography variant="body2" fontWeight={700}>
+                                    {member.name || `房间玩家 ${member.room_player_id}`}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary" display="block">
+                                    {member.uid ? `UID ${member.uid} · ` : ''}房间玩家 {member.room_player_id}
+                                  </Typography>
+                                </Box>
+                              </Stack>
                             </TableCell>
                             <TableCell>
                               <Chip size="small" color={status.color} label={status.label} />

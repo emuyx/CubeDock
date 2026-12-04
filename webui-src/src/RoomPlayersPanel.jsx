@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Card,
@@ -303,13 +304,18 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                   >
                     <Box sx={{ minWidth: 0 }}>
                       <Stack direction="row" spacing={0.8} alignItems="center">
+                        <Avatar src={member.avatar_url || undefined} sx={{ width: 28, height: 28, fontSize: 13 }}>
+                          {(member.name || '?').slice(0, 1)}
+                        </Avatar>
                         <StatusDot color="info" />
                         <Typography fontWeight={750} noWrap>{memberName(member)}</Typography>
                         <Typography variant="caption" color="text.secondary">{proxy ? '等待进入服务器' : '房间成员'}</Typography>
                       </Stack>
-                      {member.joined_at && (
+                      {(member.uid || member.joined_at) && (
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
-                          已在房间 <LiveDuration since={member.joined_at} />
+                          {member.uid ? `UID ${member.uid}` : ''}
+                          {member.uid && member.joined_at ? ' · ' : ''}
+                          {member.joined_at ? <>已在房间 <LiveDuration since={member.joined_at} /></> : null}
                         </Typography>
                       )}
                     </Box>

@@ -12,7 +12,9 @@ type RoomMemberStatus struct {
 	ID           string `json:"id"`
 	Room         int    `json:"room"`
 	RoomPlayerID uint32 `json:"room_player_id"`
+	UID          string `json:"uid,omitempty"`
 	Name         string `json:"name,omitempty"`
+	AvatarURL    string `json:"avatar_url,omitempty"`
 	Connected    bool   `json:"connected"`
 	InWorld      bool   `json:"in_world"`
 	JoinedAt     string `json:"joined_at,omitempty"`
@@ -37,6 +39,15 @@ func (m *Manager) RoomMembers(index int) []RoomMemberStatus {
 			world[player.RoomPlayerID] = player
 		}
 	}
+	ids := make([]uint32, 0, len(members))
+	for _, member := range members {
+		ids = append(ids, member.PlayerID)
+	}
+	profiles, missing, lookup, seq := m.memberProfileSnapshot(index, ids)
+	if len(missing) > 0 && lookup != nil {
+		go m.fetchMemberProfiles(index, seq, lookup, missing)
+	}
+
 	out := make([]RoomMemberStatus, 0, len(members))
 	for _, member := range members {
 		status := RoomMemberStatus{
@@ -45,6 +56,13 @@ func (m *Manager) RoomMembers(index int) []RoomMemberStatus {
 			RoomPlayerID: member.PlayerID,
 			Connected:    member.Connected,
 			JoinedAt:     member.JoinedAt.Format(time.RFC3339),
+		}
+		if profile, ok := profiles[member.PlayerID]; ok {
+			status.UID = profile.UID
+			status.AvatarURL = profile.AvatarURL
+			if status.Name == "" {
+				status.Name = profile.Name
+			}
 		}
 		if player, ok := world[member.PlayerID]; ok {
 			status.Name = player.Name
