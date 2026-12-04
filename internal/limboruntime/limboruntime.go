@@ -11,8 +11,9 @@ import (
 
 // Options and Server are the limbo library types.
 type (
-	Options = limbolib.Options
-	Server  = limbolib.Server
+	Options    = limbolib.Options
+	Server     = limbolib.Server
+	PullResult = limbolib.PullResult
 )
 
 // Start starts an in-process limbo listener.
@@ -21,6 +22,6 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 }
 
 // Pull downloads resource packs from a backend server.
-func Pull(ctx context.Context, upstream, dir, name, uid, network string) error {
+func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
 	return limbolib.Pull(ctx, upstream, dir, name, uid, network)
 }

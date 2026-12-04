@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -26,12 +25,6 @@ import (
 
 var errPacksPulled = errors.New("resource packs pulled")
 
-// Pull logs into upstream as a bot and downloads unencrypted resource packs
-// into dir. The caller controls cancellation through ctx.
-func Pull(ctx context.Context, upstream, dir, name, uid, network string) error {
-	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network)
-}
-
 // safeLog strips control characters from remote-provided values before they
 // are written to the log, so a pack version cannot forge extra log lines.
 func safeLog(value string) string {
@@ -43,26 +36,35 @@ func safeLog(value string) string {
 	}, value)
 }
 
-// pullResourcePacks logs into the backend server as a bot and downloads all
-// unencrypted resource packs into dir. It prints a JSON summary on success.
-func pullResourcePacks(upstream, dir, name, uid, network string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
+// PullResult summarizes one resource pack pull.
+type PullResult struct {
+	Dir          string `json:"dir"`
+	Pulled       int    `json:"pulled"`
+	Skipped      int    `json:"skipped"`
+	SkippedLocal int    `json:"skipped_local"`
+	Total        int    `json:"total"`
+}
+
+// Pull logs into the backend server as a bot and downloads all unencrypted
+// resource packs into dir. The caller controls cancellation through ctx.
+func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
 	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network)
 }
 
-func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, network string) error {
+func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
+	var result PullResult
 	upstream = strings.TrimSpace(upstream)
 	if upstream == "" {
-		return errors.New("拉取资源包需要 -target 后端服地址")
+		return result, errors.New("拉取资源包需要 -target 后端服地址")
 	}
 	if network == "" {
 		network = "netease-v8"
 	}
 	dir, err := ensurePullPacksDir(dir)
 	if err != nil {
-		return err
+		return result, err
 	}
+	result.Dir = dir
 	name = uniqueBotName(botDisplayName(name))
 	uid = strings.TrimSpace(uid)
 	if uid == "" {
@@ -108,7 +110,7 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 	log.Printf("[packs] 以 %s（UID %s）通过 %s 登录后端服 %s 拉取资源包", name, uid, network, upstream)
 	conn, err := dialer.DialContext(ctx, network, upstream)
 	if err != nil && !errors.Is(err, errPacksPulled) {
-		return fmt.Errorf("登录后端服失败: %w", err)
+		return result, fmt.Errorf("登录后端服失败: %w", err)
 	}
 	if conn != nil {
 		// Fallback when the server never sent a stack; the hook did not run.
@@ -117,7 +119,7 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 		_ = conn.Close()
 	}
 	if saveErr != nil {
-		return saveErr
+		return result, saveErr
 	}
 	switch {
 	case saved == 0 && skippedLocal > 0:
@@ -125,15 +127,11 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 	case saved == 0 && skipped == 0:
 		log.Printf("[packs] 后端服没有资源包")
 	}
-	summary, _ := json.Marshal(map[string]any{
-		"dir":           dir,
-		"pulled":        saved,
-		"skipped":       skipped,
-		"skipped_local": skippedLocal,
-		"total":         saved + skipped,
-	})
-	fmt.Println(string(summary))
-	return nil
+	result.Pulled = saved
+	result.Skipped = skipped
+	result.SkippedLocal = skippedLocal
+	result.Total = saved + skipped
+	return result, nil
 }
 
 const (

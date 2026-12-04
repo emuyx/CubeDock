@@ -3,7 +3,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
+	"fmt"
 	"log"
 	"log/slog"
 	"os"
@@ -34,9 +36,12 @@ func main() {
 	if *pull {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		if err := limbolib.Pull(ctx, *target, *packsDir, *identityName, *identityUID, *pullNetwork); err != nil {
+		result, err := limbolib.Pull(ctx, *target, *packsDir, *identityName, *identityUID, *pullNetwork)
+		if err != nil {
 			log.Fatal(err)
 		}
+		summary, _ := json.Marshal(result)
+		fmt.Println(string(summary))
 		return
 	}
 
