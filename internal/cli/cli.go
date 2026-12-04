@@ -31,6 +31,8 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
 用法：
   cubedock status [--json] [--url URL] [--data-dir DIR]
   cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
+  cubedock accounts [import|login|remove] ... [选项]
+  cubedock config [--json] [选项]
   cubedock diagnostics [--json] [选项]
   cubedock logs [-f] [--room N] [--limit N] [--json] [选项]
   cubedock backup [--out FILE] [选项]
@@ -47,7 +49,17 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   --limit N            显示最近 N 条事件（默认 100，最大 300）
   --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）
 
-密码也可以通过 CUBEDOCK_ADMIN_PASSWORD 提供；交互式终端会提示输入。
+账号命令：
+  accounts                                    列出账号
+  accounts import --file FILE [--method interop|mobile_netease|mobile_4399]
+                  [--email E] [--label L] [--profile ID] [--replace N]
+  accounts login --method interop|mobile_netease --email E
+                 [--label L] [--profile ID] [--replace N] [--account-password-stdin]
+  accounts remove <序号|邮箱|名称>
+
+导入的 sauth 文件用 - 表示标准输入。账号密码用
+--account-password-stdin、CUBEDOCK_ACCOUNT_PASSWORD 或终端提示提供；
+admin 密码仍用 --password-stdin/CUBEDOCK_ADMIN_PASSWORD 提供。
 CLI 只连接已运行的 daemon，不启动第二个 Manager。
 `
 
@@ -62,6 +74,13 @@ type options struct {
 	follow        bool
 	limit         int
 	room          int
+	file          string
+	method        string
+	email         string
+	label         string
+	profile       string
+	replace       int
+	accountStdin  bool
 	positionals   []string
 }
 
@@ -76,7 +95,7 @@ func Handled(args []string) bool {
 		return false
 	}
 	switch args[0] {
-	case "status", "rooms", "diagnostics", "logs", "backup", "help":
+	case "status", "rooms", "accounts", "config", "diagnostics", "logs", "backup", "help":
 		return true
 	default:
 		return false
@@ -92,6 +111,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	opts, err := parseOptions(args[1:])
 	if err != nil {
 		return err
+	}
+	if opts.passwordStdin && opts.accountStdin {
+		return errors.New("管理员密码与账号密码不能同时从标准输入读取；请用环境变量提供其中一个")
 	}
 	if command == "help" || opts.help {
 		_, err := io.WriteString(stdout, usage)
@@ -135,6 +157,13 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			return errors.New("diagnostics 不接受额外参数")
 		}
 		return runDiagnostics(cli, opts, stdout)
+	case "accounts":
+		return runAccounts(cli, opts, stdin, stdout, stderr)
+	case "config":
+		if len(opts.positionals) != 0 {
+			return errors.New("config 不接受额外参数")
+		}
+		return runConfig(cli, opts, stdout)
 	case "logs":
 		return runLogs(cli, opts, stdout, stderr)
 	case "backup":
@@ -215,6 +244,47 @@ func parseOptions(args []string) (options, error) {
 			if err != nil || opts.room < 0 {
 				return opts, errors.New("--room 必须是非负整数")
 			}
+		case "--file":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.file = value
+		case "--method":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.method = value
+		case "--email":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.email = value
+		case "--label":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.label = value
+		case "--profile":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.profile = value
+		case "--replace":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.replace, err = strconv.Atoi(value)
+			if err != nil || opts.replace <= 0 {
+				return opts, errors.New("--replace 必须是正整数（1 起始）")
+			}
+		case "--account-password-stdin":
+			opts.accountStdin = true
 		case "-h", "--help":
 			opts.help = true
 		default:

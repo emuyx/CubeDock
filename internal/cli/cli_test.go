@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,8 +25,18 @@ func TestHandled(t *testing.T) {
 	}
 }
 
-func testServer(t *testing.T, onStart func(map[string]any)) *httptest.Server {
+type testState struct {
+	startBody  map[string]any
+	importBody map[string]any
+	loginBody  map[string]any
+	removeBody map[string]any
+}
+
+func testServer(t *testing.T, state *testState) *httptest.Server {
 	t.Helper()
+	if state == nil {
+		state = &testState{}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != "http://"+r.Host {
@@ -64,9 +76,15 @@ func testServer(t *testing.T, onStart func(map[string]any)) *httptest.Server {
 		}
 		_ = json.NewEncoder(w).Encode(status)
 	})
-	mux.HandleFunc("POST /api/room/start", func(w http.ResponseWriter, r *http.Request) {
+	auth := func(w http.ResponseWriter, r *http.Request) bool {
 		if cookie, err := r.Cookie("session"); err != nil || cookie.Value != "ok" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return false
+		}
+		return true
+	}
+	mux.HandleFunc("POST /api/room/start", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
 			return
 		}
 		var body map[string]any
@@ -74,9 +92,47 @@ func testServer(t *testing.T, onStart func(map[string]any)) *httptest.Server {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
-		if onStart != nil {
-			onStart(body)
+		state.startBody = body
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("POST /api/session/import", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
 		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		state.importBody = body
+		_, _ = w.Write([]byte(`{"ok":true,"index":0}`))
+	})
+	mux.HandleFunc("POST /api/session/interop-login", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		state.loginBody = body
+		if body["password"] == "verify" {
+			_, _ = w.Write([]byte(`{"status":"need_verify","message":"请完成验证","verify_url":"https://verify.example/"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("POST /api/account/remove", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		state.removeBody = body
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	})
 	return httptest.NewServer(mux)
@@ -98,6 +154,108 @@ func TestStatus(t *testing.T) {
 	if !strings.Contains(text, "阶段: online") || !strings.Contains(text, "账号: 1") ||
 		!strings.Contains(text, "房间 12345") {
 		t.Fatalf("unexpected output:\n%s", text)
+	}
+}
+
+func TestAccountsList(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"accounts", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(out.String(), "Player") || !strings.Contains(out.String(), "player@example.com") {
+		t.Fatalf("unexpected output:\n%s", out.String())
+	}
+}
+
+func TestAccountsImport(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	path := filepath.Join(t.TempDir(), "sauth.json")
+	if err := os.WriteFile(path, []byte(`{"sessionid":"x"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := Run(
+		[]string{"accounts", "import", "--file", path, "--method", "mobile_netease",
+			"--email", "new@example.com", "--replace", "2", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	body := state.importBody
+	if body == nil {
+		t.Fatal("import body missing")
+	}
+	if body["auth_method"] != "mobile_netease" || body["email"] != "new@example.com" ||
+		body["index"].(float64) != 1 || !strings.Contains(body["sauth"].(string), "sessionid") {
+		t.Fatalf("unexpected body: %#v", body)
+	}
+}
+
+func TestAccountsLoginNeedVerify(t *testing.T) {
+	t.Setenv("CUBEDOCK_ADMIN_PASSWORD", "secret")
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"accounts", "login", "--method", "interop", "--email", "player@example.com",
+			"--account-password-stdin", "--url", srv.URL},
+		strings.NewReader("verify\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(out.String(), "需要安全验证") || !strings.Contains(out.String(), "verify.example") {
+		t.Fatalf("unexpected output:\n%s", out.String())
+	}
+	if state.loginBody["password"] != "verify" {
+		t.Fatalf("unexpected login body: %#v", state.loginBody)
+	}
+}
+
+func TestAccountsRemoveUsesIdentity(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	err := Run(
+		[]string{"accounts", "remove", "player@example.com", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	body := state.removeBody
+	if body == nil || body["index"].(float64) != 0 || body["uid"] != "42" || body["email"] != "player@example.com" {
+		t.Fatalf("unexpected body: %#v", body)
+	}
+}
+
+func TestConfig(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"config", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(out.String(), "profiles") {
+		t.Fatalf("unexpected output:\n%s", out.String())
 	}
 }
 
@@ -141,8 +299,8 @@ func TestLogsJSON(t *testing.T) {
 }
 
 func TestRoomsStartUsesIdentity(t *testing.T) {
-	var body map[string]any
-	srv := testServer(t, func(got map[string]any) { body = got })
+	state := &testState{}
+	srv := testServer(t, state)
 	defer srv.Close()
 
 	var out strings.Builder
@@ -153,6 +311,7 @@ func TestRoomsStartUsesIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
+	body := state.startBody
 	if body == nil {
 		t.Fatal("room start body missing")
 	}
