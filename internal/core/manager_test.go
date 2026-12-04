@@ -145,25 +145,6 @@ func TestSetDebugControlsTraceEvents(t *testing.T) {
 	}
 }
 
-func TestStartTransferRequiresLimboHelper(t *testing.T) {
-	manager := newTestManager(t)
-	next := config.Defaults()
-	next.Profiles[0].ConnectionMode = config.ConnectionTransfer
-	next.LimboPath = filepath.Join(t.TempDir(), "missing-limbo")
-	if err := manager.Configure(next); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := manager.AddAccount("token-transfer", AccountMeta{Email: "transfer@example.com"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.Start(); err == nil || !strings.Contains(strings.ToLower(err.Error()), "limbo") {
-		t.Fatalf("transfer start without limbo = %v", err)
-	}
-	if manager.Snapshot().Running {
-		t.Fatal("manager marked running after rejected transfer start")
-	}
-}
-
 func TestManagerConfigure(t *testing.T) {
 	manager := newTestManager(t)
 	next := config.Defaults()

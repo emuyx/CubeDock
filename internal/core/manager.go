@@ -164,7 +164,7 @@ func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*M
 		},
 		pingFn:       pingUpstream,
 		claimSession: session.Claim,
-		startLimboFn: startLimboProcess,
+		startLimboFn: startLimboEmbedded,
 	}
 	m.pullFn = m.pullResourcePacks
 	m.idle = make(chan struct{})

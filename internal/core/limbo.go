@@ -158,6 +158,9 @@ func (o *limboOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// startLimboProcess is the legacy subprocess runner. Manager now uses
+// startLimboEmbedded by default; this function remains as a reference and
+// fallback for environments that still ship the standalone limbo helper.
 func startLimboProcess(dataDir string, profile config.Profile, limboPath string, logger *log.Logger, onLine func(string)) (*limboProcess, error) {
 	path, err := limboExecutable(limboPath)
 	if err != nil {

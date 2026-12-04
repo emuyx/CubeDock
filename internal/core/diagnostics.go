@@ -76,7 +76,7 @@ func (m *Manager) Diagnose(ctx context.Context, profileID string) []DiagnosticCh
 		diagnosticConfig(cfg, profiles, profileID),
 		diagnosticDataDir(m.dir),
 		m.diagnosticUpstream(ctx, profiles, activeProfiles),
-		diagnosticLimbo(cfg, profiles),
+		diagnosticLimbo(profiles),
 		diagnosticPacks(m.dir, profiles),
 		diagnosticAccounts(accounts),
 		diagnosticMode(profiles),
@@ -180,7 +180,7 @@ func (m *Manager) diagnosticUpstream(ctx context.Context, profiles []config.Prof
 	return diagnostic("upstream", "网络", label, status, strings.Join(details, "；"), hint)
 }
 
-func diagnosticLimbo(cfg config.Config, profiles []config.Profile) DiagnosticCheck {
+func diagnosticLimbo(profiles []config.Profile) DiagnosticCheck {
 	transfer := make([]config.Profile, 0, len(profiles))
 	for _, profile := range profiles {
 		if profile.ConnectionMode == config.ConnectionTransfer {
@@ -191,17 +191,12 @@ func diagnosticLimbo(cfg config.Config, profiles []config.Profile) DiagnosticChe
 		return diagnostic("limbo", "资源", "中转程序", DiagnosticSkip,
 			"所选配置方案均为代理模式，不需要中转程序", "")
 	}
-	path, err := limboExecutable(cfg.LimboPath)
-	if err != nil {
-		return diagnostic("limbo", "资源", "中转程序", DiagnosticFail, err.Error(),
-			"安装中转程序，或在设置中指定 limbo_path")
-	}
 	addresses := make([]string, 0, len(transfer))
 	for _, profile := range transfer {
 		addresses = append(addresses, fmt.Sprintf("「%s」%s", profile.Name, profile.LimboUpstream))
 	}
 	return diagnostic("limbo", "资源", "中转程序", DiagnosticOK,
-		path+"；"+strings.Join(addresses, "、"), "")
+		"进程内 limbo；"+strings.Join(addresses, "、"), "")
 }
 
 func diagnosticPacks(dataDir string, profiles []config.Profile) DiagnosticCheck {
