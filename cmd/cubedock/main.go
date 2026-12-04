@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +22,7 @@ import (
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/console"
 	"github.com/emuyx/cubedock/internal/core"
+	"github.com/emuyx/cubedock/internal/engine"
 	"github.com/emuyx/cubedock/internal/fileutil"
 	"github.com/emuyx/cubedock/internal/platform"
 	"github.com/emuyx/cubedock/internal/server"
@@ -93,35 +93,29 @@ func run() error {
 	locker := platform.DesktopLocker{}
 	opener := platform.DesktopOpener{}
 
-	tokens, err := loadTokens(dir, secrets)
+	bootstrap := os.Getenv("CUBEDOCK_TOKEN")
+	_ = os.Unsetenv("CUBEDOCK_TOKEN")
+	tokens, err := engine.LoadTokens(dir, secrets, bootstrap)
 	if err != nil {
 		return err
 	}
-	logger, logFile, err := openLog(dir)
-	if err != nil {
-		return err
-	}
-	defer logFile.Close()
-
 	if *check {
 		return checkRooms(dir, cfg, tokens, locker)
 	}
 
-	for _, profile := range cfg.Profiles {
-		if profile.ConnectionMode != config.ConnectionTransfer {
-			continue
-		}
-		packsDir, packsErr := core.EnsureLimboPacksDir(dir, profile)
-		if packsErr != nil {
-			logger.Printf("配置方案「%s」的资源包目录创建失败: %v", profile.Name, packsErr)
-			continue
-		}
-		fmt.Printf("Limbo 资源包目录（%s）：%s\n", profile.Name, packsDir)
-	}
-	manager, err := core.New(dir, cfg, tokens, logger)
+	eng, err := engine.New(engine.Options{
+		DataDir: dir,
+		Config:  cfg,
+		Tokens:  tokens,
+		ReportPackDir: func(name, packDir string) {
+			fmt.Printf("Limbo 资源包目录（%s）：%s\n", name, packDir)
+		},
+	})
 	if err != nil {
 		return err
 	}
+	defer eng.Close()
+	manager := eng.Manager()
 	listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", cfg.WebPort))
 	if err != nil {
 		return fmt.Errorf("控制台端口被占用: %w", err)
@@ -255,7 +249,7 @@ func run() error {
 		<-runCtx.Done()
 	}
 
-	stopManager(manager, 10*time.Second)
+	eng.Stop(10 * time.Second)
 	shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	shutdownErr := httpServer.Shutdown(shutdown)
@@ -266,56 +260,6 @@ func run() error {
 		return failure
 	}
 	return shutdownErr
-}
-
-// stopManager asks every room to stop and waits for the runtime map to drain.
-// It keeps calling Stop while waiting because an auto-start/auth flow that was
-// already in progress can register a runtime just after the first Stop.
-func stopManager(manager *core.Manager, timeout time.Duration) {
-	manager.Stop()
-	done := make(chan struct{})
-	go func() {
-		manager.Wait()
-		close(done)
-	}()
-	ticker := time.NewTicker(250 * time.Millisecond)
-	defer ticker.Stop()
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	for {
-		select {
-		case <-done:
-			return
-		case <-ticker.C:
-			manager.Stop()
-		case <-timer.C:
-			return
-		}
-	}
-}
-
-// loadTokens reads the protected token file. CUBEDOCK_TOKEN is only a
-// bootstrap fallback when that file is empty; the bootstrap value is written to
-// the protected file so account metadata and tokens stay in sync.
-func loadTokens(dir string, secrets platform.SecretStore) ([]string, error) {
-	path := filepath.Join(dir, "room-tokens.dat")
-	stored, err := secrets.Load(path)
-	if err != nil {
-		return nil, fmt.Errorf("无法读取房间会话，请检查当前用户权限或重新登录: %w", err)
-	}
-	tokens := core.ParseTokens(stored)
-	if len(tokens) == 0 {
-		tokens = core.ParseTokens(os.Getenv("CUBEDOCK_TOKEN"))
-		if len(tokens) > 0 {
-			if err := secrets.Save(path, core.FormatTokens(tokens)); err != nil {
-				return nil, fmt.Errorf("保存引导会话失败: %w", err)
-			}
-		}
-	}
-	// The token is persisted in the protected file; do not keep a second copy
-	// in the environment for the lifetime of the process.
-	_ = os.Unsetenv("CUBEDOCK_TOKEN")
-	return tokens, nil
 }
 
 // checkRooms is a one-shot diagnostic for scripts and first-time setup.
@@ -377,18 +321,4 @@ func roomPrefix(index, count int) string {
 		return ""
 	}
 	return fmt.Sprintf("[房间 %d] ", index+1)
-}
-
-func openLog(dir string) (*log.Logger, *os.File, error) {
-	logDir := filepath.Join(dir, "logs")
-	if err := os.MkdirAll(logDir, 0700); err != nil {
-		return nil, nil, err
-	}
-	file, err := os.OpenFile(filepath.Join(logDir, "cubedock.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
-	if err != nil {
-		return nil, nil, err
-	}
-	// Correct the mode of a log file created by an older build or a restore.
-	_ = file.Chmod(0600)
-	return log.New(file, "", log.LstdFlags), file, nil
 }
