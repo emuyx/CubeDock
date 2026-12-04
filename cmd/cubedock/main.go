@@ -122,7 +122,6 @@ func run() error {
 		return err
 	}
 	defer eng.Close()
-	manager := eng.Manager()
 	listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", cfg.WebPort))
 	if err != nil {
 		return fmt.Errorf("控制台端口被占用: %w", err)
@@ -153,7 +152,7 @@ func run() error {
 		}
 	}
 	httpServer := &http.Server{
-		Handler:           server.NewHandler(manager, admin, server.RuntimeInfo{Version: version, Commit: commit}),
+		Handler:           server.NewHandler(eng, admin, server.RuntimeInfo{Version: version, Commit: commit}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      4 * time.Minute, // resource pack pulls can take a while
@@ -180,8 +179,8 @@ func run() error {
 
 	if *runNow || cfg.AutoStart {
 		go func() {
-			if err := manager.Start(); err != nil {
-				manager.Record("系统", err.Error())
+			if err := eng.Start(); err != nil {
+				eng.Record("系统", err.Error())
 			}
 		}()
 	}
@@ -197,7 +196,7 @@ func run() error {
 	}
 	go func() {
 		select {
-		case <-manager.Exit():
+		case <-eng.Exit():
 			cancelRun()
 		case <-runCtx.Done():
 		}
@@ -221,7 +220,7 @@ func run() error {
 
 	<-runCtx.Done()
 
-	eng.Stop(10 * time.Second)
+	eng.Shutdown(10 * time.Second)
 	shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	shutdownErr := httpServer.Shutdown(shutdown)

@@ -92,12 +92,8 @@ func (e *Engine) Config() config.Config { return e.cfg.Clone() }
 // Logger returns the engine logger.
 func (e *Engine) Logger() *log.Logger { return e.logger }
 
-// Manager exposes the room manager for the HTTP and TUI adapters. It is a
-// temporary seam while the adapters are migrated to engine methods.
-func (e *Engine) Manager() *core.Manager { return e.manager }
-
-// Stop asks every room to stop and waits for the runtime map to drain.
-func (e *Engine) Stop(timeout time.Duration) {
+// Shutdown asks every room to stop and waits for the runtime map to drain.
+func (e *Engine) Shutdown(timeout time.Duration) {
 	stopManager(e.manager, timeout)
 }
 

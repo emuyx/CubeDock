@@ -34,7 +34,7 @@ type m4399LoginService interface {
 }
 
 type consoleHandler struct {
-	manager *core.Manager
+	manager Manager
 	admin   *Admin
 	interop *interoplogin.Service
 	mobile  mobileLoginService
@@ -44,7 +44,7 @@ type consoleHandler struct {
 
 // NewHandler returns the complete console, including static assets and the
 // admin session middleware.
-func NewHandler(manager *core.Manager, admin *Admin, runtime RuntimeInfo) http.Handler {
+func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler {
 	if admin == nil {
 		panic("console authentication is required")
 	}

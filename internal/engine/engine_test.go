@@ -38,13 +38,13 @@ func TestNewStartsAndStops(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if eng.Manager() == nil {
-		t.Fatal("Manager is nil")
+	if eng.Snapshot().Phase == "" {
+		t.Fatal("Snapshot phase is empty")
 	}
 	if eng.Dir() != dir {
 		t.Fatalf("Dir = %q, want %q", eng.Dir(), dir)
 	}
-	eng.Stop(2 * time.Second)
+	eng.Shutdown(2 * time.Second)
 	if err := eng.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
