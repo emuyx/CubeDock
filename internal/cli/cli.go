@@ -1,0 +1,490 @@
+// Package cli provides non-interactive commands for headless CubeDock
+// deployments. It is a thin client of the HTTP console API; it never starts a
+// second room manager.
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/term"
+
+	"github.com/emuyx/cubedock/internal/core"
+	"github.com/emuyx/cubedock/internal/fileutil"
+)
+
+const usage = `CubeDock 命令行（连接正在运行的控制台）
+
+用法：
+  cubedock status [--json] [--url URL] [--data-dir DIR]
+  cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
+  cubedock diagnostics [--json] [选项]
+  cubedock backup [--out FILE] [选项]
+  cubedock help
+
+选项：
+  --url URL             控制台地址（默认 http://127.0.0.1:18321）
+  --data-dir DIR        从 DIR/config.json 读取 web_port
+  --username NAME       管理员账号（默认 admin 或 CUBEDOCK_ADMIN_USERNAME）
+  --password-stdin      从标准输入读取管理员密码
+  --json                输出原始 JSON
+  --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）
+
+密码也可以通过 CUBEDOCK_ADMIN_PASSWORD 提供；交互式终端会提示输入。
+CLI 只连接已运行的 daemon，不启动第二个 Manager。
+`
+
+type options struct {
+	url           string
+	dataDir       string
+	username      string
+	passwordStdin bool
+	json          bool
+	out           string
+	help          bool
+	positionals   []string
+}
+
+type client struct {
+	base *url.URL
+	http *http.Client
+}
+
+// Handled reports whether args start with a CLI subcommand.
+func Handled(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "status", "rooms", "diagnostics", "backup", "help":
+		return true
+	default:
+		return false
+	}
+}
+
+// Run executes one CLI command. It returns an error when the command failed.
+func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if !Handled(args) {
+		return errors.New("未知命令")
+	}
+	command := args[0]
+	opts, err := parseOptions(args[1:])
+	if err != nil {
+		return err
+	}
+	if command == "help" || opts.help {
+		_, err := io.WriteString(stdout, usage)
+		return err
+	}
+
+	base, err := resolveURL(opts)
+	if err != nil {
+		return err
+	}
+	password, err := resolvePassword(stdin, stderr, opts.passwordStdin)
+	if err != nil {
+		return err
+	}
+	username := opts.username
+	if username == "" {
+		username = strings.TrimSpace(os.Getenv("CUBEDOCK_ADMIN_USERNAME"))
+	}
+	if username == "" {
+		username = "admin"
+	}
+
+	cli, err := newClient(base)
+	if err != nil {
+		return err
+	}
+	if err := cli.login(username, password); err != nil {
+		return err
+	}
+
+	switch command {
+	case "status":
+		if len(opts.positionals) != 0 {
+			return errors.New("status 不接受额外参数")
+		}
+		return runStatus(cli, opts, stdout)
+	case "rooms":
+		return runRooms(cli, opts, stdout)
+	case "diagnostics":
+		if len(opts.positionals) != 0 {
+			return errors.New("diagnostics 不接受额外参数")
+		}
+		return runDiagnostics(cli, opts, stdout)
+	case "backup":
+		if len(opts.positionals) != 0 {
+			return errors.New("backup 不接受额外参数")
+		}
+		return runBackup(cli, opts, stdout)
+	default:
+		return errors.New("未知命令")
+	}
+}
+
+func parseOptions(args []string) (options, error) {
+	var opts options
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--" {
+			opts.positionals = append(opts.positionals, args[index+1:]...)
+			break
+		}
+		key, value, hasValue := strings.Cut(arg, "=")
+		next := func() (string, error) {
+			if hasValue {
+				return value, nil
+			}
+			index++
+			if index >= len(args) {
+				return "", fmt.Errorf("%s 需要参数", key)
+			}
+			return args[index], nil
+		}
+		switch key {
+		case "--url":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.url = value
+		case "--data-dir":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.dataDir = value
+		case "--username":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.username = value
+		case "--out":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.out = value
+		case "--password-stdin":
+			opts.passwordStdin = true
+		case "--json":
+			opts.json = true
+		case "-h", "--help":
+			opts.help = true
+		default:
+			if strings.HasPrefix(arg, "-") {
+				return opts, fmt.Errorf("未知选项: %s", arg)
+			}
+			opts.positionals = append(opts.positionals, arg)
+		}
+	}
+	return opts, nil
+}
+
+func resolveURL(opts options) (string, error) {
+	if value := strings.TrimSpace(opts.url); value != "" {
+		if !strings.Contains(value, "://") {
+			value = "http://" + value
+		}
+		parsed, err := url.Parse(value)
+		if err != nil || parsed.Host == "" {
+			return "", fmt.Errorf("无效的控制台地址: %s", opts.url)
+		}
+		return parsed.String(), nil
+	}
+	if dir := strings.TrimSpace(opts.dataDir); dir != "" {
+		raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
+		if err != nil {
+			return "", fmt.Errorf("读取配置失败: %w", err)
+		}
+		var cfg struct {
+			WebPort int `json:"web_port"`
+		}
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return "", fmt.Errorf("解析配置失败: %w", err)
+		}
+		if cfg.WebPort <= 0 {
+			return "", errors.New("配置中没有有效的 web_port")
+		}
+		return fmt.Sprintf("http://127.0.0.1:%d", cfg.WebPort), nil
+	}
+	return "http://127.0.0.1:18321", nil
+}
+
+func resolvePassword(stdin io.Reader, stderr io.Writer, fromStdin bool) (string, error) {
+	if fromStdin {
+		data, err := io.ReadAll(io.LimitReader(stdin, 4096))
+		if err != nil {
+			return "", err
+		}
+		value := strings.TrimRight(string(data), "\r\n")
+		if value == "" {
+			return "", errors.New("标准输入没有密码")
+		}
+		return value, nil
+	}
+	if value := os.Getenv("CUBEDOCK_ADMIN_PASSWORD"); value != "" {
+		return value, nil
+	}
+	if file, ok := stdin.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+		_, _ = io.WriteString(stderr, "管理员密码: ")
+		raw, err := term.ReadPassword(int(file.Fd()))
+		_, _ = io.WriteString(stderr, "\n")
+		if err != nil {
+			return "", err
+		}
+		if len(raw) == 0 {
+			return "", errors.New("密码为空")
+		}
+		return string(raw), nil
+	}
+	return "", errors.New("需要管理员密码：使用 --password-stdin 或设置 CUBEDOCK_ADMIN_PASSWORD")
+}
+
+func newClient(base string) (*client, error) {
+	parsed, err := url.Parse(base)
+	if err != nil {
+		return nil, err
+	}
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	return &client{
+		base: parsed,
+		http: &http.Client{Timeout: 30 * time.Second, Jar: jar},
+	}, nil
+}
+
+func (c *client) login(username, password string) error {
+	body := map[string]string{"username": username, "password": password}
+	if _, err := c.do(http.MethodPost, "/api/login", body); err != nil {
+		return fmt.Errorf("管理员登录失败: %w", err)
+	}
+	return nil
+}
+
+func (c *client) do(method, path string, body any) ([]byte, error) {
+	var reader io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		reader = strings.NewReader(string(raw))
+	}
+	request, err := http.NewRequest(method, c.base.Scheme+"://"+c.base.Host+path, reader)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", c.base.Scheme+"://"+c.base.Host)
+	}
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	if err != nil {
+		return nil, err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		text := strings.TrimSpace(string(raw))
+		if text == "" {
+			text = response.Status
+		}
+		return nil, errors.New(text)
+	}
+	return raw, nil
+}
+
+func runStatus(c *client, opts options, out io.Writer) error {
+	raw, err := c.do(http.MethodGet, "/api/status", nil)
+	if err != nil {
+		return err
+	}
+	if opts.json {
+		_, err = out.Write(append(raw, '\n'))
+		return err
+	}
+	var status core.Status
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "阶段: %s\n", status.Phase)
+	fmt.Fprintf(out, "账号: %d  运行房间: %d  玩家: %d\n", len(status.Accounts), countRunning(status.Rooms), status.Players)
+	printRooms(out, status.Rooms)
+	return nil
+}
+
+func runRooms(c *client, opts options, out io.Writer) error {
+	if len(opts.positionals) == 0 {
+		raw, err := c.do(http.MethodGet, "/api/status", nil)
+		if err != nil {
+			return err
+		}
+		if opts.json {
+			_, err = out.Write(append(raw, '\n'))
+			return err
+		}
+		var status core.Status
+		if err := json.Unmarshal(raw, &status); err != nil {
+			return err
+		}
+		printRooms(out, status.Rooms)
+		return nil
+	}
+	if len(opts.positionals) != 2 {
+		return errors.New("用法: cubedock rooms start|stop|restart <序号|邮箱|名称>")
+	}
+	action, target := opts.positionals[0], opts.positionals[1]
+	endpoint := ""
+	switch action {
+	case "start":
+		endpoint = "/api/room/start"
+	case "stop":
+		endpoint = "/api/room/stop"
+	case "restart":
+		endpoint = "/api/room/restart"
+	default:
+		return fmt.Errorf("未知房间操作: %s", action)
+	}
+	raw, err := c.do(http.MethodGet, "/api/status", nil)
+	if err != nil {
+		return err
+	}
+	var status core.Status
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return err
+	}
+	account, err := resolveAccount(status.Accounts, target)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{
+		"index": account.Index,
+		"uid":   account.UID,
+		"email": account.Email,
+	}
+	if _, err := c.do(http.MethodPost, endpoint, body); err != nil {
+		return err
+	}
+	actionLabel := map[string]string{"start": "启动", "stop": "停止", "restart": "重连"}[action]
+	fmt.Fprintf(out, "已%s账号 %s（序号 %d）\n", actionLabel, accountLabel(account), account.Index+1)
+	return nil
+}
+
+func runDiagnostics(c *client, opts options, out io.Writer) error {
+	raw, err := c.do(http.MethodGet, "/api/diagnostics", nil)
+	if err != nil {
+		return err
+	}
+	if opts.json {
+		_, err = out.Write(append(raw, '\n'))
+		return err
+	}
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return err
+	}
+	pretty, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = out.Write(append(pretty, '\n'))
+	return err
+}
+
+func runBackup(c *client, opts options, out io.Writer) error {
+	raw, err := c.do(http.MethodGet, "/api/backup", nil)
+	if err != nil {
+		return err
+	}
+	path := strings.TrimSpace(opts.out)
+	if path == "" {
+		path = fmt.Sprintf("cubedock-backup-%s.json", time.Now().Format("20060102-150405"))
+	}
+	if err := fileutil.Replace(path, raw, 0600); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "已写入 %s\n", path)
+	return nil
+}
+
+func resolveAccount(accounts []core.AccountStatus, target string) (core.AccountStatus, error) {
+	if index, err := strconv.Atoi(target); err == nil {
+		index--
+		if index < 0 || index >= len(accounts) {
+			return core.AccountStatus{}, fmt.Errorf("账号序号 %d 超出范围（共 %d 个）", index+1, len(accounts))
+		}
+		return accounts[index], nil
+	}
+	var matches []core.AccountStatus
+	for _, account := range accounts {
+		if strings.EqualFold(account.Email, target) || strings.EqualFold(account.Name, target) ||
+			strings.EqualFold(account.Label, target) || account.UID == target {
+			matches = append(matches, account)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		return matches[0], nil
+	case 0:
+		return core.AccountStatus{}, fmt.Errorf("找不到账号: %s", target)
+	default:
+		return core.AccountStatus{}, fmt.Errorf("账号 %s 匹配到多个条目，请使用序号", target)
+	}
+}
+
+func accountLabel(account core.AccountStatus) string {
+	for _, value := range []string{account.Name, account.Label, account.Email, account.UID} {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return "?"
+}
+
+func countRunning(rooms []core.RoomStatus) int {
+	count := 0
+	for _, room := range rooms {
+		if room.Phase == "online" || room.Phase == "creating" || room.Phase == "checking_upstream" {
+			count++
+		}
+	}
+	return count
+}
+
+func printRooms(out io.Writer, rooms []core.RoomStatus) {
+	if len(rooms) == 0 {
+		fmt.Fprintln(out, "没有配置房间")
+		return
+	}
+	for index, room := range rooms {
+		account := strings.TrimSpace(room.Account)
+		if account == "" {
+			account = "-"
+		}
+		fmt.Fprintf(out, "[%d] %-10s 房间 %-8d 玩家 %-2d 账号 %s\n",
+			index+1, room.Phase, room.RoomID, room.Players, account)
+		if room.LastError != "" {
+			fmt.Fprintf(out, "    错误: %s\n", room.LastError)
+		}
+	}
+}

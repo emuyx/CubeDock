@@ -19,6 +19,7 @@ import (
 
 	"github.com/emuyx/cubedock/internal/auth"
 	"github.com/emuyx/cubedock/internal/bridge"
+	"github.com/emuyx/cubedock/internal/cli"
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/console"
 	"github.com/emuyx/cubedock/internal/core"
@@ -36,6 +37,13 @@ var (
 )
 
 func main() {
+	if cli.Handled(os.Args[1:]) {
+		if err := cli.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
