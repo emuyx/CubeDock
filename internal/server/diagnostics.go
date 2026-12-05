@@ -55,18 +55,18 @@ func (h *consoleHandler) diagnostics(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 
-	checks := h.manager.Diagnose(ctx, r.URL.Query().Get("profile_id"))
+	checks := h.diagnosticsAPI.Diagnose(ctx, r.URL.Query().Get("profile_id"))
 	checks = append(checks, h.consoleChecks()...)
 	summary := map[string]int{}
 	for _, check := range checks {
 		summary[check.Status]++
 	}
-	snapshot := h.manager.Snapshot()
+	snapshot := h.state.Snapshot()
 	respond(w, map[string]any{
 		"generated_at": time.Now().Format(time.RFC3339),
 		"runtime": runtimeView{
 			RuntimeInfo: h.runtime.withDefaults(),
-			DataDir:     h.manager.Dir(),
+			DataDir:     h.system.Dir(),
 			WebPort:     snapshot.Config.WebPort,
 		},
 		"summary": summary,
@@ -101,7 +101,7 @@ func (h *consoleHandler) consoleChecks() []core.DiagnosticCheck {
 		}
 		checks = append(checks, check)
 	}
-	logDir := filepath.Join(h.manager.Dir(), "logs")
+	logDir := filepath.Join(h.system.Dir(), "logs")
 	check := core.DiagnosticCheck{ID: "logs", Category: "控制台", Label: "日志目录"}
 	if info, err := os.Stat(logDir); err != nil || !info.IsDir() {
 		check.Status = core.DiagnosticWarn
@@ -125,7 +125,7 @@ type backupFile struct {
 }
 
 func (h *consoleHandler) backup(w http.ResponseWriter, r *http.Request) {
-	snapshot := h.manager.Snapshot()
+	snapshot := h.state.Snapshot()
 	cfg := snapshot.Config
 	if r.URL.Query().Get("include_password") != "true" {
 		cfg = cfg.WithoutRoomPasswords()
@@ -152,7 +152,7 @@ func (h *consoleHandler) restore(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "备份 JSON 无效", http.StatusBadRequest)
 		return
 	}
-	snapshot := h.manager.Snapshot()
+	snapshot := h.state.Snapshot()
 	if snapshot.Running {
 		http.Error(w, "请先停止房间，再恢复配置", http.StatusBadRequest)
 		return
@@ -178,9 +178,9 @@ func (h *consoleHandler) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	var restoreWarnings []string
 	if body.Revision != nil {
-		restoreWarnings, err = h.manager.ConfigureForRestoreIfRevision(next, *body.Revision)
+		restoreWarnings, err = h.config.ConfigureForRestoreIfRevision(next, *body.Revision)
 	} else {
-		restoreWarnings, err = h.manager.ConfigureForRestore(next)
+		restoreWarnings, err = h.config.ConfigureForRestore(next)
 	}
 	if errors.Is(err, core.ErrConfigChanged) {
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -191,6 +191,6 @@ func (h *consoleHandler) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	warnings = append(warnings, restoreWarnings...)
-	h.manager.Record("设置", "已从备份恢复配置")
-	respond(w, map[string]any{"ok": true, "warnings": warnings, "config_revision": h.manager.Snapshot().ConfigRevision})
+	h.state.Record("设置", "已从备份恢复配置")
+	respond(w, map[string]any{"ok": true, "warnings": warnings, "config_revision": h.state.Snapshot().ConfigRevision})
 }

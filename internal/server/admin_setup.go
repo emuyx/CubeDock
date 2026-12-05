@@ -57,6 +57,6 @@ func (h *consoleHandler) completeSetup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	h.manager.Record("管理员", "管理员账户已创建："+h.admin.Username())
+	h.state.Record("管理员", "管理员账户已创建："+h.admin.Username())
 	respond(w, map[string]any{"ok": true, "username": h.admin.Username()})
 }

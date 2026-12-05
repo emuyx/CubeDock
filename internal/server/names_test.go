@@ -11,7 +11,7 @@ import (
 
 func TestSetAccountNameRejectsStaleIdentity(t *testing.T) {
 	handler := newConsoleTestHandler(t)
-	if _, err := handler.manager.AddAccount("name-token", core.AccountMeta{
+	if _, err := handler.accounts.AddAccount("name-token", core.AccountMeta{
 		Name: "Alice", Email: "a@example.com", UID: "1",
 		AuthMethod: "interop", Platform: "interop",
 	}); err != nil {

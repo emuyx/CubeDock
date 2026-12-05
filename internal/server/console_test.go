@@ -20,7 +20,7 @@ func newConsoleTestHandler(t *testing.T) *consoleHandler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &consoleHandler{manager: manager}
+	return newConsoleHandler(manager, nil, RuntimeInfo{})
 }
 
 func postConsole(handler *consoleHandler, body string) *httptest.ResponseRecorder {
@@ -36,7 +36,7 @@ func TestResourcePacksEndpoint(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Defaults()
 	cfg.Profiles[0].LimboPacksDir = dir
-	if err := handler.manager.Configure(cfg); err != nil {
+	if err := handler.config.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "test.mcpack")

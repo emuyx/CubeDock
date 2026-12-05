@@ -29,7 +29,7 @@ func newDiagnosticsTestManager(t *testing.T) *core.Manager {
 
 func TestSaveConfigRevisionConflict(t *testing.T) {
 	manager := newDiagnosticsTestManager(t)
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	snapshot := manager.Snapshot()
 	save := func(revision uint64) *httptest.ResponseRecorder {
 		payload, err := json.Marshal(map[string]any{
@@ -57,7 +57,7 @@ func TestRoomActionRejectsStaleAccountIdentity(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	called := false
 	action := func(int) error { called = true; return nil }
 
@@ -80,7 +80,7 @@ func TestRoomActionRejectsStaleAccountIdentity(t *testing.T) {
 
 func TestDiagnosticsEndpoint(t *testing.T) {
 	manager := newDiagnosticsTestManager(t)
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	recorder := httptest.NewRecorder()
 	handler.diagnostics(recorder, httptest.NewRequest(http.MethodGet, "/api/diagnostics", nil))
 	if recorder.Code != http.StatusOK {
@@ -144,7 +144,7 @@ func TestBackupEndpointExcludesSecrets(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	handler := &consoleHandler{manager: manager, runtime: RuntimeInfo{Version: "test"}}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{Version: "test"})
 
 	recorder := httptest.NewRecorder()
 	handler.backup(recorder, httptest.NewRequest(http.MethodGet, "/api/backup", nil))
@@ -183,7 +183,7 @@ func TestBackupEndpointExcludesSecrets(t *testing.T) {
 
 func TestRestoreLegacyFormatMigrates(t *testing.T) {
 	manager := newDiagnosticsTestManager(t)
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	legacy := map[string]any{
 		"upstream": "127.0.0.1:19133", "room_name": "旧备份",
 		"web_port": 18321, "retry_seconds": 10, "lobby_protocol_id": 43,
@@ -229,7 +229,7 @@ func TestAssignProfileEndpoint(t *testing.T) {
 	if _, err := manager.AddAccount("token-assign", core.AccountMeta{Email: "assign@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	body, _ := json.Marshal(map[string]any{"index": 0, "profile_id": "second"})
 	request := httptest.NewRequest(http.MethodPost, "/api/account/assign-profile", strings.NewReader(string(body)))
 	request.Header.Set("Content-Type", "application/json")
@@ -246,7 +246,7 @@ func TestAssignProfileEndpoint(t *testing.T) {
 
 func TestRestoreEndpointAppliesConfigAndKeepsPort(t *testing.T) {
 	manager := newDiagnosticsTestManager(t)
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	currentPort := manager.Snapshot().Config.WebPort
 
 	restored := config.Defaults()
@@ -286,7 +286,7 @@ func TestRestoreEndpointAppliesConfigAndKeepsPort(t *testing.T) {
 
 func TestRestoreRejectsInvalidConfig(t *testing.T) {
 	manager := newDiagnosticsTestManager(t)
-	handler := &consoleHandler{manager: manager}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
 	invalid := config.Defaults()
 	invalid.Profiles[0].ConnectionMode = "bogus"
 	body, err := json.Marshal(map[string]any{"config": invalid})
@@ -308,7 +308,7 @@ func TestAdminDiagnosticHintMatchesRecoveryPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := &consoleHandler{manager: manager, admin: admin}
+	handler := newConsoleHandler(manager, admin, RuntimeInfo{})
 	for _, check := range handler.consoleChecks() {
 		if check.ID != "admin" {
 			continue

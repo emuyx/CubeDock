@@ -89,7 +89,7 @@ func TestAdminSetupFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := &consoleHandler{manager: manager, admin: admin}
+	handler := newConsoleHandler(manager, admin, RuntimeInfo{})
 
 	statusRequest := httptest.NewRequest(http.MethodGet, "/api/setup/status", nil)
 	statusRequest.RemoteAddr = "127.0.0.1:4000"
