@@ -43,9 +43,11 @@ func (m *Manager) RoomMembers(index int) []RoomMemberStatus {
 	for _, member := range members {
 		ids = append(ids, member.PlayerID)
 	}
-	profiles, missing, lookup, seq := m.memberProfileSnapshot(index, ids)
+	profiles, missing, lookup, seq := m.members.Snapshot(index, ids)
 	if len(missing) > 0 && lookup != nil {
-		go m.fetchMemberProfiles(index, seq, lookup, missing)
+		go m.members.Fetch(index, seq, lookup, missing, func(message string) {
+			m.trace("玩家资料", message)
+		})
 	}
 
 	out := make([]RoomMemberStatus, 0, len(members))

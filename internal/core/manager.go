@@ -111,11 +111,7 @@ type Manager struct {
 	idle           chan struct{}
 	preparedPacks  map[string]bool
 
-	memberLookup     map[int]func(context.Context, []string) (map[string]netease.PublicProfile, error)
-	memberProfiles   map[int]map[uint32]netease.PublicProfile
-	memberLookupSeq  map[int]uint64
-	memberLookupAt   map[int]time.Time
-	memberLookupBusy map[int]bool
+	members *memberDirectory
 
 	players playerRegistry
 
@@ -150,25 +146,21 @@ func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*M
 		return nil, fmt.Errorf("读取账号列表失败: %w", err)
 	}
 	m := &Manager{
-		dir:              dir,
-		logger:           logger,
-		cfg:              cfg.Clone(),
-		tokens:           append([]string(nil), tokens...),
-		accounts:         accounts,
-		status:           Status{Phase: "stopped", Events: []Event{}},
-		runtimes:         make(map[int]*roomRuntime),
-		hosts:            make(map[int]roomHost),
-		friendSessions:   make(map[int]friendCredentials),
-		limbos:           make(map[string]*limboGroup),
-		preparedPacks:    make(map[string]bool),
-		memberLookup:     make(map[int]func(context.Context, []string) (map[string]netease.PublicProfile, error)),
-		memberProfiles:   make(map[int]map[uint32]netease.PublicProfile),
-		memberLookupSeq:  make(map[int]uint64),
-		memberLookupAt:   make(map[int]time.Time),
-		memberLookupBusy: make(map[int]bool),
-		actions:          make(map[int]*sync.Mutex),
-		prepLocks:        make(map[string]*sync.Mutex),
-		exit:             make(chan struct{}),
+		dir:            dir,
+		logger:         logger,
+		cfg:            cfg.Clone(),
+		tokens:         append([]string(nil), tokens...),
+		accounts:       accounts,
+		status:         Status{Phase: "stopped", Events: []Event{}},
+		runtimes:       make(map[int]*roomRuntime),
+		hosts:          make(map[int]roomHost),
+		friendSessions: make(map[int]friendCredentials),
+		limbos:         make(map[string]*limboGroup),
+		preparedPacks:  make(map[string]bool),
+		members:        newMemberDirectory(),
+		actions:        make(map[int]*sync.Mutex),
+		prepLocks:      make(map[string]*sync.Mutex),
+		exit:           make(chan struct{}),
 
 		prepareRoom: auth.PrepareRoomFor,
 		openRoom: func(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (roomHost, error) {
