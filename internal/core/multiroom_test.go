@@ -96,25 +96,25 @@ func TestManagerSupervisesSixteenRooms(t *testing.T) {
 	addTestAccounts(t, manager, count)
 
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
-	}
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	})
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
-	manager.prepareRoom = func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
+	})
+	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot-" + token, ProtocolID: 43}, nil
-	}
+	})
 
 	var openedMu sync.Mutex
 	opened := make([]*fakeRoomHost, 0, count)
-	manager.openRoom = func(context.Context, config.Profile, auth.RoomInfo, func(string)) (roomHost, error) {
+	manager.deps.Rooms = roomOpenerFunc(func(context.Context, config.Profile, auth.RoomInfo, func(string)) (RoomHost, error) {
 		openedMu.Lock()
 		defer openedMu.Unlock()
 		host := newFakeRoomHost(uint32(900000 + len(opened)))
 		opened = append(opened, host)
 		return host, nil
-	}
+	})
 
 	baseline := runtime.NumGoroutine()
 	if err := manager.Start(); err != nil {
@@ -192,15 +192,15 @@ func TestManagerReleasesLeasesWhenAccountIsBusy(t *testing.T) {
 	addTestAccounts(t, manager, count)
 
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		if token == "token-07" {
 			return nil, session.ErrTokenBusy
 		}
 		return session.ClaimIn(lockDir, token)
-	}
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	})
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
+	})
 
 	err := manager.Start()
 	if err == nil {
@@ -243,16 +243,16 @@ func TestManagerStopCancelsBlockedAuthentication(t *testing.T) {
 	addTestAccounts(t, manager, count)
 
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
-	}
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	})
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
-	manager.prepareRoom = func(ctx context.Context, _ netease.AuthMethod, _ uint8, _ string) (auth.RoomInfo, error) {
+	})
+	manager.deps.Auth = roomAuthenticatorFunc(func(ctx context.Context, _ netease.AuthMethod, _ uint8, _ string) (auth.RoomInfo, error) {
 		<-ctx.Done()
 		return auth.RoomInfo{}, ctx.Err()
-	}
+	})
 
 	if err := manager.Start(); err != nil {
 		t.Fatal(err)
@@ -295,21 +295,21 @@ func TestManagerKeepsHealthyRoomsAfterOneFailure(t *testing.T) {
 	}
 	addTestAccounts(t, manager, count)
 
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		return session.ClaimIn(t.TempDir(), token)
-	}
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	})
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
-	manager.prepareRoom = func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
+	})
+	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot-" + token, ProtocolID: 43}, nil
-	}
-	manager.openRoom = func(_ context.Context, _ config.Profile, info auth.RoomInfo, _ func(string)) (roomHost, error) {
+	})
+	manager.deps.Rooms = roomOpenerFunc(func(_ context.Context, _ config.Profile, info auth.RoomInfo, _ func(string)) (RoomHost, error) {
 		if info.PlayerName == "bot-token-03" {
 			return nil, errors.New("room node rejected")
 		}
 		return newFakeRoomHost(1), nil
-	}
+	})
 
 	if err := manager.Start(); err != nil {
 		t.Fatal(err)
@@ -331,6 +331,75 @@ func TestManagerKeepsHealthyRoomsAfterOneFailure(t *testing.T) {
 	rooms := manager.Snapshot().Rooms
 	if !strings.Contains(rooms[3].LastError, "room node rejected") {
 		t.Fatalf("failed room error = %q", rooms[3].LastError)
+	}
+
+	manager.Stop()
+	waitForStop(t, manager)
+}
+
+type noopLease struct{}
+
+func (noopLease) Release() {}
+
+// lockProbeHost reports whether RoomMembers was called while the manager's
+// state lock was held.
+type lockProbeHost struct {
+	*fakeRoomHost
+	manager *Manager
+	blocked atomic.Bool
+}
+
+func (h *lockProbeHost) RoomMembers() []room.RoomMember {
+	deadline := time.Now().Add(time.Second)
+	for !h.manager.mu.TryLock() {
+		if time.Now().After(deadline) {
+			h.blocked.Store(true)
+			return h.fakeRoomHost.RoomMembers()
+		}
+		time.Sleep(time.Millisecond)
+	}
+	h.manager.mu.Unlock()
+	return h.fakeRoomHost.RoomMembers()
+}
+
+// TestSnapshotReadsRoomMembersOutsideStateLock guards the Phase C lock rule:
+// Snapshot must not call host.RoomMembers while holding m.mu.
+func TestSnapshotReadsRoomMembersOutsideStateLock(t *testing.T) {
+	manager := newTestManager(t)
+	addTestAccounts(t, manager, 1)
+	cfg := config.Defaults()
+	cfg.Profiles[0].AutoAcceptFriends = false
+	if err := manager.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	manager.deps.Locker = lockerFunc(func(string) (leaseHandle, error) { return noopLease{}, nil })
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
+		return "1.21.130.0", nil
+	})
+	manager.deps.Auth = roomAuthenticatorFunc(func(context.Context, netease.AuthMethod, uint8, string) (auth.RoomInfo, error) {
+		return auth.RoomInfo{UserID: 1, PlayerName: "bot", ProtocolID: 43}, nil
+	})
+	host := &lockProbeHost{fakeRoomHost: newFakeRoomHost(7), manager: manager}
+	host.members = []room.RoomMember{{PlayerID: 42, Connected: true}}
+	manager.deps.Rooms = roomOpenerFunc(func(context.Context, config.Profile, auth.RoomInfo, func(string)) (RoomHost, error) {
+		return host, nil
+	})
+
+	if err := manager.Start(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, 5*time.Second, func() bool {
+		rooms := manager.Snapshot().Rooms
+		return len(rooms) == 1 && rooms[0].Phase == "online" && rooms[0].RoomMembers == 1
+	}, "room did not reach online with its member count")
+
+	snapshot := manager.Snapshot()
+	if host.blocked.Load() {
+		t.Fatal("Snapshot called RoomMembers while holding the manager lock")
+	}
+	if len(snapshot.Rooms) != 1 || snapshot.Rooms[0].RoomMembers != 1 {
+		t.Fatalf("room member count = %+v", snapshot.Rooms)
 	}
 
 	manager.Stop()

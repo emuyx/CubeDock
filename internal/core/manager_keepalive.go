@@ -21,6 +21,8 @@ func (m *Manager) keepAliveLoop() {
 	last := time.Now()
 	for {
 		select {
+		case <-m.ctx.Done():
+			return
 		case <-m.exit:
 			return
 		case now := <-ticker.C:
@@ -80,7 +82,11 @@ func (m *Manager) keepAliveIdleAccounts() {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	base := m.ctx
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, 5*time.Minute)
 	defer cancel()
 	updated, failed := 0, 0
 	for _, target := range targets {

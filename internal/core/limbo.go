@@ -25,7 +25,7 @@ type limboProcess struct {
 // limboGroup tracks one profile's limbo process and how many running rooms use
 // it. The process is stopped only after the last reference is released.
 type limboGroup struct {
-	process  *limboProcess
+	process  LimboHandle
 	refs     int
 	starting bool
 	wait     chan struct{}
@@ -114,7 +114,7 @@ func (m *Manager) ensureLimboProcess(profile config.Profile) error {
 	group.wait = make(chan struct{})
 	m.mu.Unlock()
 
-	process, err := m.startLimboFn(m.dir, profile, m.logger, func(line string) {
+	process, err := m.deps.Limbo.StartLimbo(m.dir, profile, m.logger, func(line string) {
 		m.recordLimboLine(profile.Name, line)
 	})
 
@@ -133,8 +133,8 @@ func (m *Manager) ensureLimboProcess(profile config.Profile) error {
 	return nil
 }
 
-func (m *Manager) watchLimbo(profileID string, group *limboGroup, process *limboProcess) {
-	<-process.done
+func (m *Manager) watchLimbo(profileID string, group *limboGroup, process LimboHandle) {
+	<-process.Done()
 	m.mu.Lock()
 	if group.process == process {
 		group.process = nil
@@ -186,14 +186,14 @@ func (m *Manager) releaseLimbo(profileID string) {
 	if group.refs > 0 {
 		group.refs--
 	}
-	var process *limboProcess
+	var process LimboHandle
 	if group.refs == 0 && !group.starting {
 		process = group.process
 		delete(m.limbos, profileID)
 	}
 	m.mu.Unlock()
 	if process != nil {
-		process.stop()
+		process.Stop()
 	}
 }
 
@@ -207,7 +207,7 @@ func (m *Manager) stopAllLimbos() {
 	m.mu.Unlock()
 	for _, group := range groups {
 		if group.process != nil {
-			group.process.stop()
+			group.process.Stop()
 		}
 	}
 	m.limboMu.Unlock()
@@ -265,6 +265,17 @@ func pingUpstream(ctx context.Context, profile config.Profile) (string, error) {
 	}
 	return bridge.PingServer(ctx, profile.Upstream)
 }
+
+// Done closes when the embedded limbo server exits.
+func (p *limboProcess) Done() <-chan struct{} {
+	if p == nil {
+		return nil
+	}
+	return p.done
+}
+
+// Stop shuts the embedded limbo server down.
+func (p *limboProcess) Stop() { p.stop() }
 
 func (p *limboProcess) stop() {
 	if p == nil {

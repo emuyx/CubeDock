@@ -106,8 +106,12 @@ func (e *Engine) Shutdown(timeout time.Duration) {
 	stopManager(e.manager, timeout)
 }
 
-// Close releases the log file. Stop must have been called first.
+// Close stops background maintenance and releases the log file. Stop must have
+// been called first.
 func (e *Engine) Close() error {
+	if e.manager != nil {
+		e.manager.Close()
+	}
 	if e.logFile == nil {
 		return nil
 	}

@@ -1,0 +1,120 @@
+package core
+
+import (
+	"context"
+	"log"
+
+	"github.com/emuyx/cubedock/internal/auth"
+	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/platform"
+	"github.com/emuyx/cubedock/internal/room"
+)
+
+// RoomHost is the part of room.Host the manager supervises. Tests substitute a
+// fake so many-room startup, retry and shutdown run without NetEase.
+type RoomHost = roomHost
+
+// leaseHandle is the lease returned by a platform.Locker.
+type leaseHandle = platform.Lease
+
+// RoomAuthenticator prepares NetEase room credentials for one account.
+type RoomAuthenticator interface {
+	PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string) (auth.RoomInfo, error)
+}
+
+// RoomOpener opens a TanLobby room and returns the host the manager supervises.
+type RoomOpener interface {
+	OpenRoom(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (RoomHost, error)
+}
+
+// LimboHandle is one running in-process limbo helper.
+type LimboHandle interface {
+	Done() <-chan struct{}
+	Stop()
+}
+
+// LimboRunner starts an in-process limbo helper for a transfer profile.
+type LimboRunner interface {
+	StartLimbo(dataDir string, profile config.Profile, logger *log.Logger, onLine func(string)) (LimboHandle, error)
+}
+
+// PackPuller downloads and deduplicates a transfer profile's resource packs.
+type PackPuller interface {
+	PullPacks(ctx context.Context, profile config.Profile, name, uid string) (string, error)
+}
+
+// Pinger checks whether a profile's upstream server is reachable.
+type Pinger interface {
+	PingUpstream(ctx context.Context, profile config.Profile) (string, error)
+}
+
+// Dependencies are the host-provided services used by the manager. Nil fields
+// fall back to the production implementations; Secrets and Locker come from the
+// host platform (DPAPI/0600 and the process file lock on desktop).
+type Dependencies struct {
+	Secrets platform.SecretStore
+	Locker  platform.Locker
+
+	Auth   RoomAuthenticator
+	Rooms  RoomOpener
+	Limbo  LimboRunner
+	Packs  PackPuller
+	Pinger Pinger
+}
+
+func (d Dependencies) withDefaults() Dependencies {
+	if d.Secrets == nil {
+		d.Secrets = platform.DesktopSecret{}
+	}
+	if d.Locker == nil {
+		d.Locker = platform.DesktopLocker{}
+	}
+	if d.Auth == nil {
+		d.Auth = roomAuthenticatorFunc(auth.PrepareRoomFor)
+	}
+	if d.Rooms == nil {
+		d.Rooms = roomOpenerFunc(defaultOpenRoom)
+	}
+	if d.Limbo == nil {
+		d.Limbo = limboRunnerFunc(startLimboEmbedded)
+	}
+	if d.Pinger == nil {
+		d.Pinger = pingerFunc(pingUpstream)
+	}
+	return d
+}
+
+type roomAuthenticatorFunc func(context.Context, netease.AuthMethod, uint8, string) (auth.RoomInfo, error)
+
+func (f roomAuthenticatorFunc) PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string) (auth.RoomInfo, error) {
+	return f(ctx, method, protocolID, token)
+}
+
+type roomOpenerFunc func(context.Context, config.Profile, auth.RoomInfo, func(string)) (RoomHost, error)
+
+func (f roomOpenerFunc) OpenRoom(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (RoomHost, error) {
+	return f(ctx, profile, info, trace)
+}
+
+func defaultOpenRoom(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (RoomHost, error) {
+	return room.Open(ctx, profile, info, trace)
+}
+
+type limboRunnerFunc func(string, config.Profile, *log.Logger, func(string)) (LimboHandle, error)
+
+func (f limboRunnerFunc) StartLimbo(dataDir string, profile config.Profile, logger *log.Logger, onLine func(string)) (LimboHandle, error) {
+	return f(dataDir, profile, logger, onLine)
+}
+
+type packPullerFunc func(context.Context, config.Profile, string, string) (string, error)
+
+func (f packPullerFunc) PullPacks(ctx context.Context, profile config.Profile, name, uid string) (string, error) {
+	return f(ctx, profile, name, uid)
+}
+
+type pingerFunc func(context.Context, config.Profile) (string, error)
+
+func (f pingerFunc) PingUpstream(ctx context.Context, profile config.Profile) (string, error) {
+	return f(ctx, profile)
+}

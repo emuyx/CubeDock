@@ -93,7 +93,7 @@ func (m *Manager) RefreshResourcePacks(ctx context.Context, profileID string) (R
 		return result, err
 	}
 	name, uid := m.packIdentity(profile.ID)
-	output, err := m.pullFn(ctx, profile, name, uid)
+	output, err := m.pullPacks(ctx, profile, name, uid)
 	if err != nil {
 		return result, err
 	}

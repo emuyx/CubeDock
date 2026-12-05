@@ -27,7 +27,7 @@ func (w emitWriter) Write(p []byte) (int, error) {
 }
 
 // startLimboEmbedded starts limbo in the current process.
-func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logger, onLine func(string)) (*limboProcess, error) {
+func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logger, onLine func(string)) (LimboHandle, error) {
 	packsDir, err := EnsureLimboPacksDir(dataDir, profile)
 	if err != nil {
 		return nil, err

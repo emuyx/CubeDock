@@ -83,9 +83,9 @@ func TestStartLimboEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("startLimboEmbedded: %v", err)
 	}
-	process.stop()
+	process.Stop()
 	select {
-	case <-process.done:
+	case <-process.Done():
 	case <-time.After(5 * time.Second):
 		t.Fatal("embedded limbo did not stop")
 	}

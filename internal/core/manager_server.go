@@ -207,7 +207,7 @@ func (m *Manager) serveRoom(ctx context.Context, index int, profile config.Profi
 			cancel()
 			return fmt.Errorf("WebRTC 信令断开: %w", err)
 		case <-ticker.C:
-			version, pingErr := pingUpstream(sessionCtx, profile)
+			version, pingErr := m.ping(sessionCtx, profile)
 			online := pingErr == nil
 			if online != upstreamOnline {
 				if online {

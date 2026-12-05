@@ -58,7 +58,7 @@ func (m *Manager) run(ctx context.Context, index int, profile config.Profile, to
 		}
 		var version string
 		if err == nil {
-			version, err = m.pingFn(ctx, profile)
+			version, err = m.ping(ctx, profile)
 		}
 		if err != nil {
 			m.updateStatus(func(status *Status) { status.UpstreamOnline = false })
@@ -83,7 +83,7 @@ func (m *Manager) run(ctx context.Context, index int, profile config.Profile, to
 
 			var info auth.RoomInfo
 			authCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
-			info, err = m.prepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token)
+			info, err = m.deps.Auth.PrepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token)
 			cancel()
 			if err == nil {
 				m.members.SetLookup(index, info.LookupUsers)
@@ -95,7 +95,7 @@ func (m *Manager) run(ctx context.Context, index int, profile config.Profile, to
 				rl.debug(fmt.Sprintf("鉴权通过，房间协议 %d；连接开房节点", info.ProtocolID))
 				var host roomHost
 				createCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
-				host, err = m.openRoom(createCtx, profile, info, rl.debug)
+				host, err = m.deps.Rooms.OpenRoom(createCtx, profile, info, rl.debug)
 				cancel()
 				if err == nil {
 					openedAt := time.Now()

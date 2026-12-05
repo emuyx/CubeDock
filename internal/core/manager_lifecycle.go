@@ -285,7 +285,7 @@ func (m *Manager) prepareProfile(ctx context.Context, profile config.Profile) er
 	}
 
 	name, uid := m.packIdentity(profile.ID)
-	output, pullErr := m.pullFn(ctx, profile, name, uid)
+	output, pullErr := m.pullPacks(ctx, profile, name, uid)
 	if pullErr != nil {
 		if ctx.Err() == nil {
 			m.record("资源包", fmt.Sprintf("配置方案「%s」自动拉取后端资源包失败：%s", profile.Name, pullErr.Error()),

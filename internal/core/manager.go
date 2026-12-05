@@ -10,13 +10,11 @@ import (
 	"log"
 	"path/filepath"
 	"sync"
+	"time"
 
-	"github.com/emuyx/cubedock/internal/auth"
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/fileutil"
-	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/platform"
-	"github.com/emuyx/cubedock/internal/room"
 	"github.com/emuyx/cubedock/internal/session"
 )
 
@@ -88,29 +86,17 @@ type Status struct {
 // ErrConfigChanged is returned by the revision-checked configuration writers.
 var ErrConfigChanged = errors.New("配置已在其他界面修改，请重新加载后再保存")
 
-// Dependencies are the host-provided services used by the manager.
-type Dependencies struct {
-	Secrets platform.SecretStore
-	Locker  platform.Locker
-}
-
-type leaseHandle interface {
-	Release()
-}
-
-func claimSessionFunc(locker platform.Locker) func(string) (leaseHandle, error) {
-	if locker == nil {
-		return func(token string) (leaseHandle, error) { return session.Claim(token) }
-	}
-	return func(token string) (leaseHandle, error) { return locker.Claim(token) }
-}
-
 // Manager coordinates every room owned by this process.
 type Manager struct {
 	dir    string
 	logger *log.Logger
 	store  *accountStore
+	deps   Dependencies
 
+	// Lock order: domain locks (lifecycleMu, limboMu, actions/prep per-key
+	// mutexes) are acquired before m.mu, never after. m.mu is never held across
+	// host calls, network I/O, limbo start/stop or waits; take a reference
+	// under m.mu, release it, then call the host/network method.
 	mu             sync.Mutex
 	cfg            config.Config
 	configRevision uint64
@@ -140,14 +126,10 @@ type Manager struct {
 	prepMu    sync.Mutex
 	prepLocks map[string]*sync.Mutex
 
-	// Room operations are indirections so tests can exercise many rooms at
-	// once without NetEase. New sets the production implementations.
-	prepareRoom  func(context.Context, netease.AuthMethod, uint8, string) (auth.RoomInfo, error)
-	openRoom     func(context.Context, config.Profile, auth.RoomInfo, func(string)) (roomHost, error)
-	pingFn       func(context.Context, config.Profile) (string, error)
-	claimSession func(string) (leaseHandle, error)
-	startLimboFn func(string, config.Profile, *log.Logger, func(string)) (*limboProcess, error)
-	pullFn       func(context.Context, config.Profile, string, string) (string, error)
+	ctx           context.Context
+	cancel        context.CancelFunc
+	keepAliveDone chan struct{}
+	closeOnce     sync.Once
 
 	exit     chan struct{}
 	exitOnce sync.Once
@@ -156,23 +138,23 @@ type Manager struct {
 // New loads account metadata and returns a stopped manager with desktop
 // defaults.
 func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*Manager, error) {
-	return NewWithDependencies(dir, cfg, tokens, logger, Dependencies{
-		Secrets: platform.DesktopSecret{},
-		Locker:  platform.DesktopLocker{},
-	})
+	return NewWithDependencies(dir, cfg, tokens, logger, Dependencies{})
 }
 
 // NewWithDependencies loads account metadata using host-provided services.
 func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger *log.Logger, deps Dependencies) (*Manager, error) {
+	deps = deps.withDefaults()
 	store := newAccountStore(dir, deps.Secrets)
 	accounts, err := store.LoadAccounts(len(tokens), cfg.DefaultProfileID())
 	if err != nil {
 		return nil, fmt.Errorf("读取账号列表失败: %w", err)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
 		dir:            dir,
 		logger:         logger,
 		store:          store,
+		deps:           deps,
 		cfg:            cfg.Clone(),
 		tokens:         append([]string(nil), tokens...),
 		accounts:       accounts,
@@ -186,25 +168,48 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		members:        newMemberDirectory(),
 		actions:        make(map[int]*sync.Mutex),
 		prepLocks:      make(map[string]*sync.Mutex),
+		ctx:            ctx,
+		cancel:         cancel,
+		keepAliveDone:  make(chan struct{}),
 		exit:           make(chan struct{}),
-
-		prepareRoom: auth.PrepareRoomFor,
-		openRoom: func(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (roomHost, error) {
-			return room.Open(ctx, profile, info, trace)
-		},
-		pingFn:       pingUpstream,
-		claimSession: claimSessionFunc(deps.Locker),
-		startLimboFn: startLimboEmbedded,
 	}
-	m.pullFn = m.pullResourcePacks
+	if m.deps.Packs == nil {
+		m.deps.Packs = packPullerFunc(m.pullResourcePacks)
+	}
 	m.idle = make(chan struct{})
 	close(m.idle)
 	m.mu.Lock()
 	m.syncRoomsLocked()
 	m.mu.Unlock()
 	m.persist()
-	go m.keepAliveLoop()
+	go func() {
+		defer close(m.keepAliveDone)
+		m.keepAliveLoop()
+	}()
 	return m, nil
+}
+
+func (m *Manager) claimSession(token string) (leaseHandle, error) {
+	if m.deps.Locker == nil {
+		return session.Claim(token)
+	}
+	return m.deps.Locker.Claim(token)
+}
+
+// ping checks the profile's upstream through the injected pinger.
+func (m *Manager) ping(ctx context.Context, profile config.Profile) (string, error) {
+	if m.deps.Pinger == nil {
+		return pingUpstream(ctx, profile)
+	}
+	return m.deps.Pinger.PingUpstream(ctx, profile)
+}
+
+// pullPacks downloads a profile's packs through the injected puller.
+func (m *Manager) pullPacks(ctx context.Context, profile config.Profile, name, uid string) (string, error) {
+	if m.deps.Packs == nil {
+		return m.pullResourcePacks(ctx, profile, name, uid)
+	}
+	return m.deps.Packs.PullPacks(ctx, profile, name, uid)
 }
 
 // Dir returns the data directory.
@@ -221,6 +226,25 @@ func (m *Manager) RequestExit() {
 	m.exitOnce.Do(func() { close(m.exit) })
 }
 
+// Close stops background maintenance and waits briefly for the keep-alive loop
+// to exit. Rooms are stopped separately with Stop or Engine.Shutdown.
+func (m *Manager) Close() {
+	if m == nil {
+		return
+	}
+	m.closeOnce.Do(func() {
+		if m.cancel != nil {
+			m.cancel()
+		}
+	})
+	if m.keepAliveDone != nil {
+		select {
+		case <-m.keepAliveDone:
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
 // phaseRank orders room phases; a joinable room outranks one still connecting.
 var phaseRank = map[string]int{
 	"online": 0, "creating": 1, "authenticating": 2, "checking_upstream": 3,
@@ -231,7 +255,6 @@ var phaseRank = map[string]int{
 // Snapshot returns a copy of the current status.
 func (m *Manager) Snapshot() Status {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.syncRoomsLocked()
 	s := m.status
 	s.Config = m.cfg.Clone()
@@ -242,6 +265,20 @@ func (m *Manager) Snapshot() Status {
 	s.Rooms = append([]RoomStatus{}, s.Rooms...)
 	s.Accounts = m.accountStatusesLocked()
 	s.Running = len(m.runtimes) > 0
+	hosts := make(map[int]RoomHost, len(m.hosts))
+	for index, host := range m.hosts {
+		hosts[index] = host
+	}
+	m.mu.Unlock()
+
+	// Hosts have their own locks. Fill member counts after releasing m.mu so a
+	// status snapshot never waits on room state while holding the manager lock.
+	for index, host := range hosts {
+		if index >= 0 && index < len(s.Rooms) {
+			s.Rooms[index].RoomMembers = len(host.RoomMembers())
+		}
+	}
+
 	s.Players = 0
 	s.LastError = ""
 	s.UpstreamOnline = false
@@ -329,9 +366,6 @@ func (m *Manager) syncRoomsLocked() {
 			status.ConnectionMode = ""
 		}
 		status.RoomMembers = 0
-		if host := m.hosts[index]; host != nil {
-			status.RoomMembers = len(host.RoomMembers())
-		}
 		if status.Phase == "stopped" {
 			status.Account = firstNonEmpty(record.Name, record.Label, record.Email)
 		}

@@ -54,7 +54,7 @@ type fakeLimboFactory struct {
 	stopped atomic.Int32
 }
 
-func (f *fakeLimboFactory) start(_ string, profile config.Profile, _ *log.Logger, _ func(string)) (*limboProcess, error) {
+func (f *fakeLimboFactory) start(_ string, profile config.Profile, _ *log.Logger, _ func(string)) (LimboHandle, error) {
 	f.mu.Lock()
 	f.started = append(f.started, profile)
 	f.mu.Unlock()
@@ -84,17 +84,17 @@ func twoProfileConfig() config.Config {
 
 func installFakeRoomSeams(t *testing.T, manager *Manager, lockDir string) *fakeOpener {
 	t.Helper()
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
-	}
-	manager.pingFn = func(_ context.Context, profile config.Profile) (string, error) {
+	})
+	manager.deps.Pinger = pingerFunc(func(_ context.Context, profile config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
-	manager.prepareRoom = func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
+	})
+	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot-" + token, ProtocolID: 43}, nil
-	}
+	})
 	opener := &fakeOpener{}
-	manager.openRoom = opener.open
+	manager.deps.Rooms = roomOpenerFunc(opener.open)
 	return opener
 }
 
@@ -206,8 +206,8 @@ func TestTransferProfileStartsOneLimbo(t *testing.T) {
 	addTestAccounts(t, manager, 2)
 	installFakeRoomSeams(t, manager, t.TempDir())
 	factory := &fakeLimboFactory{}
-	manager.startLimboFn = factory.start
-	manager.pingFn = func(context.Context, config.Profile) (string, error) { return "limbo", nil }
+	manager.deps.Limbo = limboRunnerFunc(factory.start)
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) { return "limbo", nil })
 
 	if err := manager.Start(); err != nil {
 		t.Fatal(err)
@@ -250,6 +250,7 @@ func TestAssignAccountProfilePersists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(again.Close)
 	if accounts := again.Accounts(); accounts[0].ProfileID != "alt" {
 		t.Fatalf("reloaded account profile = %+v", accounts[0])
 	}
@@ -265,6 +266,7 @@ func TestLoadAccountsBackfillsDefaultProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(manager.Close)
 	accounts := manager.Accounts()
 	if len(accounts) != 1 || accounts[0].ProfileID != config.DefaultProfileID {
 		t.Fatalf("accounts = %+v", accounts)
@@ -280,6 +282,7 @@ func TestAccountAuthMethodsCoexist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(manager.Close)
 	if _, err := manager.AddAccount("token-interop", AccountMeta{
 		Email: "interop@example.com", Name: "Interop", AuthMethod: string(netease.AuthInterop),
 	}); err != nil {
@@ -300,6 +303,7 @@ func TestAccountAuthMethodsCoexist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(reloaded.Close)
 	accounts = reloaded.Accounts()
 	if accounts[0].AuthMethod != string(netease.AuthInterop) ||
 		accounts[1].AuthMethod != string(netease.AuthMobileNetEase) {

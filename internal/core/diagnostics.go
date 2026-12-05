@@ -147,15 +147,11 @@ func (m *Manager) diagnosticUpstream(ctx context.Context, profiles []config.Prof
 			"所有转服配置方案均未运行；中转房间只在开房时启动",
 			"停止状态不检测中转房间连通性，开房后会自动启动")
 	}
-	if m.pingFn == nil {
-		return diagnostic("upstream", "网络", label, DiagnosticSkip, "检查函数未初始化", "")
-	}
-
 	status := DiagnosticOK
 	details := make([]string, 0, len(checked))
 	for _, profile := range checked {
 		pingCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		version, err := m.pingFn(pingCtx, profile)
+		version, err := m.ping(pingCtx, profile)
 		cancel()
 		if err != nil {
 			if status == DiagnosticOK {
@@ -299,9 +295,6 @@ func (m *Manager) diagnosticLocks(running bool, tokens []string) DiagnosticCheck
 	}
 	if len(tokens) == 0 {
 		return diagnostic("locks", "账号", "账号占用", DiagnosticSkip, "没有账号需要检查", "")
-	}
-	if m.claimSession == nil {
-		return diagnostic("locks", "账号", "账号占用", DiagnosticSkip, "检查函数未初始化", "")
 	}
 	var busy, failures []string
 	for index, token := range tokens {

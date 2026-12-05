@@ -27,13 +27,13 @@ func TestDiagnoseHealthyStoppedManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	addTestAccounts(t, manager, 2)
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
+	})
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
-	}
+	})
 
 	checks := diagnosticsByID(manager.Diagnose(context.Background(), ""))
 	want := map[string]string{
@@ -67,9 +67,9 @@ func TestDiagnoseReportsFailuresWithoutSideEffects(t *testing.T) {
 	if err := manager.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "", errors.New("connection refused")
-	}
+	})
 
 	checks := diagnosticsByID(manager.Diagnose(context.Background(), ""))
 	if checks["upstream"].Status != DiagnosticSkip {
@@ -102,10 +102,10 @@ func TestDiagnoseTransferStoppedSkipsLimboPing(t *testing.T) {
 	if err := manager.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		t.Fatal("transfer diagnostics pinged the stopped intermediary")
 		return "", nil
-	}
+	})
 
 	checks := diagnosticsByID(manager.Diagnose(context.Background(), ""))
 	if checks["upstream"].Status != DiagnosticSkip {
@@ -119,9 +119,9 @@ func TestDiagnoseTransferStoppedSkipsLimboPing(t *testing.T) {
 func TestDiagnoseSkipsLocksWhileRunning(t *testing.T) {
 	manager := newTestManager(t)
 	addTestAccounts(t, manager, 1)
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
+	})
 	manager.mu.Lock()
 	manager.runtimes[0] = &roomRuntime{index: 0, profile: config.DefaultProfile(), done: make(chan struct{})}
 	manager.mu.Unlock()
@@ -130,10 +130,10 @@ func TestDiagnoseSkipsLocksWhileRunning(t *testing.T) {
 		delete(manager.runtimes, 0)
 		manager.mu.Unlock()
 	}()
-	manager.claimSession = func(string) (leaseHandle, error) {
+	manager.deps.Locker = lockerFunc(func(string) (leaseHandle, error) {
 		t.Fatal("diagnostics claimed a session lock while running")
 		return nil, nil
-	}
+	})
 
 	checks := diagnosticsByID(manager.Diagnose(context.Background(), ""))
 	if checks["locks"].Status != DiagnosticSkip {
@@ -144,15 +144,15 @@ func TestDiagnoseSkipsLocksWhileRunning(t *testing.T) {
 func TestDiagnoseReportsBusyAndBrokenLocks(t *testing.T) {
 	manager := newTestManager(t)
 	addTestAccounts(t, manager, 2)
-	manager.pingFn = func(context.Context, config.Profile) (string, error) {
+	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
-	}
-	manager.claimSession = func(token string) (leaseHandle, error) {
+	})
+	manager.deps.Locker = lockerFunc(func(token string) (leaseHandle, error) {
 		if token == "token-00" {
 			return nil, session.ErrTokenBusy
 		}
 		return nil, errors.New("lock directory unavailable")
-	}
+	})
 
 	checks := diagnosticsByID(manager.Diagnose(context.Background(), ""))
 	if checks["locks"].Status != DiagnosticFail {

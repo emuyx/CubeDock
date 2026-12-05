@@ -17,8 +17,14 @@ func newTestManager(t *testing.T) *Manager {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(manager.Close)
 	return manager
 }
+
+// lockerFunc adapts a test function to platform.Locker.
+type lockerFunc func(token string) (leaseHandle, error)
+
+func (f lockerFunc) Claim(token string) (leaseHandle, error) { return f(token) }
 
 func TestAddAccountHasNoFixedLimit(t *testing.T) {
 	manager := newTestManager(t)
@@ -99,6 +105,7 @@ func TestManagerAccountLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(again.Close)
 	accounts = again.Accounts()
 	if len(accounts) != 1 || accounts[0].Name != "Bobby" {
 		t.Fatalf("reloaded accounts = %+v", accounts)
