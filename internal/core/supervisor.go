@@ -1,0 +1,834 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Happy2018new/nemc-tan-lobby-solver/core/nethernet"
+
+	"github.com/emuyx/cubedock/internal/auth"
+	"github.com/emuyx/cubedock/internal/bridge"
+	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/friends"
+	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/redact"
+	"github.com/emuyx/cubedock/internal/relay"
+	"github.com/emuyx/cubedock/internal/room"
+)
+
+// roomHost is the part of room.Host the manager supervises. Tests substitute a
+// fake so many-room startup, retry and shutdown run without NetEase.
+type roomHost interface {
+	RoomID() uint32
+	Accept() (net.Conn, error)
+	Done() <-chan struct{}
+	Err() error
+	Close()
+	PlayerIDFor(net.Conn) uint32
+	KickPlayer(uint32) error
+	RoomMembers() []room.RoomMember
+}
+
+type roomState uint8
+
+const (
+	roomStarting roomState = iota
+	roomRunning
+	roomStopping
+)
+
+// roomRuntime is one account's independently managed room.
+type roomRuntime struct {
+	index      int
+	token      string
+	authMethod netease.AuthMethod
+	profile    config.Profile
+	cancel     context.CancelFunc
+	done       chan struct{}
+	lease      leaseHandle
+	limbo      *limboLease
+	state      roomState
+	finishOnce sync.Once
+}
+
+// roomSupervisor owns every per-account runtime, host, friend session and
+// limbo helper. Manager.mu still guards this state so console snapshots and
+// account mutations remain atomic with room registration; a later split can
+// give the supervisor its own lock once the call sites are audited.
+type roomSupervisor struct {
+	manager *Manager
+
+	runtimes       map[int]*roomRuntime
+	hosts          map[int]roomHost
+	friendSessions map[int]friendCredentials
+	limbos         map[string]*limboGroup
+	idle           chan struct{}
+
+	// lifecycleMu serializes lease claims and runtime registration only. It is
+	// never held across pull/limbo/network waits.
+	lifecycleMu sync.Mutex
+	limboMu     sync.Mutex
+	actionsMu   sync.Mutex
+	actions     map[int]*sync.Mutex
+
+	// prepMu serializes per-profile pack preparation.
+	prepMu    sync.Mutex
+	prepLocks map[string]*sync.Mutex
+}
+
+func newRoomSupervisor(manager *Manager) *roomSupervisor {
+	s := &roomSupervisor{
+		manager:        manager,
+		runtimes:       make(map[int]*roomRuntime),
+		hosts:          make(map[int]roomHost),
+		friendSessions: make(map[int]friendCredentials),
+		limbos:         make(map[string]*limboGroup),
+		actions:        make(map[int]*sync.Mutex),
+		prepLocks:      make(map[string]*sync.Mutex),
+	}
+	s.idle = make(chan struct{})
+	close(s.idle)
+	return s
+}
+
+func (s *roomSupervisor) anyRunningLocked() bool {
+	return len(s.runtimes) > 0
+}
+
+func (s *roomSupervisor) hostsCopyLocked() map[int]RoomHost {
+	hosts := make(map[int]RoomHost, len(s.hosts))
+	for index, host := range s.hosts {
+		hosts[index] = host
+	}
+	return hosts
+}
+
+func (s *roomSupervisor) actionLock(index int) *sync.Mutex {
+	s.actionsMu.Lock()
+	defer s.actionsMu.Unlock()
+	lock := s.actions[index]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		s.actions[index] = lock
+	}
+	return lock
+}
+
+func (s *roomSupervisor) prepLock(profileID string) *sync.Mutex {
+	s.prepMu.Lock()
+	defer s.prepMu.Unlock()
+	lock := s.prepLocks[profileID]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		s.prepLocks[profileID] = lock
+	}
+	return lock
+}
+
+// StartAccount starts one account's room without touching any other room.
+func (s *roomSupervisor) StartAccount(index int) error {
+	lock := s.actionLock(index)
+	lock.Lock()
+	defer lock.Unlock()
+	return s.startAccount(index)
+}
+
+func (s *roomSupervisor) startAccount(index int) error {
+	s.manager.mu.Lock()
+	profile, token, method, err := s.manager.resolveAccountLocked(index)
+	s.manager.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	lease, err := s.manager.claimSession(token)
+	if err != nil {
+		s.manager.mu.Lock()
+		count := len(s.manager.tokens)
+		s.manager.mu.Unlock()
+		if count > 1 {
+			return fmt.Errorf("%s%w", roomLabel(index, count), err)
+		}
+		return err
+	}
+	return s.startWithLease(index, profile, token, method, lease)
+}
+
+// Start starts every account that is not already running. The call is
+// all-or-nothing for the rooms it creates: if any starts fails, those rooms are
+// stopped again.
+func (s *roomSupervisor) Start() error {
+	s.manager.mu.Lock()
+	if len(s.manager.tokens) == 0 {
+		s.manager.mu.Unlock()
+		return fmt.Errorf("请先添加网易账号")
+	}
+	indexes := make([]int, 0, len(s.manager.tokens))
+	for index := range s.manager.tokens {
+		if _, running := s.runtimes[index]; !running {
+			indexes = append(indexes, index)
+		}
+	}
+	s.manager.mu.Unlock()
+	if len(indexes) == 0 {
+		return nil
+	}
+
+	type pending struct {
+		index      int
+		profile    config.Profile
+		token      string
+		authMethod netease.AuthMethod
+		lease      leaseHandle
+	}
+	claims := make([]pending, 0, len(indexes))
+	s.lifecycleMu.Lock()
+	releaseClaims := func() {
+		for _, claim := range claims {
+			claim.lease.Release()
+		}
+	}
+	for _, index := range indexes {
+		s.manager.mu.Lock()
+		profile, token, method, err := s.manager.resolveAccountLocked(index)
+		s.manager.mu.Unlock()
+		if err != nil {
+			releaseClaims()
+			s.lifecycleMu.Unlock()
+			return err
+		}
+		lease, err := s.manager.claimSession(token)
+		if err != nil {
+			releaseClaims()
+			s.lifecycleMu.Unlock()
+			s.manager.mu.Lock()
+			count := len(s.manager.tokens)
+			s.manager.mu.Unlock()
+			if count > 1 {
+				return fmt.Errorf("%s%w", roomLabel(index, count), err)
+			}
+			return err
+		}
+		claims = append(claims, pending{index: index, profile: profile, token: token, authMethod: method, lease: lease})
+	}
+	s.lifecycleMu.Unlock()
+
+	started := make([]int, 0, len(claims))
+	consumed := make([]bool, len(claims))
+	var firstErr error
+	for position, claim := range claims {
+		err := s.startWithLease(claim.index, claim.profile, claim.token, claim.authMethod, claim.lease)
+		consumed[position] = true
+		if err != nil {
+			firstErr = err
+			break
+		}
+		started = append(started, claim.index)
+	}
+	if firstErr == nil {
+		return nil
+	}
+	for position, claim := range claims {
+		if !consumed[position] {
+			claim.lease.Release()
+		}
+	}
+	for _, index := range started {
+		_ = s.StopAccount(index)
+	}
+	for _, index := range started {
+		s.waitRuntime(index, 15*time.Second)
+	}
+	return firstErr
+}
+
+// startWithLease registers a runtime and launches it. It takes ownership of
+// lease and releases it in every outcome.
+func (s *roomSupervisor) startWithLease(index int, profile config.Profile, token string, authMethod netease.AuthMethod, lease leaseHandle) error {
+	s.manager.mu.Lock()
+	if _, exists := s.runtimes[index]; exists {
+		s.manager.mu.Unlock()
+		lease.Release()
+		return ErrRoomRunning
+	}
+	if len(s.runtimes) == 0 {
+		s.idle = make(chan struct{})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	runtime := &roomRuntime{
+		index: index, token: token, authMethod: authMethod, profile: profile,
+		cancel: cancel, done: make(chan struct{}), lease: lease,
+		state: roomStarting,
+	}
+	s.runtimes[index] = runtime
+	s.manager.syncRoomsLocked()
+	status := &s.manager.status.Rooms[index]
+	*status = RoomStatus{
+		Phase:          "starting",
+		Account:        firstNonEmpty(s.manager.accounts[index].Name, s.manager.accounts[index].Label, s.manager.accounts[index].Email),
+		ProfileID:      profile.ID,
+		ProfileName:    profile.Name,
+		ConnectionMode: profile.ConnectionMode,
+	}
+	s.manager.mu.Unlock()
+
+	abort := func(err error) error {
+		s.finishRuntime(runtime)
+		return err
+	}
+
+	if profile.ConnectionMode == config.ConnectionTransfer {
+		if err := s.prepareProfile(ctx, profile); err != nil {
+			return abort(err)
+		}
+		limboLease, err := s.acquireLimbo(profile)
+		if err != nil {
+			return abort(err)
+		}
+		s.manager.mu.Lock()
+		runtime.limbo = limboLease
+		runtime.state = roomRunning
+		s.manager.mu.Unlock()
+	} else {
+		s.manager.mu.Lock()
+		runtime.state = roomRunning
+		s.manager.mu.Unlock()
+	}
+	if ctx.Err() != nil {
+		return abort(ctx.Err())
+	}
+	go func() {
+		defer s.finishRuntime(runtime)
+		s.run(ctx, index, profile, token, runtime.authMethod)
+	}()
+	return nil
+}
+
+// prepareProfile ensures the profile's pack directory exists and performs the
+// automatic pull at most once per profile until the config changes.
+func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Profile) error {
+	dir, err := EnsureLimboPacksDir(s.manager.dir, profile)
+	if err != nil {
+		return err
+	}
+	if !profile.LimboAutoPullPacks {
+		return nil
+	}
+	s.manager.mu.Lock()
+	prepared := s.manager.preparedPacks[profile.ID]
+	s.manager.mu.Unlock()
+	if prepared {
+		return nil
+	}
+	lock := s.prepLock(profile.ID)
+	lock.Lock()
+	defer lock.Unlock()
+	s.manager.mu.Lock()
+	prepared = s.manager.preparedPacks[profile.ID]
+	s.manager.mu.Unlock()
+	if prepared {
+		return nil
+	}
+
+	name, uid := s.manager.packIdentity(profile.ID)
+	output, pullErr := s.manager.pullPacks(ctx, profile, name, uid)
+	if pullErr != nil {
+		if ctx.Err() == nil {
+			s.manager.record("资源包", fmt.Sprintf("配置方案「%s」自动拉取后端资源包失败：%s", profile.Name, pullErr.Error()),
+				false, 0, profile.Name)
+		}
+		return nil
+	}
+	if output != "" && s.manager.logger != nil {
+		s.manager.logger.Printf("[packs][%s] %s", profile.Name, output)
+	}
+	if removed, warnings, dedupeErr := dedupeResourcePacks(dir); dedupeErr != nil {
+		s.manager.record("资源包", fmt.Sprintf("配置方案「%s」清理重复资源包失败：%s", profile.Name, dedupeErr.Error()),
+			false, 0, profile.Name)
+	} else if len(removed) > 0 {
+		s.manager.record("资源包", fmt.Sprintf("配置方案「%s」已删除 %d 个重复资源包：%s",
+			profile.Name, len(removed), strings.Join(removed, ", ")), false, 0, profile.Name)
+	} else {
+		for _, warning := range warnings {
+			s.manager.record("资源包", warning, false, 0, profile.Name)
+		}
+	}
+	s.manager.mu.Lock()
+	s.manager.preparedPacks[profile.ID] = true
+	s.manager.mu.Unlock()
+	s.manager.record("资源包", fmt.Sprintf("配置方案「%s」已从后端服拉取资源包", profile.Name), false, 0, profile.Name)
+	return nil
+}
+
+// StopAccount asks one room to shut down without affecting other rooms.
+func (s *roomSupervisor) StopAccount(index int) error {
+	s.manager.mu.Lock()
+	runtime := s.runtimes[index]
+	if runtime == nil {
+		s.manager.mu.Unlock()
+		return nil
+	}
+	if runtime.state == roomStopping {
+		s.manager.mu.Unlock()
+		return nil
+	}
+	runtime.state = roomStopping
+	runtime.cancel()
+	if index >= 0 && index < len(s.manager.status.Rooms) {
+		s.manager.status.Rooms[index].Phase = "stopping"
+	}
+	s.manager.mu.Unlock()
+	s.manager.persist()
+	return nil
+}
+
+// Stop asks every room to shut down.
+func (s *roomSupervisor) Stop() {
+	s.manager.mu.Lock()
+	for index, runtime := range s.runtimes {
+		runtime.state = roomStopping
+		runtime.cancel()
+		if index >= 0 && index < len(s.manager.status.Rooms) {
+			s.manager.status.Rooms[index].Phase = "stopping"
+		}
+	}
+	s.manager.mu.Unlock()
+	s.stopAllLimbos()
+	s.manager.persist()
+}
+
+// RestartAccount stops one room, waits for its resources to be released and
+// then starts it again. Other rooms are untouched.
+func (s *roomSupervisor) RestartAccount(index int) error {
+	lock := s.actionLock(index)
+	lock.Lock()
+	defer lock.Unlock()
+
+	s.manager.mu.Lock()
+	runtime := s.runtimes[index]
+	if runtime == nil {
+		s.manager.mu.Unlock()
+		return s.startAccount(index)
+	}
+	runtime.state = roomStopping
+	runtime.cancel()
+	if index >= 0 && index < len(s.manager.status.Rooms) {
+		s.manager.status.Rooms[index].Phase = "stopping"
+	}
+	done := runtime.done
+	s.manager.mu.Unlock()
+	s.manager.persist()
+
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		return fmt.Errorf("房间停止超时，请稍后重试")
+	}
+	return s.startAccount(index)
+}
+
+func (s *roomSupervisor) waitRuntime(index int, timeout time.Duration) bool {
+	s.manager.mu.Lock()
+	runtime := s.runtimes[index]
+	if runtime == nil {
+		s.manager.mu.Unlock()
+		return true
+	}
+	done := runtime.done
+	s.manager.mu.Unlock()
+	select {
+	case <-done:
+		return true
+	case <-time.After(timeout):
+		return false
+	}
+}
+
+// finishRuntime removes one runtime exactly once, releases its lease and limbo
+// reference, then closes its done channel so RestartAccount can reclaim the
+// account safely.
+func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
+	runtime.finishOnce.Do(func() {
+		s.manager.mu.Lock()
+		if current, ok := s.runtimes[runtime.index]; ok && current == runtime {
+			delete(s.runtimes, runtime.index)
+		}
+		s.manager.syncRoomsLocked()
+		if runtime.index >= 0 && runtime.index < len(s.manager.status.Rooms) {
+			status := &s.manager.status.Rooms[runtime.index]
+			status.Phase = "stopped"
+			status.RoomID = 0
+			status.Players = 0
+			status.ProtocolID = 0
+			status.UpstreamOnline = false
+			status.UpstreamVersion = ""
+			status.ConnectedAt = ""
+			status.RetryAt = ""
+			status.Attempts = 0
+			status.LastError = ""
+		}
+		var idle, replacement chan struct{}
+		if len(s.runtimes) == 0 {
+			// Keep the idle channels open until the final status write is
+			// complete, so Wait and test cleanup do not race with persist.
+			idle = s.idle
+			replacement = make(chan struct{})
+			s.idle = replacement
+		}
+		s.manager.mu.Unlock()
+
+		runtime.cancel()
+		runtime.lease.Release()
+		if runtime.limbo != nil {
+			runtime.limbo.Release()
+		}
+		close(runtime.done)
+		s.manager.persist()
+		s.manager.record("系统", fmt.Sprintf("房间 %d 已停止", runtime.index+1), false,
+			runtime.index+1, runtime.profile.Name)
+		if idle != nil {
+			close(idle)
+			close(replacement)
+		}
+	})
+}
+
+// Wait blocks until no room runtime remains.
+func (s *roomSupervisor) Wait() {
+	s.manager.mu.Lock()
+	idle := s.idle
+	s.manager.mu.Unlock()
+	<-idle
+}
+
+// run supervises one account's room: upstream check, authentication, room
+// creation and the retry/backoff loop.
+func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Profile, token string, authMethod netease.AuthMethod) {
+	defer s.manager.members.Clear(index)
+	rl := roomLog{manager: s.manager, index: index, profile: profile.Name}
+	rl.event("启动本地联机房主机器人")
+	rl.event(fmt.Sprintf("直通模式 + 网易 RakNet v8（配置方案「%s」）：原始游戏批次直接转发，代客户端完成登录重签与加密握手",
+		profile.Name))
+
+	failures := 0
+	for ctx.Err() == nil {
+		s.manager.updateRoom(index, func(status *RoomStatus) {
+			status.Phase = "checking_upstream"
+			status.RoomID = 0
+			status.Players = 0
+			status.RetryAt = ""
+			status.Attempts++
+			status.ProfileID = profile.ID
+			status.ProfileName = profile.Name
+			status.ConnectionMode = profile.ConnectionMode
+		})
+
+		var err error
+		if profile.ConnectionMode == config.ConnectionTransfer {
+			// A limbo may have exited while the room was retrying. Revive it
+			// without changing the profile's reference count.
+			if limboErr := s.ensureLimboProcess(profile); limboErr != nil {
+				err = limboErr
+			}
+		}
+		var version string
+		if err == nil {
+			version, err = s.manager.ping(ctx, profile)
+		}
+		if err != nil {
+			s.manager.updateStatus(func(status *Status) { status.UpstreamOnline = false })
+			if profile.ConnectionMode == config.ConnectionTransfer {
+				err = fmt.Errorf("中转房间 %s 不可达（配置方案「%s」）：%w",
+					upstreamAddress(profile), profile.Name, err)
+			} else {
+				err = fmt.Errorf("本地服务器 %s 不可达，请先启动 Bedrock 服务器（配置方案「%s」）：%w",
+					upstreamAddress(profile), profile.Name, err)
+			}
+		} else {
+			s.manager.updateStatus(func(status *Status) {
+				status.UpstreamOnline = true
+				status.UpstreamVersion = version
+			})
+			s.manager.updateRoom(index, func(status *RoomStatus) {
+				status.Phase = "authenticating"
+				status.UpstreamOnline = true
+				status.UpstreamVersion = version
+			})
+			rl.debug("上游服务器在线，版本 " + version + "；开始鉴权")
+
+			var info auth.RoomInfo
+			authCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
+			info, err = s.manager.deps.Auth.PrepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token)
+			cancel()
+			if err == nil {
+				s.manager.members.SetLookup(index, info.LookupUsers)
+				s.manager.updateRoom(index, func(status *RoomStatus) {
+					status.Account = info.PlayerName
+					status.ProtocolID = info.ProtocolID
+					status.Phase = "creating"
+				})
+				rl.debug(fmt.Sprintf("鉴权通过，房间协议 %d；连接开房节点", info.ProtocolID))
+				var host roomHost
+				createCtx, cancel := context.WithTimeout(ctx, 35*time.Second)
+				host, err = s.manager.deps.Rooms.OpenRoom(createCtx, profile, info, rl.debug)
+				cancel()
+				if err == nil {
+					openedAt := time.Now()
+					s.manager.updateRoom(index, func(status *RoomStatus) {
+						status.Phase = "online"
+						status.RoomID = host.RoomID()
+						status.ConnectedAt = openedAt.Format(time.RFC3339)
+						status.LastError = ""
+					})
+					rl.event(fmt.Sprintf("房间 %d 已上线（配置方案「%s」，协议 %d，上游 %s），房主机器人持续保活",
+						host.RoomID(), profile.Name, info.ProtocolID, upstreamDescription(profile)))
+					err = s.serveRoom(ctx, index, profile, host, info, rl)
+					host.Close()
+					// Only a session that stayed up long enough resets the
+					// backoff. A room that opens and immediately drops must not
+					// re-authenticate and recreate itself every few seconds.
+					if time.Since(openedAt) >= 30*time.Second {
+						failures = 0
+					}
+				}
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err == nil {
+			err = net.ErrClosed
+		}
+
+		failures++
+		delay := time.Duration(profile.RetrySeconds) * time.Second
+		for attempt := 1; attempt < failures && delay < 90*time.Second; attempt++ {
+			delay *= 2
+		}
+		if delay > 90*time.Second {
+			delay = 90 * time.Second
+		}
+		message := redact.Sanitize(err.Error(), token)
+		s.manager.updateRoom(index, func(status *RoomStatus) {
+			status.Phase = "retrying"
+			status.LastError = message
+			status.RoomID = 0
+			status.Players = 0
+			status.RetryAt = time.Now().Add(delay).Format(time.RFC3339)
+			status.UpstreamOnline = false
+		})
+		rl.event(fmt.Sprintf("%s；%.0f 秒后重试", message, delay.Seconds()))
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+// serveRoom accepts guests for one online room and relays them upstream.
+func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile config.Profile, host roomHost, info auth.RoomInfo, rl roomLog) error {
+	sessionCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	s.manager.mu.Lock()
+	s.hosts[index] = host
+	if info.UserID != 0 && len(info.EncryptKey) >= 16 {
+		s.friendSessions[index] = friendCredentials{
+			uid: info.UserID,
+			key: append([]byte(nil), info.EncryptKey...),
+		}
+	}
+	s.manager.mu.Unlock()
+	defer func() {
+		s.manager.mu.Lock()
+		if current, ok := s.hosts[index]; ok && current == host {
+			delete(s.hosts, index)
+		}
+		delete(s.friendSessions, index)
+		s.manager.mu.Unlock()
+	}()
+
+	friendsDone := make(chan struct{})
+	go func() {
+		defer close(friendsDone)
+		if shouldAutoAcceptFriends(profile) {
+			friends.Watch(sessionCtx, info.UserID, info.EncryptKey, rl.event, rl.debug)
+			return
+		}
+		if profile.AutoAcceptFriends && profile.FriendsOnly {
+			rl.event("已跳过好友申请自动同意：房间设置为仅好友可进")
+		}
+	}()
+	defer func() { cancel(); <-friendsDone }()
+
+	var bridges sync.WaitGroup
+	acceptDone := make(chan struct{})
+	defer func() {
+		cancel()
+		host.Close()
+		<-acceptDone
+		bridges.Wait()
+	}()
+
+	acceptErrors := make(chan error, 1)
+	go func() {
+		defer close(acceptDone)
+		for {
+			conn, err := host.Accept()
+			if err != nil {
+				acceptErrors <- err
+				return
+			}
+			if conn == nil {
+				acceptErrors <- net.ErrClosed
+				return
+			}
+			// NetEase counts the host bot, so a room admits MaxPlayers-1 guests.
+			full := true
+			s.manager.updateRoom(index, func(status *RoomStatus) {
+				full = status.Players >= profile.MaxPlayers-1
+				if !full {
+					status.Players++
+				}
+			})
+			if full {
+				conn.Close()
+				rl.event(fmt.Sprintf("房间已满（最多 %d 位玩家），拒绝了一个新连接", profile.MaxPlayers-1))
+				continue
+			}
+			client, ok := conn.(*nethernet.Conn)
+			if !ok {
+				conn.Close()
+				s.manager.updateRoom(index, func(status *RoomStatus) {
+					if status.Players > 0 {
+						status.Players--
+					}
+				})
+				rl.event("收到非预期的连接类型，已关闭")
+				continue
+			}
+			bridges.Add(1)
+			go func(client *nethernet.Conn) {
+				startedAt := time.Now()
+				playerCtx, playerCancel := context.WithCancel(sessionCtx)
+				guest := s.manager.players.register(index, host.RoomID(), info.PlayerName, playerCancel, host.PlayerIDFor(client))
+				defer playerCancel()
+				defer bridges.Done()
+				defer client.Close()
+				defer s.manager.updateRoom(index, func(status *RoomStatus) {
+					if status.Players > 0 {
+						status.Players--
+					}
+				})
+				defer s.manager.players.unregister(guest)
+				rl.debug("玩家连接已建立，正在转发到本地服务器")
+				dialCtx, stop := context.WithTimeout(playerCtx, 8*time.Second)
+				server, err := dialUpstream(dialCtx, profile)
+				stop()
+				if err != nil {
+					if playerCtx.Err() == nil {
+						rl.event("有玩家尝试进入，但本地服务器连接失败")
+					}
+					return
+				}
+				defer server.Close()
+				rl.debug("本地服务器 RakNet 连接成功")
+				encrypted, err := bridge.NewCryptoRelay(server, rl.debug)
+				if err != nil {
+					rl.event("无法生成后端连接密钥")
+					return
+				}
+				encrypted.SetPlayerHooks(
+					func(info bridge.PlayerInfo) {
+						s.manager.players.noteLogin(guest, info.Name)
+						rl.debug(fmt.Sprintf("已读取玩家登录身份：%s（UID %s）",
+							playerLabel(info.Name), firstNonEmpty(info.UID, "—")))
+					},
+					func(info bridge.PlayerInfo, status int32) {
+						s.manager.players.notePlayStatus(guest, status)
+						if status == 0 {
+							rl.event(fmt.Sprintf("玩家 %s 已加入服务器%s",
+								playerLabel(info.Name), s.manager.roomOccupancy(index, profile.MaxPlayers)))
+							return
+						}
+						rl.event(fmt.Sprintf("玩家 %s 登录失败：%s",
+							playerLabel(info.Name), bridge.PlayStatusName(status)))
+					},
+				)
+				rl.debug("网易上游：已代客户端完成登录重签与加密握手，游戏包直通")
+				clientSync := &relay.SyncStream{Stream: client}
+				clientStream := &relay.Observer{Stream: clientSync, Label: "玩家 → 本地服务器", Trace: rl.debug}
+				serverStream := &relay.Observer{Stream: encrypted, Label: "本地服务器 → 玩家", Trace: rl.debug}
+				s.manager.players.attachStreams(guest, &clientStream.Packets, &serverStream.Packets)
+				s.manager.players.attachClient(guest, clientSync)
+				err = relay.Pipe(playerCtx, clientStream, serverStream)
+				if err != nil {
+					rl.debug("转发结束：" + err.Error())
+				}
+				player := encrypted.Player()
+				switch {
+				case encrypted.Joined():
+					rl.event(fmt.Sprintf("玩家 %s 已离开服务器（在线 %s，上行 %d 包，下行 %d 包）",
+						playerLabel(player.Name), shortDuration(time.Since(startedAt)),
+						clientStream.PacketCount(), serverStream.PacketCount()))
+				case player.Name != "":
+					rl.event(fmt.Sprintf("玩家 %s 未完成登录，连接已断开（上行 %d 包，下行 %d 包）",
+						playerLabel(player.Name), clientStream.PacketCount(), serverStream.PacketCount()))
+				default:
+					rl.event(fmt.Sprintf("玩家连接已断开（未完成登录，上行 %d 包，下行 %d 包）",
+						clientStream.PacketCount(), serverStream.PacketCount()))
+				}
+				if err != nil && sessionCtx.Err() == nil &&
+					!errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
+					rl.event(fmt.Sprintf("玩家连接异常：%v", err))
+				}
+			}(client)
+		}
+	}()
+
+	upstreamOnline := true
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			cancel()
+			return ctx.Err()
+		case <-host.Done():
+			cancel()
+			return host.Err()
+		case err := <-acceptErrors:
+			cancel()
+			return fmt.Errorf("WebRTC 信令断开: %w", err)
+		case <-ticker.C:
+			version, pingErr := s.manager.ping(sessionCtx, profile)
+			online := pingErr == nil
+			if online != upstreamOnline {
+				if online {
+					rl.event("上游服务器已恢复，房间继续在线")
+				} else {
+					rl.event("上游服务器不可达，等待恢复")
+				}
+				upstreamOnline = online
+			}
+			s.manager.updateRoom(index, func(status *RoomStatus) {
+				status.UpstreamOnline = online
+				if online {
+					status.UpstreamVersion = version
+					status.Phase = "online"
+				} else {
+					status.UpstreamVersion = ""
+					status.Phase = "upstream_offline"
+				}
+			})
+		}
+	}
+}

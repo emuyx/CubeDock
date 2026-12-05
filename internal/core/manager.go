@@ -93,38 +93,25 @@ type Manager struct {
 	store  *accountStore
 	deps   Dependencies
 
-	// Lock order: domain locks (lifecycleMu, limboMu, actions/prep per-key
-	// mutexes) are acquired before m.mu, never after. m.mu is never held across
-	// host calls, network I/O, limbo start/stop or waits; take a reference
-	// under m.mu, release it, then call the host/network method.
+	// mu guards the manager's config/account/status state and, for now, the
+	// room supervisor's maps. Supervisor domain locks are acquired before mu,
+	// never after. mu is never held across host calls, network I/O, limbo
+	// start/stop or waits; take a reference under mu, release it, then call the
+	// host/network method.
 	mu             sync.Mutex
 	cfg            config.Config
 	configRevision uint64
 	tokens         []string
 	accounts       []accountRecord
 	status         Status
-	runtimes       map[int]*roomRuntime
-	hosts          map[int]roomHost
 	events         *eventLog
-	friendSessions map[int]friendCredentials
-	limbos         map[string]*limboGroup
-	idle           chan struct{}
 	preparedPacks  map[string]bool
+
+	rooms *roomSupervisor
 
 	members *memberDirectory
 
 	players playerRegistry
-
-	// lifecycleMu serializes lease claims and runtime registration only. It is
-	// never held across pull/limbo/network waits.
-	lifecycleMu sync.Mutex
-	limboMu     sync.Mutex
-	actionsMu   sync.Mutex
-	actions     map[int]*sync.Mutex
-
-	// prepMu serializes per-profile pack preparation.
-	prepMu    sync.Mutex
-	prepLocks map[string]*sync.Mutex
 
 	ctx           context.Context
 	cancel        context.CancelFunc
@@ -151,33 +138,26 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
-		dir:            dir,
-		logger:         logger,
-		store:          store,
-		deps:           deps,
-		cfg:            cfg.Clone(),
-		tokens:         append([]string(nil), tokens...),
-		accounts:       accounts,
-		status:         Status{Phase: "stopped"},
-		runtimes:       make(map[int]*roomRuntime),
-		hosts:          make(map[int]roomHost),
-		events:         newEventLog(logger, cfg.Debug),
-		friendSessions: make(map[int]friendCredentials),
-		limbos:         make(map[string]*limboGroup),
-		preparedPacks:  make(map[string]bool),
-		members:        newMemberDirectory(),
-		actions:        make(map[int]*sync.Mutex),
-		prepLocks:      make(map[string]*sync.Mutex),
-		ctx:            ctx,
-		cancel:         cancel,
-		keepAliveDone:  make(chan struct{}),
-		exit:           make(chan struct{}),
+		dir:           dir,
+		logger:        logger,
+		store:         store,
+		deps:          deps,
+		cfg:           cfg.Clone(),
+		tokens:        append([]string(nil), tokens...),
+		accounts:      accounts,
+		status:        Status{Phase: "stopped"},
+		events:        newEventLog(logger, cfg.Debug),
+		preparedPacks: make(map[string]bool),
+		members:       newMemberDirectory(),
+		ctx:           ctx,
+		cancel:        cancel,
+		keepAliveDone: make(chan struct{}),
+		exit:          make(chan struct{}),
 	}
+	m.rooms = newRoomSupervisor(m)
 	if m.deps.Packs == nil {
 		m.deps.Packs = packPullerFunc(m.pullResourcePacks)
 	}
-	m.idle = make(chan struct{})
-	close(m.idle)
 	m.mu.Lock()
 	m.syncRoomsLocked()
 	m.mu.Unlock()
@@ -264,11 +244,8 @@ func (m *Manager) Snapshot() Status {
 	s.Events = m.events.Snapshot()
 	s.Rooms = append([]RoomStatus{}, s.Rooms...)
 	s.Accounts = m.accountStatusesLocked()
-	s.Running = len(m.runtimes) > 0
-	hosts := make(map[int]RoomHost, len(m.hosts))
-	for index, host := range m.hosts {
-		hosts[index] = host
-	}
+	s.Running = m.rooms.anyRunningLocked()
+	hosts := m.rooms.hostsCopyLocked()
 	m.mu.Unlock()
 
 	// Hosts have their own locks. Fill member counts after releasing m.mu so a
@@ -334,7 +311,7 @@ func roomLabel(index, count int) string {
 // anyRunningLocked reports whether any room runtime exists, including one in
 // preflight or shutdown. Callers must hold m.mu.
 func (m *Manager) anyRunningLocked() bool {
-	return len(m.runtimes) > 0
+	return m.rooms.anyRunningLocked()
 }
 
 // syncRoomsLocked keeps the room status slice aligned with the account list.

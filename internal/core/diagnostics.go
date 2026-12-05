@@ -54,10 +54,10 @@ func (m *Manager) Diagnose(ctx context.Context, profileID string) []DiagnosticCh
 	m.mu.Lock()
 	cfg := m.cfg.Clone()
 	tokens := append([]string(nil), m.tokens...)
-	running := len(m.runtimes) > 0
+	running := m.rooms.anyRunningLocked()
 	accounts := m.accountStatusesLocked()
-	activeProfiles := make(map[string]bool, len(m.runtimes))
-	for _, runtime := range m.runtimes {
+	activeProfiles := make(map[string]bool, len(m.rooms.runtimes))
+	for _, runtime := range m.rooms.runtimes {
 		activeProfiles[runtime.profile.ID] = true
 	}
 	m.mu.Unlock()

@@ -348,7 +348,7 @@ func (m *Manager) RoomKickPlayer(target string) (PlayerStatus, error) {
 	}
 	index := status.Room - 1
 	m.mu.Lock()
-	host := m.hosts[index]
+	host := m.rooms.hosts[index]
 	m.mu.Unlock()
 	if host == nil {
 		return PlayerStatus{}, fmt.Errorf("房间控制连接不可用，请确认房间在线")

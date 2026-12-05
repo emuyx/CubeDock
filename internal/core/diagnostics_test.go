@@ -123,11 +123,11 @@ func TestDiagnoseSkipsLocksWhileRunning(t *testing.T) {
 		return "1.21.130.0", nil
 	})
 	manager.mu.Lock()
-	manager.runtimes[0] = &roomRuntime{index: 0, profile: config.DefaultProfile(), done: make(chan struct{})}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: config.DefaultProfile(), done: make(chan struct{})}
 	manager.mu.Unlock()
 	defer func() {
 		manager.mu.Lock()
-		delete(manager.runtimes, 0)
+		delete(manager.rooms.runtimes, 0)
 		manager.mu.Unlock()
 	}()
 	manager.deps.Locker = lockerFunc(func(string) (leaseHandle, error) {

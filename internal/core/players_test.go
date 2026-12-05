@@ -182,11 +182,11 @@ func TestRoomKickPlayerUsesTanLobbyID(t *testing.T) {
 	manager := newTestManager(t)
 	host := newFakeRoomHost(1)
 	manager.mu.Lock()
-	manager.hosts[0] = host
+	manager.rooms.hosts[0] = host
 	manager.mu.Unlock()
 	defer func() {
 		manager.mu.Lock()
-		delete(manager.hosts, 0)
+		delete(manager.rooms.hosts, 0)
 		manager.mu.Unlock()
 	}()
 
@@ -216,11 +216,11 @@ func TestRoomMembersMergesWorldState(t *testing.T) {
 		{PlayerID: 43, JoinedAt: time.Now()},
 	}
 	manager.mu.Lock()
-	manager.hosts[0] = host
+	manager.rooms.hosts[0] = host
 	manager.mu.Unlock()
 	defer func() {
 		manager.mu.Lock()
-		delete(manager.hosts, 0)
+		delete(manager.rooms.hosts, 0)
 		manager.mu.Unlock()
 	}()
 

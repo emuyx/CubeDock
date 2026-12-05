@@ -10,7 +10,7 @@ import (
 func (m *Manager) friendCredentials(index int) (friendCredentials, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	creds, ok := m.friendSessions[index]
+	creds, ok := m.rooms.friendSessions[index]
 	if !ok || creds.uid == 0 || len(creds.key) < 16 {
 		return friendCredentials{}, fmt.Errorf("房间未运行或尚未完成网易登录")
 	}

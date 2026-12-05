@@ -28,7 +28,7 @@ func (m *Manager) keepAliveLoop() {
 		case now := <-ticker.C:
 			m.mu.Lock()
 			cfg := m.cfg
-			busy := len(m.runtimes) > 0
+			busy := m.rooms.anyRunningLocked()
 			m.mu.Unlock()
 			if busy || !cfg.KeepAlive {
 				continue
@@ -54,7 +54,7 @@ type keepAliveTarget struct {
 
 func (m *Manager) keepAliveIdleAccounts() {
 	m.mu.Lock()
-	if len(m.runtimes) > 0 || !m.cfg.KeepAlive {
+	if m.rooms.anyRunningLocked() || !m.cfg.KeepAlive {
 		m.mu.Unlock()
 		return
 	}
@@ -98,7 +98,7 @@ func (m *Manager) keepAliveIdleAccounts() {
 		default:
 		}
 		m.mu.Lock()
-		busy := len(m.runtimes) > 0
+		busy := m.rooms.anyRunningLocked()
 		m.mu.Unlock()
 		if busy {
 			return

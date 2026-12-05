@@ -24,7 +24,7 @@ type RoomMemberStatus struct {
 // world player registry so names and world state are visible.
 func (m *Manager) RoomMembers(index int) []RoomMemberStatus {
 	m.mu.Lock()
-	host := m.hosts[index]
+	host := m.rooms.hosts[index]
 	m.mu.Unlock()
 	if host == nil {
 		return nil
@@ -84,7 +84,7 @@ func (m *Manager) KickRoomMember(index int, playerID uint32) error {
 		return fmt.Errorf("房间玩家 ID 无效")
 	}
 	m.mu.Lock()
-	host := m.hosts[index]
+	host := m.rooms.hosts[index]
 	m.mu.Unlock()
 	if host == nil {
 		return fmt.Errorf("房间控制连接不可用，请确认房间在线")

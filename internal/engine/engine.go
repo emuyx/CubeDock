@@ -35,13 +35,14 @@ type Options struct {
 	ReportPackDir func(profileName, dir string)
 }
 
-// Engine owns one CubeDock runtime.
+// Engine owns one CubeDock runtime. It embeds the core manager so the HTTP and
+// Android adapters share the same domain API without a second delegation layer.
 type Engine struct {
 	dir     string
 	cfg     config.Config
 	logger  *log.Logger
 	logFile *os.File
-	manager *core.Manager
+	*core.Manager
 }
 
 // New prepares the data directory runtime and starts the room manager.
@@ -88,7 +89,7 @@ func New(opts Options) (*Engine, error) {
 		cfg:     cfg,
 		logger:  logger,
 		logFile: logFile,
-		manager: manager,
+		Manager: manager,
 	}, nil
 }
 
@@ -103,14 +104,14 @@ func (e *Engine) Logger() *log.Logger { return e.logger }
 
 // Shutdown asks every room to stop and waits for the runtime map to drain.
 func (e *Engine) Shutdown(timeout time.Duration) {
-	stopManager(e.manager, timeout)
+	stopManager(e.Manager, timeout)
 }
 
 // Close stops background maintenance and releases the log file. Stop must have
 // been called first.
 func (e *Engine) Close() error {
-	if e.manager != nil {
-		e.manager.Close()
+	if e.Manager != nil {
+		e.Manager.Close()
 	}
 	if e.logFile == nil {
 		return nil
