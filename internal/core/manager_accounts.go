@@ -4,13 +4,10 @@ package core
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/emuyx/cubedock/internal/netease"
-	"github.com/emuyx/cubedock/internal/secret"
 )
 
 // Token returns the stored session for one room.
@@ -141,7 +138,7 @@ func (m *Manager) updateAccountProfileLocked(index int, name, uid string, level 
 	if profileErr == "" && name != "" {
 		next[index].VerifiedAt = time.Now().Format(time.RFC3339)
 	}
-	if err := saveAccounts(filepath.Join(m.dir, accountFile), next); err != nil {
+	if err := m.store.SaveAccounts(next); err != nil {
 		return err
 	}
 	m.accounts = next
@@ -177,7 +174,7 @@ func (m *Manager) AssignAccountProfile(index int, profileID string) error {
 	}
 	next := append([]accountRecord(nil), m.accounts...)
 	next[index].ProfileID = profileID
-	if err := saveAccounts(filepath.Join(m.dir, accountFile), next); err != nil {
+	if err := m.store.SaveAccounts(next); err != nil {
 		return err
 	}
 	m.accounts = next
@@ -205,23 +202,5 @@ func recordFromMeta(meta AccountMeta) accountRecord {
 // persistIdentityLocked writes both the protected token list and the account
 // metadata, restoring the previous token file if the second write fails.
 func (m *Manager) persistIdentityLocked(tokens []string, accounts []accountRecord) error {
-	tokenPath := filepath.Join(m.dir, tokenFile)
-	if err := saveTokens(tokenPath, tokens); err != nil {
-		return err
-	}
-	if err := saveAccounts(filepath.Join(m.dir, accountFile), accounts); err != nil {
-		_ = saveTokens(tokenPath, m.tokens)
-		return fmt.Errorf("保存账号信息失败: %w", err)
-	}
-	return nil
-}
-
-func saveTokens(path string, tokens []string) error {
-	if len(tokens) == 0 {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	}
-	return secret.Save(path, FormatTokens(tokens))
+	return m.store.PersistIdentity(tokens, accounts, m.tokens)
 }

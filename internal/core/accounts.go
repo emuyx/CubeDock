@@ -1,14 +1,10 @@
 package core
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/emuyx/cubedock/internal/config"
-	"github.com/emuyx/cubedock/internal/fileutil"
-	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/platform"
 )
 
 // AccountStatus is the non-secret account metadata exposed to the console.
@@ -62,57 +58,6 @@ type AccountMeta struct {
 	ProfileID    string
 }
 
-func loadAccounts(path string, tokenCount int, defaultProfileID string) ([]accountRecord, error) {
-	var records []accountRecord
-	changed := false
-	raw, err := os.ReadFile(path)
-	switch {
-	case err == nil:
-		if json.Unmarshal(raw, &records) != nil {
-			records = nil
-			changed = true
-		}
-	case os.IsNotExist(err):
-		changed = true
-	default:
-		return nil, err
-	}
-	for index := range records {
-		if records[index].ProfileID == "" {
-			records[index].ProfileID = defaultProfileID
-			changed = true
-		}
-		if records[index].AuthMethod == "" {
-			records[index].AuthMethod = string(netease.AuthInterop)
-			changed = true
-		}
-	}
-	for len(records) < tokenCount {
-		records = append(records, accountRecord{Label: "未命名", ProfileID: defaultProfileID})
-		changed = true
-	}
-	if len(records) > tokenCount {
-		records = records[:tokenCount]
-		changed = true
-	}
-	// Persist the normalised shape so the console never has to guess whether
-	// metadata exists and a corrupt file is replaced instead of reused.
-	if changed {
-		if saveErr := saveAccounts(path, records); saveErr != nil {
-			return nil, saveErr
-		}
-	}
-	return records, nil
-}
-
-func saveAccounts(path string, records []accountRecord) error {
-	raw, err := json.MarshalIndent(records, "", "  ")
-	if err != nil {
-		return err
-	}
-	return fileutil.Replace(filepath.Clean(path), append(raw, '\n'), 0600)
-}
-
 func (m *Manager) accountStatusesLocked() []AccountStatus {
 	out := make([]AccountStatus, len(m.accounts))
 	for index, record := range m.accounts {
@@ -139,8 +84,8 @@ func (m *Manager) accountStatusesLocked() []AccountStatus {
 
 // AccountProfiles resolves the profile selected by every account. It is used
 // by the one-shot `-check` command, which runs before the Manager exists.
-func AccountProfiles(dir string, cfg config.Config, tokenCount int) ([]config.Profile, error) {
-	records, err := loadAccounts(filepath.Join(dir, accountFile), tokenCount, cfg.DefaultProfileID())
+func AccountProfiles(dir string, cfg config.Config, tokenCount int, secrets platform.SecretStore) ([]config.Profile, error) {
+	records, err := newAccountStore(dir, secrets).LoadAccounts(tokenCount, cfg.DefaultProfileID())
 	if err != nil {
 		return nil, err
 	}

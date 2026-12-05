@@ -6,6 +6,7 @@ import (
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/core"
 	"github.com/emuyx/cubedock/internal/friends"
+	"github.com/emuyx/cubedock/internal/platform"
 )
 
 // The methods below are the Engine's adapter-facing surface. The HTTP console
@@ -40,6 +41,9 @@ func (e *Engine) Exit() <-chan struct{} { return e.manager.Exit() }
 
 // Accounts lists accounts.
 func (e *Engine) Accounts() []core.AccountStatus { return e.manager.Accounts() }
+
+// SecretStore returns the host-provided credential store.
+func (e *Engine) SecretStore() platform.SecretStore { return e.manager.SecretStore() }
 
 // Token returns one account's token.
 func (e *Engine) Token(index int) (string, error) { return e.manager.Token(index) }

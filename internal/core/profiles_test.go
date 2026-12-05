@@ -84,7 +84,7 @@ func twoProfileConfig() config.Config {
 
 func installFakeRoomSeams(t *testing.T, manager *Manager, lockDir string) *fakeOpener {
 	t.Helper()
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
 	}
 	manager.pingFn = func(_ context.Context, profile config.Profile) (string, error) {

@@ -1,12 +1,6 @@
 package core
 
-import (
-	"encoding/json"
-	"fmt"
-	"path/filepath"
-
-	"github.com/emuyx/cubedock/internal/secret"
-)
+import "fmt"
 
 const accountPasswordFile = "account-passwords.dat"
 
@@ -23,29 +17,11 @@ func passwordKey(record accountRecord) string {
 }
 
 func (m *Manager) loadPasswordsLocked() (map[string]string, error) {
-	raw, err := secret.Load(filepath.Join(m.dir, accountPasswordFile))
-	if err != nil {
-		return nil, err
-	}
-	if raw == "" {
-		return map[string]string{}, nil
-	}
-	var stored map[string]string
-	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
-		return nil, fmt.Errorf("读取本地保存密码失败: %w", err)
-	}
-	if stored == nil {
-		stored = map[string]string{}
-	}
-	return stored, nil
+	return m.store.LoadPasswords()
 }
 
 func (m *Manager) savePasswordsLocked(stored map[string]string) error {
-	raw, err := json.MarshalIndent(stored, "", "  ")
-	if err != nil {
-		return err
-	}
-	return secret.Save(filepath.Join(m.dir, accountPasswordFile), string(append(raw, '\n')))
+	return m.store.SavePasswords(stored)
 }
 
 // SaveAccountPassword stores or clears the optional local password for one

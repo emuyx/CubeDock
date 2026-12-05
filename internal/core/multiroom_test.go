@@ -96,7 +96,7 @@ func TestManagerSupervisesSixteenRooms(t *testing.T) {
 	addTestAccounts(t, manager, count)
 
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
 	}
 	manager.pingFn = func(context.Context, config.Profile) (string, error) {
@@ -192,7 +192,7 @@ func TestManagerReleasesLeasesWhenAccountIsBusy(t *testing.T) {
 	addTestAccounts(t, manager, count)
 
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		if token == "token-07" {
 			return nil, session.ErrTokenBusy
 		}
@@ -243,7 +243,7 @@ func TestManagerStopCancelsBlockedAuthentication(t *testing.T) {
 	addTestAccounts(t, manager, count)
 
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
 	}
 	manager.pingFn = func(context.Context, config.Profile) (string, error) {
@@ -295,7 +295,7 @@ func TestManagerKeepsHealthyRoomsAfterOneFailure(t *testing.T) {
 	}
 	addTestAccounts(t, manager, count)
 
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		return session.ClaimIn(t.TempDir(), token)
 	}
 	manager.pingFn = func(context.Context, config.Profile) (string, error) {

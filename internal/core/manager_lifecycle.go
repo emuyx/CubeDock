@@ -12,7 +12,6 @@ import (
 
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/netease"
-	"github.com/emuyx/cubedock/internal/session"
 )
 
 // ErrRoomRunning means an account already has a room runtime.
@@ -34,7 +33,7 @@ type roomRuntime struct {
 	profile    config.Profile
 	cancel     context.CancelFunc
 	done       chan struct{}
-	lease      *session.Lease
+	lease      leaseHandle
 	limbo      *limboLease
 	state      roomState
 	finishOnce sync.Once
@@ -137,7 +136,7 @@ func (m *Manager) Start() error {
 		profile    config.Profile
 		token      string
 		authMethod netease.AuthMethod
-		lease      *session.Lease
+		lease      leaseHandle
 	}
 	claims := make([]pending, 0, len(indexes))
 	m.lifecycleMu.Lock()
@@ -199,7 +198,7 @@ func (m *Manager) Start() error {
 
 // startWithLease registers a runtime and launches it. It takes ownership of
 // lease and releases it in every outcome.
-func (m *Manager) startWithLease(index int, profile config.Profile, token string, authMethod netease.AuthMethod, lease *session.Lease) error {
+func (m *Manager) startWithLease(index int, profile config.Profile, token string, authMethod netease.AuthMethod, lease leaseHandle) error {
 	m.mu.Lock()
 	if _, exists := m.runtimes[index]; exists {
 		m.mu.Unlock()

@@ -51,8 +51,8 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	h := &consoleHandler{
 		manager: manager,
 		admin:   admin,
-		interop: interoplogin.New(manager.Dir()),
-		mobile:  netease.NewMobileLoginService(manager.Dir()),
+		interop: interoplogin.NewWithSecrets(manager.Dir(), manager.SecretStore()),
+		mobile:  netease.NewMobileLoginServiceWithSecrets(manager.Dir(), manager.SecretStore()),
 		m4399:   m4399login.New(),
 		runtime: runtime.withDefaults(),
 	}

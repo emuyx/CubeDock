@@ -27,7 +27,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/emuyx/cubedock/internal/secret"
+	"github.com/emuyx/cubedock/internal/platform"
 )
 
 const (
@@ -97,15 +97,26 @@ type state struct {
 }
 
 type Service struct {
-	dir    string
-	client *http.Client
-	mu     sync.Mutex
+	dir     string
+	client  *http.Client
+	secrets platform.SecretStore
+	mu      sync.Mutex
 }
 
 func New(dir string) *Service {
+	return NewWithSecrets(dir, platform.DesktopSecret{})
+}
+
+// NewWithSecrets uses the host-provided credential store for the cached
+// interop device identity.
+func NewWithSecrets(dir string, secrets platform.SecretStore) *Service {
+	if secrets == nil {
+		secrets = platform.DesktopSecret{}
+	}
 	return &Service{
-		dir:    dir,
-		client: &http.Client{Timeout: 30 * time.Second},
+		dir:     dir,
+		client:  &http.Client{Timeout: 30 * time.Second},
+		secrets: secrets,
 	}
 }
 
@@ -311,7 +322,7 @@ func (s *Service) loginWithState(ctx context.Context, st state, email, password 
 
 func (s *Service) loadState() state {
 	path := filepath.Join(s.dir, deviceFile)
-	raw, err := secret.Load(path)
+	raw, err := s.secrets.Load(path)
 	if err != nil || raw == "" {
 		return state{}
 	}
@@ -327,7 +338,7 @@ func (s *Service) saveState(st state) error {
 	if err != nil {
 		return err
 	}
-	return secret.Save(filepath.Join(s.dir, deviceFile), string(raw))
+	return s.secrets.Save(filepath.Join(s.dir, deviceFile), string(raw))
 }
 
 func (s *Service) createState(ctx context.Context) (state, error) {

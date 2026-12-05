@@ -16,6 +16,7 @@ import (
 
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/core"
+	"github.com/emuyx/cubedock/internal/platform"
 )
 
 // Options are the inputs needed to start an engine instance.
@@ -23,6 +24,11 @@ type Options struct {
 	DataDir string
 	Config  config.Config
 	Tokens  []string
+
+	// Secrets defaults to the desktop DPAPI/0600 store when nil.
+	Secrets platform.SecretStore
+	// Locker defaults to the desktop process-scoped file lock when nil.
+	Locker platform.Locker
 
 	// ReportPackDir is optional; the desktop entry point uses it to print the
 	// limbo resource pack directory for transfer profiles.
@@ -69,7 +75,10 @@ func New(opts Options) (*Engine, error) {
 		}
 	}
 
-	manager, err := core.New(dir, cfg, opts.Tokens, logger)
+	manager, err := core.NewWithDependencies(dir, cfg, opts.Tokens, logger, core.Dependencies{
+		Secrets: opts.Secrets,
+		Locker:  opts.Locker,
+	})
 	if err != nil {
 		_ = logFile.Close()
 		return nil, err

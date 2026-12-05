@@ -31,7 +31,7 @@ func TestDiagnoseHealthyStoppedManager(t *testing.T) {
 		return "1.21.130.0", nil
 	}
 	lockDir := t.TempDir()
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		return session.ClaimIn(lockDir, token)
 	}
 
@@ -130,7 +130,7 @@ func TestDiagnoseSkipsLocksWhileRunning(t *testing.T) {
 		delete(manager.runtimes, 0)
 		manager.mu.Unlock()
 	}()
-	manager.claimSession = func(string) (*session.Lease, error) {
+	manager.claimSession = func(string) (leaseHandle, error) {
 		t.Fatal("diagnostics claimed a session lock while running")
 		return nil, nil
 	}
@@ -147,7 +147,7 @@ func TestDiagnoseReportsBusyAndBrokenLocks(t *testing.T) {
 	manager.pingFn = func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
 	}
-	manager.claimSession = func(token string) (*session.Lease, error) {
+	manager.claimSession = func(token string) (leaseHandle, error) {
 		if token == "token-00" {
 			return nil, session.ErrTokenBusy
 		}

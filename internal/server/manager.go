@@ -6,6 +6,7 @@ import (
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/core"
 	"github.com/emuyx/cubedock/internal/friends"
+	"github.com/emuyx/cubedock/internal/platform"
 )
 
 // Manager is the console's narrow view of the room runtime. Engine implements
@@ -15,6 +16,7 @@ type Manager interface {
 	Record(source, message string)
 	Accounts() []core.AccountStatus
 	Dir() string
+	SecretStore() platform.SecretStore
 	Token(index int) (string, error)
 	Start() error
 	Stop()

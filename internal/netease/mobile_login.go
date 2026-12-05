@@ -27,7 +27,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/text/encoding/simplifiedchinese"
 
-	"github.com/emuyx/cubedock/internal/secret"
+	"github.com/emuyx/cubedock/internal/platform"
 )
 
 // The mobile email/password login chain is documented in
@@ -100,7 +100,8 @@ type mobileDevice struct {
 // mobile client. It caches one device identity per data directory so repeated
 // logins do not register a new device every time.
 type MobileLoginService struct {
-	dir string
+	dir     string
+	secrets platform.SecretStore
 
 	HTTP        *http.Client
 	BaseURL     string
@@ -113,8 +114,18 @@ type MobileLoginService struct {
 // NewMobileLoginService returns a service that persists its device identity in
 // dir. An empty dir keeps the identity in memory only.
 func NewMobileLoginService(dir string) *MobileLoginService {
+	return NewMobileLoginServiceWithSecrets(dir, platform.DesktopSecret{})
+}
+
+// NewMobileLoginServiceWithSecrets uses the host-provided credential store for
+// the cached mobile device identity.
+func NewMobileLoginServiceWithSecrets(dir string, secrets platform.SecretStore) *MobileLoginService {
+	if secrets == nil {
+		secrets = platform.DesktopSecret{}
+	}
 	return &MobileLoginService{
 		dir:         dir,
+		secrets:     secrets,
 		HTTP:        &http.Client{Timeout: 30 * time.Second},
 		BaseURL:     mobileServiceBaseURL,
 		UniSauthURL: mobileUniSauthURL,
@@ -167,7 +178,7 @@ func (s *MobileLoginService) loadDevice() (mobileDevice, bool, error) {
 	if s.dir == "" {
 		return mobileDevice{}, false, nil
 	}
-	raw, err := secret.Load(filepath.Join(s.dir, mobileDeviceFile))
+	raw, err := s.secrets.Load(filepath.Join(s.dir, mobileDeviceFile))
 	if err != nil {
 		return mobileDevice{}, false, err
 	}
@@ -191,7 +202,7 @@ func (s *MobileLoginService) saveDevice(device mobileDevice) error {
 	if err != nil {
 		return fmt.Errorf("序列化手游设备身份失败: %w", err)
 	}
-	return secret.Save(filepath.Join(s.dir, mobileDeviceFile), string(encoded))
+	return s.secrets.Save(filepath.Join(s.dir, mobileDeviceFile), string(encoded))
 }
 
 func newMobileDevice() mobileDevice {

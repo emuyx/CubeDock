@@ -107,13 +107,15 @@ func run() error {
 		return err
 	}
 	if *check {
-		return checkRooms(dir, cfg, tokens, locker)
+		return checkRooms(dir, cfg, tokens, locker, secrets)
 	}
 
 	eng, err := engine.New(engine.Options{
 		DataDir: dir,
 		Config:  cfg,
 		Tokens:  tokens,
+		Secrets: secrets,
+		Locker:  locker,
 		ReportPackDir: func(name, packDir string) {
 			fmt.Printf("Limbo 资源包目录（%s）：%s\n", name, packDir)
 		},
@@ -234,11 +236,11 @@ func run() error {
 }
 
 // checkRooms is a one-shot diagnostic for scripts and first-time setup.
-func checkRooms(dataDir string, cfg config.Config, tokens []string, locker platform.Locker) error {
+func checkRooms(dataDir string, cfg config.Config, tokens []string, locker platform.Locker, secrets platform.SecretStore) error {
 	if len(tokens) == 0 {
 		return fmt.Errorf("请先在控制台添加网易账号")
 	}
-	profiles, err := core.AccountProfiles(dataDir, cfg, len(tokens))
+	profiles, err := core.AccountProfiles(dataDir, cfg, len(tokens), secrets)
 	if err != nil {
 		return err
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/fileutil"
 	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/platform"
 	"github.com/emuyx/cubedock/internal/room"
 	"github.com/emuyx/cubedock/internal/session"
 )
@@ -87,10 +88,28 @@ type Status struct {
 // ErrConfigChanged is returned by the revision-checked configuration writers.
 var ErrConfigChanged = errors.New("配置已在其他界面修改，请重新加载后再保存")
 
+// Dependencies are the host-provided services used by the manager.
+type Dependencies struct {
+	Secrets platform.SecretStore
+	Locker  platform.Locker
+}
+
+type leaseHandle interface {
+	Release()
+}
+
+func claimSessionFunc(locker platform.Locker) func(string) (leaseHandle, error) {
+	if locker == nil {
+		return func(token string) (leaseHandle, error) { return session.Claim(token) }
+	}
+	return func(token string) (leaseHandle, error) { return locker.Claim(token) }
+}
+
 // Manager coordinates every room owned by this process.
 type Manager struct {
 	dir    string
 	logger *log.Logger
+	store  *accountStore
 
 	mu             sync.Mutex
 	cfg            config.Config
@@ -126,7 +145,7 @@ type Manager struct {
 	prepareRoom  func(context.Context, netease.AuthMethod, uint8, string) (auth.RoomInfo, error)
 	openRoom     func(context.Context, config.Profile, auth.RoomInfo, func(string)) (roomHost, error)
 	pingFn       func(context.Context, config.Profile) (string, error)
-	claimSession func(string) (*session.Lease, error)
+	claimSession func(string) (leaseHandle, error)
 	startLimboFn func(string, config.Profile, *log.Logger, func(string)) (*limboProcess, error)
 	pullFn       func(context.Context, config.Profile, string, string) (string, error)
 
@@ -134,15 +153,26 @@ type Manager struct {
 	exitOnce sync.Once
 }
 
-// New loads account metadata and returns a stopped manager.
+// New loads account metadata and returns a stopped manager with desktop
+// defaults.
 func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*Manager, error) {
-	accounts, err := loadAccounts(filepath.Join(dir, accountFile), len(tokens), cfg.DefaultProfileID())
+	return NewWithDependencies(dir, cfg, tokens, logger, Dependencies{
+		Secrets: platform.DesktopSecret{},
+		Locker:  platform.DesktopLocker{},
+	})
+}
+
+// NewWithDependencies loads account metadata using host-provided services.
+func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger *log.Logger, deps Dependencies) (*Manager, error) {
+	store := newAccountStore(dir, deps.Secrets)
+	accounts, err := store.LoadAccounts(len(tokens), cfg.DefaultProfileID())
 	if err != nil {
 		return nil, fmt.Errorf("读取账号列表失败: %w", err)
 	}
 	m := &Manager{
 		dir:            dir,
 		logger:         logger,
+		store:          store,
 		cfg:            cfg.Clone(),
 		tokens:         append([]string(nil), tokens...),
 		accounts:       accounts,
@@ -163,7 +193,7 @@ func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*M
 			return room.Open(ctx, profile, info, trace)
 		},
 		pingFn:       pingUpstream,
-		claimSession: session.Claim,
+		claimSession: claimSessionFunc(deps.Locker),
 		startLimboFn: startLimboEmbedded,
 	}
 	m.pullFn = m.pullResourcePacks
@@ -179,6 +209,9 @@ func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*M
 
 // Dir returns the data directory.
 func (m *Manager) Dir() string { return m.dir }
+
+// SecretStore returns the host-provided credential store.
+func (m *Manager) SecretStore() platform.SecretStore { return m.store.Secrets() }
 
 // Exit closes when the console requests process shutdown.
 func (m *Manager) Exit() <-chan struct{} { return m.exit }
@@ -432,11 +465,11 @@ func (m *Manager) configureForRestore(next config.Config, expected *uint64) ([]s
 				index+1, id, next.Profiles[0].Name))
 		}
 	}
-	if err := saveAccounts(filepath.Join(m.dir, accountFile), nextAccounts); err != nil {
+	if err := m.store.SaveAccounts(nextAccounts); err != nil {
 		return nil, err
 	}
 	if err := config.Save(filepath.Join(m.dir, "config.json"), next); err != nil {
-		_ = saveAccounts(filepath.Join(m.dir, accountFile), m.accounts)
+		_ = m.store.SaveAccounts(m.accounts)
 		return nil, err
 	}
 	m.cfg = next.Clone()
