@@ -10,19 +10,14 @@ import (
 	"log"
 	"path/filepath"
 	"sync"
-	"time"
 
 	"github.com/emuyx/cubedock/internal/auth"
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/fileutil"
 	"github.com/emuyx/cubedock/internal/netease"
-	"github.com/emuyx/cubedock/internal/redact"
 	"github.com/emuyx/cubedock/internal/room"
 	"github.com/emuyx/cubedock/internal/session"
 )
-
-// maxEvents bounds the in-memory console history returned by /api/status.
-const maxEvents = 300
 
 const (
 	tokenFile   = "room-tokens.dat"
@@ -105,7 +100,7 @@ type Manager struct {
 	status         Status
 	runtimes       map[int]*roomRuntime
 	hosts          map[int]roomHost
-	eventSeq       uint64
+	events         *eventLog
 	friendSessions map[int]friendCredentials
 	limbos         map[string]*limboGroup
 	idle           chan struct{}
@@ -151,9 +146,10 @@ func New(dir string, cfg config.Config, tokens []string, logger *log.Logger) (*M
 		cfg:            cfg.Clone(),
 		tokens:         append([]string(nil), tokens...),
 		accounts:       accounts,
-		status:         Status{Phase: "stopped", Events: []Event{}},
+		status:         Status{Phase: "stopped"},
 		runtimes:       make(map[int]*roomRuntime),
 		hosts:          make(map[int]roomHost),
+		events:         newEventLog(logger, cfg.Debug),
 		friendSessions: make(map[int]friendCredentials),
 		limbos:         make(map[string]*limboGroup),
 		preparedPacks:  make(map[string]bool),
@@ -209,7 +205,7 @@ func (m *Manager) Snapshot() Status {
 	s.ConfigRevision = m.configRevision
 	s.TokenSet = len(m.tokens) > 0
 	s.TokenCount = len(m.tokens)
-	s.Events = append([]Event{}, s.Events...)
+	s.Events = m.events.Snapshot()
 	s.Rooms = append([]RoomStatus{}, s.Rooms...)
 	s.Accounts = m.accountStatusesLocked()
 	s.Running = len(m.runtimes) > 0
@@ -318,35 +314,9 @@ func (m *Manager) Record(source, message string) { m.emit(source, message) }
 
 func (m *Manager) record(source, message string, debug bool, room int, profile string) {
 	m.mu.Lock()
-	if debug && !m.cfg.Debug {
-		m.mu.Unlock()
-		return
-	}
-	if source == "" {
-		source = "系统"
-	}
-	level := "info"
-	if debug {
-		level = "debug"
-		message = "[DEBUG] " + message
-	}
-	for _, token := range m.tokens {
-		message = redact.Sanitize(message, token)
-	}
-	m.eventSeq++
-	event := Event{
-		Seq: m.eventSeq, Time: time.Now().Format("15:04:05"),
-		Source: source, Level: level, Message: message, Room: room, Profile: profile,
-	}
-	m.status.Events = append(m.status.Events, event)
-	if len(m.status.Events) > maxEvents {
-		m.status.Events = m.status.Events[len(m.status.Events)-maxEvents:]
-	}
+	tokens := append([]string(nil), m.tokens...)
 	m.mu.Unlock()
-
-	if m.logger != nil {
-		m.logger.Println("[" + source + "] " + message)
-	}
+	m.events.Record(source, message, debug, room, profile, tokens)
 }
 
 func (m *Manager) updateStatus(change func(*Status)) {
@@ -413,6 +383,7 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 		return err
 	}
 	m.cfg = next.Clone()
+	m.events.SetDebug(m.cfg.Debug)
 	m.configRevision++
 	m.preparedPacks = make(map[string]bool)
 	m.syncRoomsLocked()
@@ -503,6 +474,7 @@ func (m *Manager) SetDebug(enabled bool) error {
 		return err
 	}
 	m.cfg = next
+	m.events.SetDebug(enabled)
 	m.configRevision++
 	m.mu.Unlock()
 	if enabled {
