@@ -330,6 +330,13 @@ jobs:
           pattern: CubeDock-*
           path: dist
           merge-multiple: true
+      - name: Drop debug APKs from release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The android job publishes debug APKs as CI artifacts; they are not
+          # signed release assets and must not be attached to a GitHub Release.
+          find dist -maxdepth 1 -type f -name '*.apk' -print -delete
       - name: Check package hashes and immutable tag
         shell: bash
         run: |

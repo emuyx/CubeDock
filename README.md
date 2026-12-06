@@ -67,7 +67,7 @@ gomobile 和 Gradle 8.12；构建好的 APK 会随后续 Release 提供。
 - **玩家进来就断？** 先检查服务器协议、版本和资源包；转服模式还要确认玩家能直连服务器。
 - **控制台打不开 / 忘记密码？** 默认 `http://127.0.0.1:18321/`；忘记密码就停止程序、备份数据目录、删除 `admin.json`，重启后重新创建。
 - **一个账号能开几个房间？** 一个账号一间房；多开几个账号就能多开几间。
-- **Android 版怎么装？** 从 `main` 的 GitHub Actions 测试版构建下载 APK，或按 `android/README.md` 自行构建；首次启动在 App 内创建管理员，登录和开房与桌面一致。
+- **Android 版怎么装？** 从 `main` 的 GitHub Actions 测试版构建下载与手机架构匹配的 APK（真机一般选 arm64），或按 `android/README.md` 自行构建；首次启动在 App 内创建管理员，登录和开房与桌面一致。
 - **数据安全吗？** 凭证保存在本机数据目录，Windows 用 DPAPI，Android 用 Keystore，其他平台用 `0600` 权限。密码默认不保存；可选保存到 `account-passwords.dat`，同样受本机保护。不要把这些文件发给别人。
 
 更多问题可以看 [文档的故障排查](https://emuyx.github.io/CubeDock/docs.html#troubleshooting) 或控制台里的「常见问题」页。先别急 (・∀・)
