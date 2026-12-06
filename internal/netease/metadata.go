@@ -23,12 +23,13 @@ type Client struct {
 	G79URL string
 	X19URL string
 
-	mu         sync.RWMutex
-	g79        ReleaseInfo
-	x19        X19Release
-	creds      Credentials
-	version    uint64
-	discovered bool
+	mu                   sync.RWMutex
+	g79                  ReleaseInfo
+	x19                  X19Release
+	creds                Credentials
+	version              uint64
+	discovered           bool
+	transferStatusFilter bool
 }
 
 // NewClient returns a client with defaults; call Discover before use.
@@ -41,6 +42,14 @@ func NewClient(httpClient *http.Client) *Client {
 		G79URL: defaultG79ReleaseURL,
 		X19URL: defaultX19ReleaseURL,
 	}
+}
+
+// SetTransferStatusFilter toggles the opt-in status==3 transfer-node filter.
+// It must be called before CreateRoom; the default is disabled.
+func (c *Client) SetTransferStatusFilter(enabled bool) {
+	c.mu.Lock()
+	c.transferStatusFilter = enabled
+	c.mu.Unlock()
 }
 
 // New discovers the current G79 and x19 service endpoints.

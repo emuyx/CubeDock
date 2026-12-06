@@ -90,7 +90,7 @@ func installFakeRoomSeams(t *testing.T, manager *Manager, lockDir string) *fakeO
 	manager.deps.Pinger = pingerFunc(func(_ context.Context, profile config.Profile) (string, error) {
 		return "1.21.130.0", nil
 	})
-	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
+	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string, _ bool) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot-" + token, ProtocolID: 43}, nil
 	})
 	opener := &fakeOpener{}

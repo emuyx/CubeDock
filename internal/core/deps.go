@@ -19,8 +19,9 @@ type RoomHost = roomHost
 type leaseHandle = platform.Lease
 
 // RoomAuthenticator prepares NetEase room credentials for one account.
+// statusFilter enables the opt-in status==3 transfer-node filter.
 type RoomAuthenticator interface {
-	PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string) (auth.RoomInfo, error)
+	PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string, statusFilter bool) (auth.RoomInfo, error)
 }
 
 // RoomOpener opens a TanLobby room and returns the host the manager supervises.
@@ -71,7 +72,7 @@ func (d Dependencies) withDefaults() Dependencies {
 		d.Locker = platform.DesktopLocker{}
 	}
 	if d.Auth == nil {
-		d.Auth = roomAuthenticatorFunc(auth.PrepareRoomFor)
+		d.Auth = roomAuthenticatorFunc(auth.PrepareRoomForOptions)
 	}
 	if d.Rooms == nil {
 		d.Rooms = roomOpenerFunc(defaultOpenRoom)
@@ -85,10 +86,10 @@ func (d Dependencies) withDefaults() Dependencies {
 	return d
 }
 
-type roomAuthenticatorFunc func(context.Context, netease.AuthMethod, uint8, string) (auth.RoomInfo, error)
+type roomAuthenticatorFunc func(context.Context, netease.AuthMethod, uint8, string, bool) (auth.RoomInfo, error)
 
-func (f roomAuthenticatorFunc) PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string) (auth.RoomInfo, error) {
-	return f(ctx, method, protocolID, token)
+func (f roomAuthenticatorFunc) PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string, statusFilter bool) (auth.RoomInfo, error) {
+	return f(ctx, method, protocolID, token, statusFilter)
 }
 
 type roomOpenerFunc func(context.Context, config.Profile, auth.RoomInfo, func(string)) (RoomHost, error)

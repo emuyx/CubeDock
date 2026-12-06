@@ -16,17 +16,20 @@ import (
 
 // RoomInfo is the material returned by NetEase for hosting one room.
 type RoomInfo struct {
-	UserID           uint32
-	PlayerName       string
-	RaknetAddress    string
-	RaknetRand       []byte
-	RaknetAESRand    []byte
-	SignalingAddress string
-	SignalingSeed    []byte
-	SignalingTicket  []byte
-	EncryptKey       []byte
-	DecryptKey       []byte
-	ProtocolID       uint8
+	UserID             uint32
+	PlayerName         string
+	TransferNodeID     int
+	TransferNodeType   string
+	TransferNodeStatus int
+	RaknetAddress      string
+	RaknetRand         []byte
+	RaknetAESRand      []byte
+	SignalingAddress   string
+	SignalingSeed      []byte
+	SignalingTicket    []byte
+	EncryptKey         []byte
+	DecryptKey         []byte
+	ProtocolID         uint8
 
 	// LookupUsers resolves NetEase public profiles for room player IDs. It
 	// uses the authenticated room-owner client and is safe to call after the
@@ -57,12 +60,23 @@ type Profile struct {
 // PrepareRoom performs PE authentication and obtains a fresh room transfer
 // ticket. The method is inferred from the stored session.
 func PrepareRoom(ctx context.Context, lobbyProtocolID uint8, token string) (RoomInfo, error) {
-	return PrepareRoomFor(ctx, "", lobbyProtocolID, token)
+	return PrepareRoomForOptions(ctx, "", lobbyProtocolID, token, false)
+}
+
+// PrepareRoomOptions is PrepareRoom with the opt-in transfer status filter.
+func PrepareRoomOptions(ctx context.Context, lobbyProtocolID uint8, token string, statusFilter bool) (RoomInfo, error) {
+	return PrepareRoomForOptions(ctx, "", lobbyProtocolID, token, statusFilter)
 }
 
 // PrepareRoomFor performs PE authentication with an explicit provider. An
 // empty method keeps the legacy inference path.
 func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtocolID uint8, token string) (RoomInfo, error) {
+	return PrepareRoomForOptions(ctx, method, lobbyProtocolID, token, false)
+}
+
+// PrepareRoomForOptions performs PE authentication and room credential
+// derivation. statusFilter enables the opt-in status==3 transfer-node filter.
+func PrepareRoomForOptions(ctx context.Context, method netease.AuthMethod, lobbyProtocolID uint8, token string, statusFilter bool) (RoomInfo, error) {
 	var info RoomInfo
 	session, err := unwrapToken(token)
 	if err != nil {
@@ -72,6 +86,7 @@ func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtoco
 	if err != nil {
 		return info, fmt.Errorf("初始化网易认证客户端失败: %w", err)
 	}
+	client.SetTransferStatusFilter(statusFilter)
 	if err = client.AuthenticateFor(ctx, method, session); err != nil {
 		return info, fmt.Errorf("网易账号验证失败: %w", err)
 	}
@@ -89,21 +104,24 @@ func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtoco
 		}
 	}
 	info = RoomInfo{
-		UserID:           result.UserID,
-		PlayerName:       result.PlayerName,
-		RaknetAddress:    result.RaknetAddress,
-		RaknetRand:       result.RaknetRand,
-		RaknetAESRand:    result.RaknetAESRand,
-		SignalingAddress: result.SignalingAddress,
-		SignalingSeed:    result.SignalingSeed,
-		SignalingTicket:  result.SignalingTicket,
-		EncryptKey:       result.EncryptKey,
-		DecryptKey:       result.DecryptKey,
-		ProtocolID:       lobbyProtocolID,
-		LookupUsers:      client.LookupUsers,
-		Credentials:      client,
-		Social:           client,
-		ChatStarter:      client.StartChat,
+		UserID:             result.UserID,
+		PlayerName:         result.PlayerName,
+		TransferNodeID:     result.TransferNodeID,
+		TransferNodeType:   result.TransferNodeType,
+		TransferNodeStatus: result.TransferNodeStatus,
+		RaknetAddress:      result.RaknetAddress,
+		RaknetRand:         result.RaknetRand,
+		RaknetAESRand:      result.RaknetAESRand,
+		SignalingAddress:   result.SignalingAddress,
+		SignalingSeed:      result.SignalingSeed,
+		SignalingTicket:    result.SignalingTicket,
+		EncryptKey:         result.EncryptKey,
+		DecryptKey:         result.DecryptKey,
+		ProtocolID:         lobbyProtocolID,
+		LookupUsers:        client.LookupUsers,
+		Credentials:        client,
+		Social:             client,
+		ChatStarter:        client.StartChat,
 	}
 	if info.ProtocolID == 0 {
 		info.ProtocolID = 43

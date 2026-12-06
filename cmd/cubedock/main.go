@@ -282,7 +282,7 @@ func checkRooms(dataDir string, cfg config.Config, tokens []string, locker platf
 	players := map[string]int{}
 	for index, token := range tokens {
 		ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
-		info, err := auth.PrepareRoom(ctx, profiles[index].LobbyProtocolID, token)
+		info, err := auth.PrepareRoomOptions(ctx, profiles[index].LobbyProtocolID, token, cfg.TransferStatusFilter)
 		cancel()
 		if err != nil {
 			return fmt.Errorf("%s%w", roomPrefix(index, len(tokens)), err)

@@ -630,10 +630,22 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			rl.debug("上游服务器在线，版本 " + version + "；开始鉴权")
 
 			var info auth.RoomInfo
+			s.manager.mu.Lock()
+			statusFilter := s.manager.cfg.TransferStatusFilter
+			s.manager.mu.Unlock()
 			authCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
-			info, err = s.manager.deps.Auth.PrepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token)
+			info, err = s.manager.deps.Auth.PrepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token, statusFilter)
 			cancel()
 			if err == nil {
+				if info.TransferNodeID != 0 || info.TransferNodeType != "" {
+					line := fmt.Sprintf("转发节点：id=%d type=%s status=%d",
+						info.TransferNodeID, info.TransferNodeType, info.TransferNodeStatus)
+					if statusFilter {
+						rl.event(line + "（status 过滤已开启，仅限 dockerB）")
+					} else {
+						rl.debug(line)
+					}
+				}
 				s.manager.members.SetLookup(index, info.LookupUsers)
 				s.manager.updateRoom(index, func(status *RoomStatus) {
 					status.Account = info.PlayerName
@@ -757,6 +769,29 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		delete(s.friendSessions, index)
 		s.manager.mu.Unlock()
 	}()
+
+	// status==3 nodes do not reliably deliver NEW_GUEST to the owner, so a
+	// one-shot SAY_READY can be lost before guests arrive. Re-announce
+	// readiness while the room stays online; status!=3 nodes keep the verified
+	// on-new-guest behavior only.
+	if info.TransferNodeStatus == 3 {
+		if ready, ok := host.(interface{ BroadcastReady() error }); ok {
+			go func() {
+				ticker := time.NewTicker(30 * time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-sessionCtx.Done():
+						return
+					case <-ticker.C:
+						if err := ready.BroadcastReady(); err != nil && sessionCtx.Err() == nil {
+							rl.debug("周期广播服务器就绪失败：" + err.Error())
+						}
+					}
+				}
+			}()
+		}
+	}
 
 	// Keep the official lobby card fresh. REPORT_ENTER_GAME records that this
 	// room really opened (host side counts, per the official client), and the

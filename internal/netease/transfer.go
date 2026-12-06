@@ -39,6 +39,7 @@ func (c *Client) fetchRoomAuth(ctx context.Context) (RoomAuth, error) {
 	c.mu.RLock()
 	creds := c.creds
 	discovered := c.discovered
+	statusFilter := c.transferStatusFilter
 	c.mu.RUnlock()
 	if !discovered {
 		return RoomAuth{}, fmt.Errorf("网易服务配置尚未加载")
@@ -58,11 +59,18 @@ func (c *Client) fetchRoomAuth(ctx context.Context) (RoomAuth, error) {
 	if err != nil {
 		return RoomAuth{}, err
 	}
-	server, err := SelectTransferServer(servers, rand.Reader)
+	server, err := SelectTransferServerWithStatus(servers, rand.Reader, statusFilter)
 	if err != nil {
 		return RoomAuth{}, err
 	}
-	return DeriveRoomAuth(uint32(userID), profile.Name, creds.Token, server, rand.Reader)
+	auth, err := DeriveRoomAuth(uint32(userID), profile.Name, creds.Token, server, rand.Reader)
+	if err != nil {
+		return RoomAuth{}, err
+	}
+	auth.TransferNodeID = server.ID
+	auth.TransferNodeType = server.ServerType
+	auth.TransferNodeStatus = server.Status
+	return auth, nil
 }
 
 func (c *Client) fetchTransferServers(ctx context.Context) ([]TransferServer, error) {

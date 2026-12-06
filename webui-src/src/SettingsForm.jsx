@@ -169,6 +169,23 @@ export default function SettingsForm({ status, onChanged }) {
                 helperText="未开房账号会定期刷新资料/头像；不会登录已过期账号。"
               />
             </Box>
+            <Box>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={!!form.transfer_status_filter}
+                    onChange={event => update('transfer_status_filter', event.target.checked)}
+                    disabled={running}
+                  />
+                }
+                label="优先使用在线转发节点（status=3）"
+              />
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
+                实验开关，默认关闭。开启后只在已验证的 dockerB 节点内优先选择
+                status=3；没有 dockerB status=3 时保持 dockerB。真实测试中
+                其他类型的 status=3 节点会出现“房主还未开始游戏”，暂不选用。
+              </Typography>
+            </Box>
             <Typography variant="caption" color="text.secondary">
               Debug 详细日志在「控制台」页即时开关。
             </Typography>

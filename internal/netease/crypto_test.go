@@ -93,3 +93,50 @@ func TestSelectTransferServerFiltersUnusableEntries(t *testing.T) {
 		t.Fatal("unusable list accepted")
 	}
 }
+
+func TestSelectTransferServerStatusFilter(t *testing.T) {
+	servers := []TransferServer{
+		{IP: "1.1.1.1", ServerType: "dockerA", SignalWebPort: 8899, Ports: []int{10000}, Status: 1},
+		{IP: "2.2.2.2", ServerType: "dockerB", SignalWebPort: 8900, Ports: []int{10008}, Status: 1},
+		{IP: "3.3.3.3", ServerType: "dockerA", SignalWebPort: 8899, Ports: []int{10001}, Status: 3},
+	}
+	// Default: dockerB preference stays even when its status is not 3.
+	selected, err := SelectTransferServerWithStatus(servers, bytes.NewReader([]byte{0}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.IP != "2.2.2.2" {
+		t.Fatalf("unfiltered selected = %+v", selected)
+	}
+	// Filter enabled: non-dockerB status==3 nodes are ignored because they do
+	// not relay SAY_READY correctly; keep the verified dockerB node.
+	selected, err = SelectTransferServerWithStatus(servers, bytes.NewReader([]byte{0}), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.IP != "2.2.2.2" {
+		t.Fatalf("filtered selected = %+v", selected)
+	}
+	// dockerB is still preferred inside the status==3 set.
+	withActiveDockerB := append(append([]TransferServer(nil), servers...),
+		TransferServer{IP: "4.4.4.4", ServerType: "dockerB", SignalWebPort: 8900, Ports: []int{10009}, Status: 3})
+	selected, err = SelectTransferServerWithStatus(withActiveDockerB, bytes.NewReader([]byte{0}), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.IP != "4.4.4.4" {
+		t.Fatalf("active dockerB selected = %+v", selected)
+	}
+	// No status==3 node: fall back to the existing dockerB preference.
+	fallback := []TransferServer{
+		{IP: "5.5.5.5", ServerType: "dockerA", SignalWebPort: 8899, Ports: []int{10002}, Status: 1},
+		{IP: "6.6.6.6", ServerType: "dockerB", SignalWebPort: 8900, Ports: []int{10010}, Status: 1},
+	}
+	selected, err = SelectTransferServerWithStatus(fallback, bytes.NewReader([]byte{0}), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.IP != "6.6.6.6" {
+		t.Fatalf("fallback selected = %+v", selected)
+	}
+}

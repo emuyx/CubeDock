@@ -120,7 +120,7 @@ func TestManagerSupervisesSixteenRooms(t *testing.T) {
 	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
 	})
-	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
+	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string, _ bool) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot-" + token, ProtocolID: 43}, nil
 	})
 
@@ -279,7 +279,7 @@ func TestManagerStopCancelsBlockedAuthentication(t *testing.T) {
 	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
 	})
-	manager.deps.Auth = roomAuthenticatorFunc(func(ctx context.Context, _ netease.AuthMethod, _ uint8, _ string) (auth.RoomInfo, error) {
+	manager.deps.Auth = roomAuthenticatorFunc(func(ctx context.Context, _ netease.AuthMethod, _ uint8, _ string, _ bool) (auth.RoomInfo, error) {
 		<-ctx.Done()
 		return auth.RoomInfo{}, ctx.Err()
 	})
@@ -331,7 +331,7 @@ func TestManagerKeepsHealthyRoomsAfterOneFailure(t *testing.T) {
 	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
 	})
-	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string) (auth.RoomInfo, error) {
+	manager.deps.Auth = roomAuthenticatorFunc(func(_ context.Context, _ netease.AuthMethod, _ uint8, token string, _ bool) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot-" + token, ProtocolID: 43}, nil
 	})
 	manager.deps.Rooms = roomOpenerFunc(func(_ context.Context, _ config.Profile, info auth.RoomInfo, _ func(string)) (RoomHost, error) {
@@ -407,7 +407,7 @@ func TestSnapshotReadsRoomMembersOutsideStateLock(t *testing.T) {
 	manager.deps.Pinger = pingerFunc(func(context.Context, config.Profile) (string, error) {
 		return "1.21.130.0", nil
 	})
-	manager.deps.Auth = roomAuthenticatorFunc(func(context.Context, netease.AuthMethod, uint8, string) (auth.RoomInfo, error) {
+	manager.deps.Auth = roomAuthenticatorFunc(func(context.Context, netease.AuthMethod, uint8, string, bool) (auth.RoomInfo, error) {
 		return auth.RoomInfo{UserID: 1, PlayerName: "bot", ProtocolID: 43}, nil
 	})
 	host := &lockProbeHost{fakeRoomHost: newFakeRoomHost(7), manager: manager}

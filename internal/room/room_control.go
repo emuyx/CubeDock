@@ -120,3 +120,11 @@ func (h *Host) notifyReady() error {
 		WebRTCCompressEnabled: true,
 	})
 }
+
+// BroadcastReady re-announces server readiness. status==3 transfer nodes do
+// not always deliver NEW_GUEST to the owner, so a periodic broadcast is the
+// reliable way to let guests inside the room leave the "waiting for host"
+// state.
+func (h *Host) BroadcastReady() error {
+	return h.notifyReady()
+}

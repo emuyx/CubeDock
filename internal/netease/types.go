@@ -82,14 +82,17 @@ type TransferServer struct {
 
 // RoomAuth is the transfer credential bundle consumed by room.Open.
 type RoomAuth struct {
-	UserID           uint32
-	PlayerName       string
-	RaknetAddress    string
-	SignalingAddress string
-	RaknetRand       []byte
-	RaknetAESRand    []byte
-	SignalingSeed    []byte
-	SignalingTicket  []byte
-	EncryptKey       []byte
-	DecryptKey       []byte
+	UserID             uint32
+	PlayerName         string
+	TransferNodeID     int
+	TransferNodeType   string
+	TransferNodeStatus int
+	RaknetAddress      string
+	SignalingAddress   string
+	RaknetRand         []byte
+	RaknetAESRand      []byte
+	SignalingSeed      []byte
+	SignalingTicket    []byte
+	EncryptKey         []byte
+	DecryptKey         []byte
 }

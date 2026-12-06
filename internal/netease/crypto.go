@@ -42,6 +42,17 @@ func repeatByte(value byte, count int) []byte {
 
 // SelectTransferServer filters unusable entries and picks one at random.
 func SelectTransferServer(servers []TransferServer, random io.Reader) (TransferServer, error) {
+	return SelectTransferServerWithStatus(servers, random, false)
+}
+
+// SelectTransferServerWithStatus picks a transfer node. When filterStatus is
+// enabled it prefers status==3 nodes only within the verified dockerB type; if
+// no dockerB node has status 3 it keeps the dockerB preference. Non-dockerB
+// status==3 nodes are deliberately ignored: real testing showed they create
+// rooms and accept invites but leave clients at "host has not started yet".
+// filterStatus defaults to false because the dockerB preference is the
+// real-device verified behavior.
+func SelectTransferServerWithStatus(servers []TransferServer, random io.Reader, filterStatus bool) (TransferServer, error) {
 	available := make([]TransferServer, 0, len(servers))
 	preferred := make([]TransferServer, 0, len(servers))
 	for _, server := range servers {
@@ -68,7 +79,25 @@ func SelectTransferServer(servers []TransferServer, random io.Reader) (TransferS
 	if len(available) == 0 {
 		return TransferServer{}, fmt.Errorf("没有可用的网易房间转发节点")
 	}
-	if len(preferred) > 0 {
+	if filterStatus {
+		// Only narrow within dockerB, the node type verified to relay
+		// SAY_READY and room-side kicks. status==3 nodes of other types are
+		// not selected: real testing showed they create rooms and accept
+		// invites but leave clients at "host has not started yet".
+		if len(preferred) > 0 {
+			activePreferred := make([]TransferServer, 0, len(preferred))
+			for _, server := range preferred {
+				if server.Status == 3 {
+					activePreferred = append(activePreferred, server)
+				}
+			}
+			if len(activePreferred) > 0 {
+				available = activePreferred
+			} else {
+				available = preferred
+			}
+		}
+	} else if len(preferred) > 0 {
 		available = preferred
 	}
 	value, err := readRandomByte(random)

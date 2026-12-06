@@ -118,6 +118,10 @@ type Config struct {
 	// KeepOnline keeps the account's chat/presence connection alive while a
 	// room is running. Nil means enabled, so older configs stay online.
 	KeepOnline *bool `json:"keep_online,omitempty"`
+	// TransferStatusFilter enables the official status==3 filter when choosing
+	// a TanLobby transfer node. It is opt-in because the existing dockerB
+	// preference is the real-device verified behavior.
+	TransferStatusFilter bool `json:"transfer_status_filter,omitempty"`
 }
 
 // KeepOnlineEnabled reports whether the chat/presence connection should stay
