@@ -4,7 +4,7 @@
   <a href="https://github.com/emuyx/CubeDock/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/emuyx/CubeDock?color=f2a0bc&label=release"></a>
   <a href="https://github.com/emuyx/CubeDock/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/emuyx/CubeDock/total?color=f2a0bc&label=downloads"></a>
   <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/emuyx/CubeDock/release.yml?branch=main&label=build"></a>
-  <img alt="Go" src="https://img.shields.io/badge/Go-1.26%2B-8fe3d2?logo=go&logoColor=white">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.27.4-8fe3d2?logo=go&logoColor=white">
   <img alt="MIT" src="https://img.shields.io/badge/license-MIT-f2a0bc">
   <a href="https://emuyx.github.io/CubeDock/"><img alt="Pages" src="https://img.shields.io/badge/docs-GitHub%20Pages-8fe3d2"></a>
 </p>
@@ -30,7 +30,7 @@
 ## 第一次使用
 
 1. 去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的压缩包，解压。
-2. Windows 双击 `CubeDock.exe`；Linux / macOS 在终端运行解压出的程序，必要时先 `chmod +x`。
+2. Windows 双击 `CubeDock.exe`；Linux / macOS 在终端运行解压出的程序，必要时先 `chmod +x`。Android 版安装后首次启动同样在 App 内创建管理员，见下文「手机 App（Android）」。
 3. 浏览器打开控制台（一般会自动打开，默认 `http://127.0.0.1:18321/`），第一次会让你创建管理员密码。
 4. 按页面向导填服务器地址、登录网易账号、启动房间。手机在网易版 Minecraft 的「本地联机」里搜索房间号就能进。
 
@@ -48,14 +48,27 @@
 
 拿不准就先用代理模式，之后在「配置方案」里随时能改。
 
+## 手机 App（Android）
+
+Android 版是原生外壳 + 内嵌引擎 + 复用同一套 WebUI，不是另写一套逻辑：
+
+- 同一套账号、配置和房间逻辑；手机上也能登录、开房、进服
+- Android Keystore 保存登录凭据；系统文件选择器导入资源包
+- 前台服务 + 通知栏停止，锁屏/后台继续保活
+
+当前是预览阶段：源码在 `android/`，构建说明见
+[android/README.md](android/README.md)。需要 JDK 21、Android SDK/NDK、
+gomobile 和 Gradle 8.12；构建好的 APK 会随后续 Release 提供。
+
 ## 常见问题
 
 - **标准 BDS 能直接用吗？** 不能，服务器要原生支持网易 RakNet v8；两种模式都一样。
-- **手机搜不到房间 / 开房失败？** 确认账号能登录、没在其他设备上登录、房间已经在线；提示 1351 时按页面完成验证，再点一次「登录并添加」。
+- **网易客户端搜不到房间 / 开房失败？** 确认账号能登录、没在其他设备上登录、房间已经在线；提示 1351 时按页面完成验证，再点一次「登录并添加」。
 - **玩家进来就断？** 先检查服务器协议、版本和资源包；转服模式还要确认玩家能直连服务器。
 - **控制台打不开 / 忘记密码？** 默认 `http://127.0.0.1:18321/`；忘记密码就停止程序、备份数据目录、删除 `admin.json`，重启后重新创建。
 - **一个账号能开几个房间？** 一个账号一间房；多开几个账号就能多开几间。
-- **数据安全吗？** 凭证保存在本机数据目录，Windows 用 DPAPI，其他平台用 `0600` 权限。密码默认不保存；可选保存到 `account-passwords.dat`，同样受本机保护。不要把这些文件发给别人。
+- **Android 版怎么装？** 从 `main` 的 GitHub Actions 测试版构建下载 APK，或按 `android/README.md` 自行构建；首次启动在 App 内创建管理员，登录和开房与桌面一致。
+- **数据安全吗？** 凭证保存在本机数据目录，Windows 用 DPAPI，Android 用 Keystore，其他平台用 `0600` 权限。密码默认不保存；可选保存到 `account-passwords.dat`，同样受本机保护。不要把这些文件发给别人。
 
 更多问题可以看 [文档的故障排查](https://emuyx.github.io/CubeDock/docs.html#troubleshooting) 或控制台里的「常见问题」页。先别急 (・∀・)
 
@@ -82,7 +95,14 @@ go build -trimpath -o build/bin/CubeDockMain ./cmd/cubedock
 ./build/bin/CubeDockMain
 ```
 
-需要 Go 1.26+（会自动使用 `go.mod` 指定的 1.27.4 工具链）和 Node.js 24。常用检查：
+Android（需要 JDK 21、Android SDK/NDK、gomobile）：
+
+```powershell
+.\scripts\build_android.ps1
+.\scripts\build_android.ps1 -Release
+```
+
+需要 Go 1.27.4（`go.mod` 工具链）和 Node.js 24。常用检查：
 
 ```bash
 go test ./...
@@ -104,6 +124,8 @@ Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.h
 | 多账号 / 多房间并发 | ✅ 多个真实 4399 账号同时开房 45 秒，0 掉线 |
 | 互通版 / 网易手游 / 4399 手游登录 | ✅ 真机验证登录、开房、进服 |
 | 配置方案 + 账号仪表盘 + 房间管理 | ✅ 实机验证 |
+| Android 原生 App（arm64 / x86_64） | 🚧 预览：arm64 真机登录/开房/进房、Keystore、SAF 导入、后台保活已验证 |
+| Android 正式 APK / AAB | ⏳ 随后续 Release 提供 |
 | 终端界面 | ℹ️ v0.4.5 稳定版包含 TUI；`main` 已移除 TUI，改用 CLI |
 | 房间玩家区分 / 自动刷新 / 头像 / 二维码 / 保活 / 本地密码 | ✅ 本地测试与 demo 验证 |
 | 加密 / 动态资源包 | 🚧 暂不支持 |

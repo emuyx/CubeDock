@@ -84,6 +84,88 @@ jobs:
           path: internal/webui/dist
           retention-days: 1
 
+  android:
+    needs: [prepare, webui]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: webui-dist
+          path: internal/webui/dist
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: |
+            go.sum
+            limbo/go.sum
+            vendor-src/nemc-tan-lobby-solver/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android packages
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Install gomobile
+        shell: bash
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Build Go AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          gomobile init
+          gomobile bind '-target=android/arm64,android/amd64' \
+            -androidapi 26 -ldflags=-checklinkname=0 \
+            -o android/app/libs/cubedock.aar ./mobile
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Assemble debug APKs
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CubeDock-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reject credential and internal-only files
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -Ei '(^|/)(admin\.json|config\.json|room-tokens\.dat|accounts\.json|account-passwords\.dat|interop-device\.dat|mobile-device\.dat|keystore\.properties|[^/]+\.jks|[^/]+\.keystore|\.env)$|^(docs/(rewrite|internal|legacy)|reference/|HANDOVER\.md|CLAUDE\.md)' || true)
+          if [[ -n "$bad" ]]; then
+            echo "Sensitive or internal-only files are tracked:"
+            echo "$bad"
+            exit 1
+          fi
+          if git grep -nEI 'BEGIN (RSA|OPENSSH|EC|DSA) PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}' -- . ':!vendor-src/**' ':!**/package-lock.json' ':!.github/workflows/**'; then
+            echo "Potential secret found in tracked files"
+            exit 1
+          fi
+          if git grep -nEI '@(qq|163|126|gmail|outlook|hotmail|foxmail)\.' -- . ':!vendor-src/**' ':!**/package-lock.json' ':!.github/workflows/**'; then
+            echo "Personal email address found in tracked files"
+            exit 1
+          fi
+
   test:
     needs: [prepare, webui]
     strategy:
@@ -193,7 +275,7 @@ jobs:
           retention-days: 7
 
   release:
-    needs: [prepare, test, build]
+    needs: [prepare, privacy, test, build, android]
     if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10

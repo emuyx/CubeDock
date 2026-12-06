@@ -127,7 +127,7 @@
             <a class="btn btn-ghost" href="./docs.html">使用文档</a>
           </div>
 
-          <p class="hero-trust">Windows 10/11 · Linux · macOS · 数据留在本机 · 支持多账号 · MIT 开源</p>
+          <p class="hero-trust">Windows 10/11 · Linux · macOS · Android（预览） · 数据留在本机 · 支持多账号 · MIT 开源</p>
           <p class="hero-hint">第一次用？<a href="#start">看看三步上手 →</a></p>
         </div>
 
@@ -183,6 +183,8 @@
                 <a href="https://github.com/emuyx/CubeDock/releases/latest" target="_blank" rel="noreferrer">Releases</a>
                 下载对应系统的压缩包，解压后 Windows 双击 <code>CubeDock.exe</code>；
                 Linux / macOS 在终端运行解压出的程序（必要时先 <code>chmod +x</code>）。
+                Android 版安装后首次启动同样在 App 内创建管理员，详见
+                <a href="./docs.html#android">使用文档的 Android App 部分</a>。
                 第一次打开会自动弹出浏览器，地址一般是 <code>http://127.0.0.1:18321/</code>。
               </p>
             </div>
@@ -419,7 +421,14 @@
           </details>
 
           <details class="faq-item reveal">
-            <summary>手机搜不到房间 / 开房失败怎么办？</summary>
+            <summary>Android 版怎么用？</summary>
+            <div class="faq-body">
+              <p>Android 版是原生外壳 + 同一套 WebUI；首次启动在 App 内创建管理员，登录、开房和资源包导入与桌面一致。构建好的 APK 会随后续 Release 提供，也可以按仓库里的 <code>android/README.md</code> 自行构建。</p>
+            </div>
+          </details>
+
+          <details class="faq-item reveal">
+            <summary>网易客户端搜不到房间 / 开房失败怎么办？</summary>
             <div class="faq-body">
               <p>先确认账号能正常登录、没有在别的设备上登录，房间也已经显示为在线。如果提示需要安全验证（1351），按页面提示完成验证，再点一次「登录并添加」就好。</p>
             </div>
@@ -499,8 +508,11 @@
           <div>
             <h3>源码与测试版</h3>
             <p>
-              需要 Go 1.26+（工具链 1.27.4）和 Node.js 24。Windows 可以运行
+              需要 Go 1.27.4 和 Node.js 24。Windows 可以运行
               <code>.\scripts\build.ps1</code>，其他平台和测试命令写在 README 里。
+              Android 需要 JDK 21、Android SDK/NDK、gomobile 和 Gradle 8.12，
+              运行 <code>.\scripts\build_android.ps1</code>，详见
+              <a href="https://github.com/emuyx/CubeDock/blob/main/android/README.md" target="_blank" rel="noreferrer">android/README.md</a>。
               测试版构建来自 <code>main</code>，可能不稳定，尝鲜可以，长期用还是选稳定版。
             </p>
           </div>
@@ -508,6 +520,7 @@
             <a class="btn btn-ghost" href="https://github.com/emuyx/CubeDock" target="_blank" rel="noreferrer">GitHub 源码</a>
             <a class="btn btn-ghost" href="https://github.com/emuyx/CubeDock/blob/main/README.md" target="_blank" rel="noreferrer">README</a>
             <a class="btn btn-ghost" href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain" target="_blank" rel="noreferrer">测试版构建</a>
+            <a class="btn btn-ghost" href="https://github.com/emuyx/CubeDock/blob/main/android/README.md" target="_blank" rel="noreferrer">Android 构建</a>
             <a class="btn btn-ghost" href="./docs.html">文档</a>
           </div>
         </div>
