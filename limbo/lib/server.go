@@ -23,6 +23,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 	"github.com/sandertv/gophertunnel/minecraft/resource"
 )
@@ -56,6 +57,37 @@ type Server struct {
 	closeOnce sync.Once
 	closeErr  error
 	logf      func(format string, args ...any)
+
+	// packs is read for every new connection. ReloadPacks swaps it without
+	// restarting the listener, so already-connected players keep their pack
+	// stage while new players see the updated list.
+	packs atomic.Pointer[[]*resource.Pack]
+}
+
+func (s *Server) hasPacks() bool {
+	packs := s.packs.Load()
+	return packs != nil && len(*packs) > 0
+}
+
+// ReloadPacks replaces the pack list used by new connections. It does not
+// disturb clients that are already downloading packs or waiting on the form.
+func (s *Server) ReloadPacks(dir string) (int, error) {
+	if s == nil {
+		return 0, errors.New("limbo is not running")
+	}
+	packs, resolved, err := loadResourcePacks(dir)
+	if err != nil {
+		return 0, err
+	}
+	s.packs.Store(&packs)
+	if s.logf != nil {
+		if resolved == "" {
+			s.logf("[packs] limbo 资源包已重载：0 个")
+		} else {
+			s.logf("[packs] limbo 资源包已重载：%d 个（%s）", len(packs), resolved)
+		}
+	}
+	return len(packs), nil
 }
 
 // Start loads resource packs and starts serving limbo connections.
@@ -101,6 +133,13 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 		opts.Logf("no resource pack directory found; starting without resource packs")
 	}
 
+	s := &Server{
+		done:    make(chan struct{}),
+		closing: make(chan struct{}),
+		logf:    opts.Logf,
+	}
+	s.packs.Store(&packs)
+
 	var packChunkSeen atomic.Bool
 	cfg := minecraft.ListenConfig{
 		AuthenticationDisabled: true,
@@ -114,6 +153,13 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 		ResourcePackForceDownload: opts.PacksMode != "standard",
 		StatusProvider:            minecraft.NewStatusProvider("CubeDock Limbo", "CubeDock"),
 		ErrorLog:                  opts.Logger,
+		FetchResourcePacks: func(login.IdentityData, login.ClientData, []*resource.Pack) []*resource.Pack {
+			current := s.packs.Load()
+			if current == nil {
+				return nil
+			}
+			return *current
+		},
 		PacketFunc: func(h packet.Header, payload []byte, src, dst net.Addr) {
 			switch h.PacketID {
 			case packet.IDResourcePacksInfo:
@@ -137,16 +183,10 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-
-	s := &Server{
-		listener: listener,
-		done:     make(chan struct{}),
-		closing:  make(chan struct{}),
-		logf:     opts.Logf,
-	}
+	s.listener = listener
 	opts.Logf("limbo listening on %s; target=%s; packs-mode=%s", opts.Listen,
 		net.JoinHostPort(host, strconv.Itoa(int(port))), opts.PacksMode)
-	go s.acceptLoop(host, port, len(packs) > 0, opts.PacksSettle, formData)
+	go s.acceptLoop(host, port, opts.PacksSettle, formData)
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -172,7 +212,7 @@ func (s *Server) Close() error {
 	return s.closeErr
 }
 
-func (s *Server) acceptLoop(host string, port uint16, hasPacks bool, packSettle time.Duration, formData []byte) {
+func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, formData []byte) {
 	defer close(s.done)
 	for {
 		c, err := s.listener.Accept()
@@ -190,7 +230,7 @@ func (s *Server) acceptLoop(host string, port uint16, hasPacks bool, packSettle 
 			_ = c.Close()
 			continue
 		}
-		go serve(conn, host, port, hasPacks, packSettle, formData, s.logf)
+		go serve(conn, host, port, s.hasPacks(), packSettle, formData, s.logf)
 	}
 }
 

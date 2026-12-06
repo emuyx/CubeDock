@@ -109,6 +109,7 @@ type Manager struct {
 	status         Status
 	events         *eventLog
 	preparedPacks  map[string]bool
+	packCheckedAt  map[string]time.Time
 
 	rooms *roomSupervisor
 
@@ -151,6 +152,7 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		status:        Status{Phase: "stopped"},
 		events:        newEventLog(logger, cfg.Debug),
 		preparedPacks: make(map[string]bool),
+		packCheckedAt: make(map[string]time.Time),
 		members:       newMemberDirectory(),
 		ctx:           ctx,
 		cancel:        cancel,
@@ -449,6 +451,7 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 	m.events.SetDebug(m.cfg.Debug)
 	m.configRevision++
 	m.preparedPacks = make(map[string]bool)
+	m.packCheckedAt = make(map[string]time.Time)
 	m.syncRoomsLocked()
 	return nil
 }
@@ -506,6 +509,7 @@ func (m *Manager) configureForRestore(next config.Config, expected *uint64) ([]s
 	m.accounts = nextAccounts
 	m.configRevision++
 	m.preparedPacks = make(map[string]bool)
+	m.packCheckedAt = make(map[string]time.Time)
 	m.syncRoomsLocked()
 	return warnings, nil
 }

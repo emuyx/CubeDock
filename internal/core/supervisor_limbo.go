@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 
@@ -67,6 +68,29 @@ func (s *roomSupervisor) ensureLimboProcess(profile config.Profile) error {
 	s.manager.mu.Unlock()
 	go s.watchLimbo(profile.ID, group, process)
 	return nil
+}
+
+// reloadLimboPacks swaps the pack list for new connections. Existing limbo
+// clients keep their current stage; no process restart is needed.
+func (s *roomSupervisor) reloadLimboPacks(profileID, dir string) error {
+	s.manager.mu.Lock()
+	group := s.limbos[profileID]
+	var process LimboHandle
+	if group != nil {
+		process = group.process
+	}
+	s.manager.mu.Unlock()
+	if process == nil {
+		return nil
+	}
+	reloader, ok := process.(interface {
+		ReloadPacks(dir string) (int, error)
+	})
+	if !ok {
+		return fmt.Errorf("当前 limbo 不支持热重载")
+	}
+	_, err := reloader.ReloadPacks(dir)
+	return err
 }
 
 func (s *roomSupervisor) watchLimbo(profileID string, group *limboGroup, process LimboHandle) {

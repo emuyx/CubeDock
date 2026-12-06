@@ -16,6 +16,7 @@ import (
 	"github.com/emuyx/cubedock/internal/bridge"
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/friends"
+	"github.com/emuyx/cubedock/internal/limboruntime"
 	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/redact"
 	"github.com/emuyx/cubedock/internal/relay"
@@ -309,8 +310,13 @@ func (s *roomSupervisor) startWithLease(index int, profile config.Profile, token
 	return nil
 }
 
-// prepareProfile ensures the profile's pack directory exists and performs the
-// automatic pull at most once per profile until the config changes.
+// packRecheckInterval bounds how often a running profile probes the backend
+// for pack changes. The first start still pulls directly; later starts compare
+// and repull only when UUID/version entries are missing.
+const packRecheckInterval = 30 * time.Minute
+
+// prepareProfile ensures the profile's pack directory exists, detects upstream
+// pack changes and repulls when needed. It never blocks the room on failure.
 func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Profile) error {
 	dir, err := EnsureLimboPacksDir(s.manager.dir, profile)
 	if err != nil {
@@ -319,10 +325,12 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 	if !profile.LimboAutoPullPacks {
 		return nil
 	}
+	now := time.Now()
 	s.manager.mu.Lock()
 	prepared := s.manager.preparedPacks[profile.ID]
+	checkedAt := s.manager.packCheckedAt[profile.ID]
 	s.manager.mu.Unlock()
-	if prepared {
+	if prepared && !checkedAt.IsZero() && now.Sub(checkedAt) < packRecheckInterval {
 		return nil
 	}
 	lock := s.prepLock(profile.ID)
@@ -330,12 +338,53 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 	defer lock.Unlock()
 	s.manager.mu.Lock()
 	prepared = s.manager.preparedPacks[profile.ID]
+	checkedAt = s.manager.packCheckedAt[profile.ID]
 	s.manager.mu.Unlock()
-	if prepared {
+	if prepared && !checkedAt.IsZero() && time.Since(checkedAt) < packRecheckInterval {
 		return nil
 	}
 
 	name, uid := s.manager.packIdentity(profile.ID)
+	needPull := !prepared
+	if !needPull {
+		local, scanErr := scanResourcePacks(dir)
+		if scanErr == nil {
+			probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			upstream, probeErr := limboruntime.ProbePacks(probeCtx, profile.Upstream, name, uid, "netease-v8")
+			cancel()
+			if probeErr != nil {
+				if ctx.Err() == nil {
+					s.manager.record("资源包", fmt.Sprintf("配置方案「%s」探测后端资源包失败：%s",
+						profile.Name, probeErr.Error()), false, 0, profile.Name)
+				}
+				return nil
+			}
+			missing, extra, warnings := compareResourcePacks(local.Packs, upstream)
+			if len(missing) == 0 {
+				// Keep a running limbo in sync with manual changes to the
+				// pack directory as well as with upstream updates.
+				if err := s.reloadLimboPacks(profile.ID, dir); err != nil {
+					s.manager.record("资源包", fmt.Sprintf("配置方案「%s」limbo 热重载失败：%s；请重启房间",
+						profile.Name, err.Error()), false, 0, profile.Name)
+				}
+				s.markPacksChecked(profile.ID)
+				if len(extra) > 0 {
+					for _, warning := range warnings {
+						s.manager.record("资源包", warning, false, 0, profile.Name)
+					}
+				}
+				return nil
+			}
+			needPull = true
+			s.manager.record("资源包", fmt.Sprintf("配置方案「%s」检测到后端资源包变化：本地缺少 %d 个，准备重新拉取",
+				profile.Name, len(missing)), false, 0, profile.Name)
+		} else {
+			needPull = true
+		}
+	}
+	if !needPull {
+		return nil
+	}
 	output, pullErr := s.manager.pullPacks(ctx, profile, name, uid)
 	if pullErr != nil {
 		if ctx.Err() == nil {
@@ -358,11 +407,20 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 			s.manager.record("资源包", warning, false, 0, profile.Name)
 		}
 	}
-	s.manager.mu.Lock()
-	s.manager.preparedPacks[profile.ID] = true
-	s.manager.mu.Unlock()
+	if err := s.reloadLimboPacks(profile.ID, dir); err != nil {
+		s.manager.record("资源包", fmt.Sprintf("配置方案「%s」资源包已更新，但 limbo 热重载失败：%s；请重启房间",
+			profile.Name, err.Error()), false, 0, profile.Name)
+	}
+	s.markPacksChecked(profile.ID)
 	s.manager.record("资源包", fmt.Sprintf("配置方案「%s」已从后端服拉取资源包", profile.Name), false, 0, profile.Name)
 	return nil
+}
+
+func (s *roomSupervisor) markPacksChecked(profileID string) {
+	s.manager.mu.Lock()
+	s.manager.preparedPacks[profileID] = true
+	s.manager.packCheckedAt[profileID] = time.Now()
+	s.manager.mu.Unlock()
 }
 
 // StopAccount asks one room to shut down without affecting other rooms.

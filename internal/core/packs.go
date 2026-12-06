@@ -208,8 +208,14 @@ func (m *Manager) RefreshResourcePacks(ctx context.Context, profileID string) (R
 		return result, err
 	}
 	result.ResourcePackList = list
+	if m.rooms != nil {
+		if reloadErr := m.rooms.reloadLimboPacks(profile.ID, dir); reloadErr != nil {
+			result.Warnings = append(result.Warnings, fmt.Sprintf("资源包已更新，但 limbo 热重载失败：%s；请重启房间", reloadErr.Error()))
+		}
+	}
 	m.mu.Lock()
 	m.preparedPacks[profile.ID] = true
+	m.packCheckedAt[profile.ID] = time.Now()
 	m.mu.Unlock()
 	return result, nil
 }
