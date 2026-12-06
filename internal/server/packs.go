@@ -16,6 +16,17 @@ func (h *consoleHandler) resourcePacks(w http.ResponseWriter, r *http.Request) {
 	respond(w, list)
 }
 
+func (h *consoleHandler) checkResourcePacks(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	result, err := h.packs.CheckResourcePacks(ctx, r.URL.Query().Get("profile_id"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, result)
+}
+
 func (h *consoleHandler) refreshResourcePacks(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ProfileID string `json:"profile_id"`

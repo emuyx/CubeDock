@@ -48,6 +48,8 @@ type PullResult struct {
 // Pull logs into the backend server as a bot and downloads all unencrypted
 // resource packs into dir. The caller controls cancellation through ctx.
 func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
+	pullOpMu.Lock()
+	defer pullOpMu.Unlock()
 	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network)
 }
 

@@ -1,0 +1,104 @@
+package lib
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
+)
+
+// packProbeLimit bounds a single probe. A backend that never sends a pack
+// stack must not hold a room start-open forever.
+const packProbeLimit = 25 * time.Second
+
+// pullOpMu serializes pack pull and probe logins because both use the shared
+// raw NetEase connection used for the early disconnect.
+var pullOpMu sync.Mutex
+
+// PackInfo is one resource pack advertised by the backend server.
+type PackInfo struct {
+	UUID    string `json:"uuid"`
+	Version string `json:"version"`
+}
+
+// ProbePacks logs into the backend server as a bot, records the advertised
+// resource pack UUID/version list and disconnects before downloading or
+// entering the world.
+func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]PackInfo, error) {
+	pullOpMu.Lock()
+	defer pullOpMu.Unlock()
+
+	upstream = strings.TrimSpace(upstream)
+	if upstream == "" {
+		return nil, errors.New("探测资源包需要后端服地址")
+	}
+	if network == "" {
+		network = "netease-v8"
+	}
+	name = uniqueBotName(botDisplayName(name))
+	uid = strings.TrimSpace(uid)
+	if uid == "" {
+		uid = "1000000000"
+	}
+
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	var infos []PackInfo
+	seen := make(map[string]bool)
+	add := func(id uuid.UUID, version string) {
+		key := strings.ToLower(id.String()) + "\x00" + version
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		infos = append(infos, PackInfo{UUID: id.String(), Version: version})
+	}
+
+	dialer := minecraft.Dialer{
+		IdentityData: login.IdentityData{
+			Identity:    uuid.NewString(),
+			DisplayName: name,
+			NetEaseUID:  uid,
+			NetEaseUUID: uuid.NewString(),
+		},
+		DownloadResourcePack: func(id uuid.UUID, version string, current, total int) bool {
+			add(id, version)
+			if total > 0 && current+1 >= total {
+				// Do not rely on the backend sending a stack after we decline
+				// every download; disconnect shortly after the last entry.
+				time.AfterFunc(2*time.Second, sendPullDisconnect)
+			}
+			return false
+		},
+		OnResourcePacksComplete: func(*minecraft.Conn) error {
+			sendPullDisconnect()
+			return errPacksPulled
+		},
+		DisconnectOnUnknownPackets: false,
+		DisconnectOnInvalidPackets: false,
+		ErrorLog:                   logger,
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, packProbeLimit)
+	defer cancel()
+	conn, err := dialer.DialContext(probeCtx, network, upstream)
+	if err != nil && !errors.Is(err, errPacksPulled) {
+		if probeCtx.Err() != nil && len(infos) > 0 {
+			return infos, nil
+		}
+		return nil, fmt.Errorf("登录后端服探测资源包失败: %w", err)
+	}
+	if conn != nil {
+		sendPullDisconnect()
+		_ = conn.Close()
+	}
+	log.Printf("[packs] 探测完成：后端服广告 %d 个资源包", len(infos))
+	return infos, nil
+}

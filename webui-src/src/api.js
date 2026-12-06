@@ -60,6 +60,8 @@ export const saveAccountPassword = (index, password) => api('account/password', 
 
 export const getPacks = profileId =>
   api(`packs${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`, undefined, 'GET');
+export const checkPacks = profileId =>
+  api(`packs/check${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`, undefined, 'GET');
 export const refreshPacks = profileId => api('packs/refresh', { profile_id: profileId });
 
 export const roomKickPlayer = target => api('player/room-kick', { target });

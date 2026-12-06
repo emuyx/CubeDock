@@ -44,6 +44,7 @@ type RoomAPI interface {
 type PackAPI interface {
 	ResourcePacks(profileID string) (core.ResourcePackList, error)
 	RefreshResourcePacks(ctx context.Context, profileID string) (core.ResourcePackRefresh, error)
+	CheckResourcePacks(ctx context.Context, profileID string) (core.ResourcePackCheck, error)
 }
 
 // PlayerAPI manages proxy players, room members and friend requests.

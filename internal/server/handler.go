@@ -90,6 +90,7 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("GET /api/backup", h.backup)
 	mux.HandleFunc("POST /api/restore", h.restore)
 	mux.HandleFunc("GET /api/packs", h.resourcePacks)
+	mux.HandleFunc("GET /api/packs/check", h.checkResourcePacks)
 	mux.HandleFunc("POST /api/packs/refresh", h.refreshResourcePacks)
 	mux.HandleFunc("POST /api/start", h.start)
 	mux.HandleFunc("POST /api/stop", h.stop)

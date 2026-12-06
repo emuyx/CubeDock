@@ -32,13 +32,14 @@ import {
   CloudDownload,
   ContentCopy,
   DeleteOutlined,
+  FactCheck,
   Refresh,
   RestartAlt,
   Save,
   Tune,
   UploadFile,
 } from '@mui/icons-material';
-import { getPacks, refreshPacks } from './api.js';
+import { checkPacks, getPacks, refreshPacks } from './api.js';
 import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
@@ -94,6 +95,8 @@ export default function ProfilesPanel({ status, active }) {
   const [packsRefreshing, setPacksRefreshing] = useState(false);
   const [packsError, setPacksError] = useState('');
   const [packsNotice, setPacksNotice] = useState('');
+  const [packCheck, setPackCheck] = useState(null);
+  const [packChecking, setPackChecking] = useState(false);
 
   useEffect(() => {
     if (!profiles.length) return;
@@ -114,6 +117,7 @@ export default function ProfilesPanel({ status, active }) {
     setPacks(null);
     setPacksError('');
     setPacksNotice('');
+    setPackCheck(null);
   }, [profileId]);
 
   const loadPacks = async () => {
@@ -156,6 +160,28 @@ export default function ProfilesPanel({ status, active }) {
       setPacksError(failure.message || '从服务器拉取资源包失败');
     } finally {
       setPacksRefreshing(false);
+    }
+  };
+
+  const checkPackConsistency = async () => {
+    if (!profile || dirty) return;
+    setPackChecking(true);
+    setPacksError('');
+    setPacksNotice('');
+    try {
+      const result = await checkPacks(profile.id);
+      setPackCheck(result);
+      const missing = result.missing?.length || 0;
+      const extra = result.extra?.length || 0;
+      if (missing === 0) {
+        setPacksNotice(`资源包一致性检查通过：后端 ${result.upstream?.length || 0} 个，本地无缺失。`);
+      } else {
+        setPacksError(`后端 ${result.upstream?.length || 0} 个资源包，本地缺少 ${missing} 个${extra ? `，本地多出 ${extra} 个` : ''}。`);
+      }
+    } catch (failure) {
+      setPacksError(failure.message || '检查资源包一致性失败');
+    } finally {
+      setPackChecking(false);
     }
   };
 
@@ -701,9 +727,19 @@ export default function ProfilesPanel({ status, active }) {
                             type="button"
                             size="small"
                             variant="outlined"
+                            startIcon={<FactCheck />}
+                            onClick={checkPackConsistency}
+                            disabled={dirty || packsBusy || packsRefreshing || packChecking}
+                          >
+                            {packChecking ? '检查中…' : '检查一致性'}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="small"
+                            variant="outlined"
                             startIcon={<Refresh />}
                             onClick={loadPacks}
-                            disabled={dirty || packsBusy || packsRefreshing}
+                            disabled={dirty || packsBusy || packsRefreshing || packChecking}
                           >
                             {packsBusy ? '刷新中…' : '刷新列表'}
                           </Button>
@@ -722,8 +758,24 @@ export default function ProfilesPanel({ status, active }) {
                         </Stack>
                       </Stack>
                       {dirty && <Alert severity="info" variant="outlined">请先保存方案，再拉取或刷新资源包。</Alert>}
+                      {packChecking && <Alert severity="info">正在登录后端服探测资源包列表…</Alert>}
                       {packsError && <Alert severity="error">{packsError}</Alert>}
                       {packsNotice && <Alert severity="success">{packsNotice}</Alert>}
+                      {packCheck?.missing?.length > 0 && (
+                        <Alert severity="warning">
+                          缺少的后端资源包：
+                          {packCheck.missing.slice(0, 5).map(pack => (
+                            <Box component="span" key={`${pack.uuid}-${pack.version}`} sx={{ display: 'block', mt: 0.5 }}>
+                              {pack.uuid} · v{pack.version || '—'}
+                            </Box>
+                          ))}
+                          {packCheck.missing.length > 5 && (
+                            <Box component="span" sx={{ display: 'block', mt: 0.5 }}>
+                              …另有 {packCheck.missing.length - 5} 个
+                            </Box>
+                          )}
+                        </Alert>
+                      )}
                       {packs && packs.packs?.length === 0 && (
                         <Typography variant="body2" color="text.secondary">目录中没有资源包。</Typography>
                       )}

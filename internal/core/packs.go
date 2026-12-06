@@ -18,6 +18,7 @@ import (
 	"github.com/df-mc/jsonc"
 
 	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/limboruntime"
 )
 
 // ResourcePack is one entry shown in the console's limbo pack list.
@@ -45,6 +46,93 @@ type ResourcePackRefresh struct {
 	Removed  []string `json:"removed"`
 	Warnings []string `json:"warnings,omitempty"`
 	Output   string   `json:"output,omitempty"`
+}
+
+// ResourcePackCheck compares the backend server's advertised packs with the
+// local limbo pack directory. Missing packs are the ones that would make a
+// transfer-mode client fail after Transfer.
+type ResourcePackCheck struct {
+	ProfileID string                  `json:"profile_id"`
+	Dir       string                  `json:"dir"`
+	Local     []ResourcePack          `json:"local"`
+	Upstream  []limboruntime.PackInfo `json:"upstream"`
+	Missing   []limboruntime.PackInfo `json:"missing,omitempty"`
+	Extra     []limboruntime.PackInfo `json:"extra,omitempty"`
+	Warnings  []string                `json:"warnings,omitempty"`
+	CheckedAt string                  `json:"checked_at"`
+}
+
+// CheckResourcePacks probes the backend's ResourcePacksInfo and compares it
+// with the local pack manifests. It does not download anything.
+func (m *Manager) CheckResourcePacks(ctx context.Context, profileID string) (ResourcePackCheck, error) {
+	var result ResourcePackCheck
+	profile, err := m.resolveProfile(profileID)
+	if err != nil {
+		return result, err
+	}
+	if profile.ConnectionMode != config.ConnectionTransfer {
+		return result, fmt.Errorf("只有转服模式使用资源包")
+	}
+	dir, err := EnsureLimboPacksDir(m.dir, profile)
+	if err != nil {
+		return result, err
+	}
+	local, err := scanResourcePacks(dir)
+	if err != nil {
+		return result, err
+	}
+	name, uid := m.packIdentity(profile.ID)
+	upstream, err := limboruntime.ProbePacks(ctx, profile.Upstream, name, uid, "netease-v8")
+	if err != nil {
+		return result, err
+	}
+	result.ProfileID = profile.ID
+	result.Dir = dir
+	result.Local = local.Packs
+	result.Upstream = upstream
+	result.CheckedAt = time.Now().Format(time.RFC3339)
+
+	result.Missing, result.Extra, result.Warnings = compareResourcePacks(local.Packs, upstream)
+	return result, nil
+}
+
+func compareResourcePacks(local []ResourcePack, upstream []limboruntime.PackInfo) (missing, extra []limboruntime.PackInfo, warnings []string) {
+	localKeys := make(map[string]bool, len(local))
+	for _, pack := range local {
+		if pack.UUID == "" {
+			continue
+		}
+		localKeys[packKey(pack.UUID, pack.Version)] = true
+	}
+	upstreamKeys := make(map[string]bool, len(upstream))
+	for _, pack := range upstream {
+		key := packKey(pack.UUID, pack.Version)
+		upstreamKeys[key] = true
+		if !localKeys[key] {
+			missing = append(missing, pack)
+		}
+	}
+	for _, pack := range local {
+		if pack.UUID == "" {
+			continue
+		}
+		if !upstreamKeys[packKey(pack.UUID, pack.Version)] {
+			extra = append(extra, limboruntime.PackInfo{UUID: pack.UUID, Version: pack.Version})
+		}
+	}
+	if len(missing) > 0 {
+		warnings = append(warnings,
+			fmt.Sprintf("本地缺少 %d 个后端资源包，转服后客户端可能因缓存缺失被踢", len(missing)))
+	}
+	if len(extra) > 0 {
+		warnings = append(warnings,
+			fmt.Sprintf("本地多出 %d 个后端未广告的资源包（通常无害，但会额外占用空间/下载）", len(extra)))
+	}
+	return missing, extra, warnings
+}
+
+func packKey(id, version string) string {
+	return strings.ToLower(strings.TrimSpace(id)) + "\x00" + strings.TrimSpace(version)
 }
 
 // resolveProfile returns the requested profile, falling back to the default

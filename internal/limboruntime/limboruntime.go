@@ -14,6 +14,7 @@ type (
 	Options    = limbolib.Options
 	Server     = limbolib.Server
 	PullResult = limbolib.PullResult
+	PackInfo   = limbolib.PackInfo
 )
 
 // Start starts an in-process limbo listener.
@@ -24,4 +25,10 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 // Pull downloads resource packs from a backend server.
 func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
 	return limbolib.Pull(ctx, upstream, dir, name, uid, network)
+}
+
+// ProbePacks returns the backend server's advertised pack UUID/version list
+// without downloading anything.
+func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]PackInfo, error) {
+	return limbolib.ProbePacks(ctx, upstream, name, uid, network)
 }
