@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  Alert,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-} from '@mui/material';
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 
 export default function ConfirmDialog({
   open,
@@ -36,12 +29,7 @@ export default function ConfirmDialog({
       </DialogContent>
       <DialogActions>
         <Button onClick={onCancel}>{cancelLabel}</Button>
-        <Button
-          variant="contained"
-          color={severity === 'error' ? 'error' : 'warning'}
-          onClick={onConfirm}
-          autoFocus
-        >
+        <Button variant="contained" color={severity === 'error' ? 'error' : 'warning'} onClick={onConfirm} autoFocus>
           {confirmLabel}
         </Button>
       </DialogActions>

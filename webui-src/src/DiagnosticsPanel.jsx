@@ -1,15 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  CircularProgress,
-  Divider,
-  Tab,
-  Tabs,
-} from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, CircularProgress, Divider, Tab, Tabs } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -80,7 +70,9 @@ function CheckRow({ check }) {
       <Box sx={{ minWidth: 0, flexGrow: 1 }}>
         <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
           <Typography fontWeight={750}>{check.label}</Typography>
-          <Typography variant="caption" color="text.secondary">{meta.label}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {meta.label}
+          </Typography>
         </Stack>
         {check.detail && (
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4, wordBreak: 'break-all' }}>

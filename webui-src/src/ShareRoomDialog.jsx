@@ -29,14 +29,7 @@ function roomPayload(roomId, ownerUid) {
   });
 }
 
-export default function ShareRoomDialog({
-  open,
-  onClose,
-  roomId,
-  ownerUid,
-  roomName = '',
-  password = '',
-}) {
+export default function ShareRoomDialog({ open, onClose, roomId, ownerUid, roomName = '', password = '' }) {
   const notify = useToast();
   const [qr, setQr] = useState('');
   const [error, setError] = useState('');
@@ -103,11 +96,7 @@ export default function ShareRoomDialog({
             网易版 Minecraft 打开「联机大厅」，点右上角「扫一扫」即可进入。
           </Typography>
           {error && <Alert severity="error">{error}</Alert>}
-          {!payload && (
-            <Alert severity="warning">
-              房间还没有房间号，或账号缺少房主 UID，暂时不能生成二维码。
-            </Alert>
-          )}
+          {!payload && <Alert severity="warning">房间还没有房间号，或账号缺少房主 UID，暂时不能生成二维码。</Alert>}
           {payload && !qr && !error && (
             <Box sx={{ width: 260, height: 260, display: 'grid', placeItems: 'center' }}>
               <Typography variant="body2" color="text.secondary">

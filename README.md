@@ -111,6 +111,10 @@ go -C limbo test ./...
 go -C limbo vet ./...
 
 npm --prefix webui-src ci
+npm --prefix webui-src run lint
+npm --prefix webui-src run format:check
+npm --prefix webui-src run test:e2e:install   # 首次运行前安装 Chromium
+npm --prefix webui-src run test:e2e
 npm --prefix webui-src run build
 ```
 

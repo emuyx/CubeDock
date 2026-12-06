@@ -280,7 +280,13 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
                   maxHeight: 'calc(100dvh - 24px)',
                 }
               : {}),
-            '&.MuiDialog-paperFullScreen': { borderRadius: 0, border: 0, margin: 0, width: '100%', maxHeight: '100dvh' },
+            '&.MuiDialog-paperFullScreen': {
+              borderRadius: 0,
+              border: 0,
+              margin: 0,
+              width: '100%',
+              maxHeight: '100dvh',
+            },
           },
         },
       },

@@ -78,9 +78,7 @@ export function ConfigFormProvider({ status, onChanged, children }) {
   const updateProfile = (id, field, value) => {
     setForm(current => ({
       ...current,
-      profiles: (current.profiles || []).map(profile =>
-        profile.id === id ? { ...profile, [field]: value } : profile,
-      ),
+      profiles: (current.profiles || []).map(profile => (profile.id === id ? { ...profile, [field]: value } : profile)),
     }));
     setDirty(true);
     setError('');

@@ -50,14 +50,7 @@ export default function HelpTip({ title, placement = 'top' }) {
 // FieldHint combines a normal helper line with the question-mark help popover.
 export function FieldHint({ children, help, placement }) {
   return (
-    <Stack
-      component="span"
-      direction="row"
-      spacing={0.4}
-      alignItems="center"
-      flexWrap="wrap"
-      useFlexGap
-    >
+    <Stack component="span" direction="row" spacing={0.4} alignItems="center" flexWrap="wrap" useFlexGap>
       {children ? <span>{children}</span> : null}
       {help ? <HelpTip title={help} placement={placement} /> : null}
     </Stack>

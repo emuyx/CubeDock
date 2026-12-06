@@ -140,7 +140,13 @@ export default function SettingsForm({ status, onChanged }) {
             </Box>
             <Box>
               <FormControlLabel
-                control={<Switch checked={!!form.auto_start} onChange={event => update('auto_start', event.target.checked)} disabled={running} />}
+                control={
+                  <Switch
+                    checked={!!form.auto_start}
+                    onChange={event => update('auto_start', event.target.checked)}
+                    disabled={running}
+                  />
+                }
                 label="打开程序时自动启动全部房间"
               />
               <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
@@ -164,7 +170,7 @@ export default function SettingsForm({ status, onChanged }) {
                 value={form.keep_alive_minutes ?? 30}
                 onChange={event => update('keep_alive_minutes', Number(event.target.value))}
                 disabled={running || !form.keep_alive}
-                inputProps={{ min: 5, max: 1440 }}
+                slotProps={{ htmlInput: { min: 5, max: 1440 } }}
                 sx={{ maxWidth: 220, mt: 1, ml: { xs: 0, sm: 6 } }}
                 helperText="未开房账号会定期刷新资料/头像；不会登录已过期账号。"
               />
@@ -181,9 +187,8 @@ export default function SettingsForm({ status, onChanged }) {
                 label="优先使用在线转发节点（status=3）"
               />
               <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
-                实验开关，默认关闭。开启后只在已验证的 dockerB 节点内优先选择
-                status=3；没有 dockerB status=3 时保持 dockerB。真实测试中
-                其他类型的 status=3 节点会出现“房主还未开始游戏”，暂不选用。
+                实验开关，默认关闭。开启后只在已验证的 dockerB 节点内优先选择 status=3；没有 dockerB status=3 时保持
+                dockerB。真实测试中 其他类型的 status=3 节点会出现“房主还未开始游戏”，暂不选用。
               </Typography>
             </Box>
             <Typography variant="caption" color="text.secondary">
@@ -223,10 +228,7 @@ export default function SettingsForm({ status, onChanged }) {
             >
               <FormControlLabel
                 control={
-                  <Switch
-                    checked={includePassword}
-                    onChange={event => setIncludePassword(event.target.checked)}
-                  />
+                  <Switch checked={includePassword} onChange={event => setIncludePassword(event.target.checked)} />
                 }
                 label="备份包含房间密码"
               />
@@ -241,13 +243,7 @@ export default function SettingsForm({ status, onChanged }) {
               >
                 {restoring ? '恢复中…' : '从备份恢复'}
               </Button>
-              <input
-                ref={fileInput}
-                type="file"
-                accept="application/json,.json"
-                hidden
-                onChange={restore}
-              />
+              <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={restore} />
             </Stack>
           </Stack>
         )}

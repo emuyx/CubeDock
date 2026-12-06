@@ -72,10 +72,8 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   const running = !!status.running;
   const canAdd = !running;
   const profileIDOf = account => account.profile_id || defaultProfileID;
-  const profileOf = account =>
-    profiles.find(profile => profile.id === profileIDOf(account)) || profiles[0];
-  const isProxy = account =>
-    (rooms[account.index]?.connection_mode || account.connection_mode || 'proxy') === 'proxy';
+  const profileOf = account => profiles.find(profile => profile.id === profileIDOf(account)) || profiles[0];
+  const isProxy = account => (rooms[account.index]?.connection_mode || account.connection_mode || 'proxy') === 'proxy';
 
   const authMethodOf = account => account.auth_method || account.platform || 'interop';
   const authLabelOf = account =>
@@ -87,8 +85,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
 
   const phaseOf = account => rooms[account.index]?.phase || 'stopped';
   const expired = account => account.expires_at && new Date(account.expires_at) < new Date();
-  const needsName = account =>
-    !account.name && (account.profile_error || '').includes('缺少游戏名');
+  const needsName = account => !account.name && (account.profile_error || '').includes('缺少游戏名');
   // Open the naming dialog automatically for a new account, but only once per
   // account and only when the accounts page is visible and no other dialog is
   // in the way. Manual editing and the "起名" button remain available.
@@ -97,27 +94,18 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     if (!active || running || nameIndex !== null || addOpen || reloginIndex !== null || bulkOpen) {
       return;
     }
-    const pending = accounts.find(
-      account => needsName(account) && !promptedNames.current.has(account.index),
-    );
+    const pending = accounts.find(account => needsName(account) && !promptedNames.current.has(account.index));
     if (pending) {
       promptedNames.current.add(pending.index);
       setNameIndex(pending.index);
     }
   }, [active, running, nameIndex, addOpen, reloginIndex, bulkOpen, accounts]);
-  const hasError = account =>
-    Boolean(account.profile_error || rooms[account.index]?.last_error || expired(account));
+  const hasError = account => Boolean(account.profile_error || rooms[account.index]?.last_error || expired(account));
   const needle = query.trim().toLowerCase();
   const visible = accounts
     .filter(account => {
       if (needle) {
-        const haystack = [
-          account.name,
-          account.email,
-          account.label,
-          account.uid,
-          rooms[account.index]?.room_id,
-        ]
+        const haystack = [account.name, account.email, account.label, account.uid, rooms[account.index]?.room_id]
           .filter(Boolean)
           .join(' ')
           .toLowerCase();
@@ -212,12 +200,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
             </Typography>
           </Box>
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            <Button
-              variant="outlined"
-              startIcon={<UploadFile />}
-              disabled={!canAdd}
-              onClick={() => setBulkOpen(true)}
-            >
+            <Button variant="outlined" startIcon={<UploadFile />} disabled={!canAdd} onClick={() => setBulkOpen(true)}>
               批量导入
             </Button>
             <Tooltip title={running ? '请先停止房间' : ''}>
@@ -386,219 +369,230 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
           })}
         </Stack>
       ) : (
-      <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>房间</TableCell>
-              <TableCell>配置方案</TableCell>
-              <TableCell>网易账号</TableCell>
-              <TableCell>游戏名</TableCell>
-              <TableCell>状态</TableCell>
-              <TableCell>房间号</TableCell>
-              <TableCell align="right">玩家</TableCell>
-              <TableCell align="right">操作</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {visible.length === 0 && (
+        <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
+          <Table size="small">
+            <TableHead>
               <TableRow>
-                <TableCell colSpan={8}>
-                  <Box sx={{ py: 5, textAlign: 'center' }}>
-                    <Typography color="text.secondary">
-                      {accounts.length ? '没有匹配的账号，请调整搜索或筛选条件。' : '还没有网易账号，请先登录一个账号。'}
-                    </Typography>
-                  </Box>
-                </TableCell>
+                <TableCell>房间</TableCell>
+                <TableCell>配置方案</TableCell>
+                <TableCell>网易账号</TableCell>
+                <TableCell>游戏名</TableCell>
+                <TableCell>状态</TableCell>
+                <TableCell>房间号</TableCell>
+                <TableCell align="right">玩家</TableCell>
+                <TableCell align="right">操作</TableCell>
               </TableRow>
-            )}
-            {visible.map(account => {
-              const room = rooms[account.index];
-              const phase = room?.phase || 'stopped';
-              const sessionExpired = account.expires_at && new Date(account.expires_at) < new Date();
-              return (
-                <TableRow key={account.index} hover>
-                  <TableCell>
-                    <Typography fontWeight={750}>房间 {account.index + 1}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    <TextField
-                      select
-                      size="small"
-                      value={profileIDOf(account)}
-                      onChange={event => assign(account, event.target.value)}
-                      disabled={running || busy}
-                      sx={{ minWidth: 130 }}
-                    >
-                      {profiles.map(profile => (
-                        <MenuItem key={profile.id} value={profile.id}>
-                          {profile.name}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                    <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.3 }}>
-                      {profileOf(account)?.connection_mode === 'transfer' ? '转服' : '代理'}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    {account.email ? (
-                      <Typography variant="body2">{account.email}</Typography>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">
-                        {account.label || '未命名'}
+            </TableHead>
+            <TableBody>
+              {visible.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={8}>
+                    <Box sx={{ py: 5, textAlign: 'center' }}>
+                      <Typography color="text.secondary">
+                        {accounts.length
+                          ? '没有匹配的账号，请调整搜索或筛选条件。'
+                          : '还没有网易账号，请先登录一个账号。'}
                       </Typography>
-                    )}
-                    <Stack direction="row" spacing={0.8} alignItems="center" sx={{ mt: 0.4 }}>
-                      <Typography variant="caption" color="text.secondary">
-                        {authLabelOf(account)}
-                      </Typography>
-                      {needsName(account) && (
-                        <Typography variant="caption" color="warning.main">
-                          需要起名
-                        </Typography>
-                      )}
-                      {account.expires_at && (
-                        <Typography variant="caption" color={sessionExpired ? 'error' : 'text.secondary'}>
-                          {sessionExpired
-                            ? '登录已过期，请更新登录'
-                            : `${new Date(account.expires_at).toLocaleDateString('zh-CN')} 到期`}
-                        </Typography>
-                      )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <Stack direction="row" spacing={0.9} alignItems="center">
-                      <AccountAvatar account={account} size={26} />
-                      <Box sx={{ minWidth: 0 }}>
-                        {account.name ? (
-                          <Tooltip title={account.profile_error ? `上次错误：${account.profile_error}` : account.uid ? `UID ${account.uid}` : ''}>
-                            <Typography variant="body2" fontWeight={650} noWrap sx={{ maxWidth: 180 }}>
-                              {account.name}
-                            </Typography>
-                          </Tooltip>
-                        ) : (
-                          <Tooltip title={account.profile_error || '尚未读取游戏名，可以用右侧「更新登录」重新登录'}>
-                            <Typography variant="body2" color={account.profile_error ? 'error' : 'text.secondary'} noWrap sx={{ maxWidth: 180 }}>
-                              {account.profile_error ? '解析失败' : '未解析'}
-                            </Typography>
-                          </Tooltip>
-                        )}
-                      </Box>
-                    </Stack>
-                  </TableCell>
-                  <TableCell>
-                    <PhaseDot phase={phase} />
-                  </TableCell>
-                  <TableCell>
-                    {room?.room_id ? (
-                      <Stack direction="row" spacing={0.5} alignItems="center">
-                        <Typography variant="body2" fontFamily="ui-monospace, monospace">
-                          {room.room_id}
-                        </Typography>
-                        <Tooltip title="复制房间号">
-                          <IconButton size="small" onClick={() => copyRoom(room.room_id)}>
-                            <ContentCopy fontSize="inherit" />
-                          </IconButton>
-                        </Tooltip>
-                      </Stack>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">—</Typography>
-                    )}
-                  </TableCell>
-                  <TableCell align="right">
-                    {isProxy(account) ? (
-                      <Typography variant="body2">{room?.players ?? 0}</Typography>
-                    ) : (
-                      <Tooltip title="转服模式下无法查看人数；玩家由目标服务器管理">
-                        <Typography variant="body2" color="text.secondary">—</Typography>
-                      </Tooltip>
-                    )}
-                  </TableCell>
-                  <TableCell align="right">
-                    <Tooltip
-                      title={
-                        running
-                          ? '请先停止房间'
-                          : account.name
-                            ? '修改游戏名'
-                            : '设置游戏名'
-                      }
-                    >
-                      <span>
-                        <IconButton
-                          size="small"
-                          color={needsName(account) ? 'warning' : 'default'}
-                          aria-label={account.name ? '修改游戏名' : '设置游戏名'}
-                          disabled={running || busy}
-                          onClick={() => setNameIndex(account.index)}
-                        >
-                          <Edit fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip title="打开该账号仪表盘">
-                      <span>
-                        <IconButton
-                          size="small"
-                          color="secondary"
-                          aria-label="打开仪表盘"
-                          onClick={() => onOpenDashboard?.(account.index)}
-                        >
-                          <Dashboard fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip
-                      title={isProxy(account) ? '管理这个房间的玩家' : '转服模式下无法查看人数'}
-                    >
-                      <span>
-                        <IconButton
-                          size="small"
-                          color="info"
-                          aria-label="管理玩家"
-                          disabled={!isProxy(account)}
-                          onClick={() => setPlayersRoom(account.index)}
-                        >
-                          <PeopleAlt fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip
-                      title={
-                        running
-                          ? '请先停止房间'
-                          : '更新登录凭据：旧凭据过期后，用邮箱密码或新的 sauth 重新登录'
-                      }
-                    >
-                      <span>
-                        <IconButton
-                          size="small"
-                          color="primary"
-                          aria-label="更新登录"
-                          disabled={running || busy}
-                          onClick={() => {
-                            setReloginEmail(account.email || '');
-                            setReloginIndex(account.index);
-                          }}
-                        >
-                          <Key fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip title={running ? '请先停止房间' : '移除账号'}>
-                      <span>
-                        <IconButton size="small" color="error" aria-label="移除账号" disabled={running || busy} onClick={() => remove(account)}>
-                          <DeleteOutlined fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
+                    </Box>
                   </TableCell>
                 </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </TableContainer>
+              )}
+              {visible.map(account => {
+                const room = rooms[account.index];
+                const phase = room?.phase || 'stopped';
+                const sessionExpired = account.expires_at && new Date(account.expires_at) < new Date();
+                return (
+                  <TableRow key={account.index} hover>
+                    <TableCell>
+                      <Typography fontWeight={750}>房间 {account.index + 1}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      <TextField
+                        select
+                        size="small"
+                        value={profileIDOf(account)}
+                        onChange={event => assign(account, event.target.value)}
+                        disabled={running || busy}
+                        sx={{ minWidth: 130 }}
+                      >
+                        {profiles.map(profile => (
+                          <MenuItem key={profile.id} value={profile.id}>
+                            {profile.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.3 }}>
+                        {profileOf(account)?.connection_mode === 'transfer' ? '转服' : '代理'}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>
+                      {account.email ? (
+                        <Typography variant="body2">{account.email}</Typography>
+                      ) : (
+                        <Typography variant="body2" color="text.secondary">
+                          {account.label || '未命名'}
+                        </Typography>
+                      )}
+                      <Stack direction="row" spacing={0.8} alignItems="center" sx={{ mt: 0.4 }}>
+                        <Typography variant="caption" color="text.secondary">
+                          {authLabelOf(account)}
+                        </Typography>
+                        {needsName(account) && (
+                          <Typography variant="caption" color="warning.main">
+                            需要起名
+                          </Typography>
+                        )}
+                        {account.expires_at && (
+                          <Typography variant="caption" color={sessionExpired ? 'error' : 'text.secondary'}>
+                            {sessionExpired
+                              ? '登录已过期，请更新登录'
+                              : `${new Date(account.expires_at).toLocaleDateString('zh-CN')} 到期`}
+                          </Typography>
+                        )}
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={0.9} alignItems="center">
+                        <AccountAvatar account={account} size={26} />
+                        <Box sx={{ minWidth: 0 }}>
+                          {account.name ? (
+                            <Tooltip
+                              title={
+                                account.profile_error
+                                  ? `上次错误：${account.profile_error}`
+                                  : account.uid
+                                    ? `UID ${account.uid}`
+                                    : ''
+                              }
+                            >
+                              <Typography variant="body2" fontWeight={650} noWrap sx={{ maxWidth: 180 }}>
+                                {account.name}
+                              </Typography>
+                            </Tooltip>
+                          ) : (
+                            <Tooltip title={account.profile_error || '尚未读取游戏名，可以用右侧「更新登录」重新登录'}>
+                              <Typography
+                                variant="body2"
+                                color={account.profile_error ? 'error' : 'text.secondary'}
+                                noWrap
+                                sx={{ maxWidth: 180 }}
+                              >
+                                {account.profile_error ? '解析失败' : '未解析'}
+                              </Typography>
+                            </Tooltip>
+                          )}
+                        </Box>
+                      </Stack>
+                    </TableCell>
+                    <TableCell>
+                      <PhaseDot phase={phase} />
+                    </TableCell>
+                    <TableCell>
+                      {room?.room_id ? (
+                        <Stack direction="row" spacing={0.5} alignItems="center">
+                          <Typography variant="body2" fontFamily="ui-monospace, monospace">
+                            {room.room_id}
+                          </Typography>
+                          <Tooltip title="复制房间号">
+                            <IconButton size="small" onClick={() => copyRoom(room.room_id)}>
+                              <ContentCopy fontSize="inherit" />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
+                      ) : (
+                        <Typography variant="body2" color="text.secondary">
+                          —
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell align="right">
+                      {isProxy(account) ? (
+                        <Typography variant="body2">{room?.players ?? 0}</Typography>
+                      ) : (
+                        <Tooltip title="转服模式下无法查看人数；玩家由目标服务器管理">
+                          <Typography variant="body2" color="text.secondary">
+                            —
+                          </Typography>
+                        </Tooltip>
+                      )}
+                    </TableCell>
+                    <TableCell align="right">
+                      <Tooltip title={running ? '请先停止房间' : account.name ? '修改游戏名' : '设置游戏名'}>
+                        <span>
+                          <IconButton
+                            size="small"
+                            color={needsName(account) ? 'warning' : 'default'}
+                            aria-label={account.name ? '修改游戏名' : '设置游戏名'}
+                            disabled={running || busy}
+                            onClick={() => setNameIndex(account.index)}
+                          >
+                            <Edit fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip title="打开该账号仪表盘">
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="secondary"
+                            aria-label="打开仪表盘"
+                            onClick={() => onOpenDashboard?.(account.index)}
+                          >
+                            <Dashboard fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip title={isProxy(account) ? '管理这个房间的玩家' : '转服模式下无法查看人数'}>
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="info"
+                            aria-label="管理玩家"
+                            disabled={!isProxy(account)}
+                            onClick={() => setPlayersRoom(account.index)}
+                          >
+                            <PeopleAlt fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip
+                        title={running ? '请先停止房间' : '更新登录凭据：旧凭据过期后，用邮箱密码或新的 sauth 重新登录'}
+                      >
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="primary"
+                            aria-label="更新登录"
+                            disabled={running || busy}
+                            onClick={() => {
+                              setReloginEmail(account.email || '');
+                              setReloginIndex(account.index);
+                            }}
+                          >
+                            <Key fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                      <Tooltip title={running ? '请先停止房间' : '移除账号'}>
+                        <span>
+                          <IconButton
+                            size="small"
+                            color="error"
+                            aria-label="移除账号"
+                            disabled={running || busy}
+                            onClick={() => remove(account)}
+                          >
+                            <DeleteOutlined fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <Menu
@@ -701,7 +695,13 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         onClose={() => setPlayersRoom(null)}
       />
 
-      <Dialog open={reloginIndex !== null} onClose={() => setReloginIndex(null)} fullWidth maxWidth="sm" fullScreen={phone}>
+      <Dialog
+        open={reloginIndex !== null}
+        onClose={() => setReloginIndex(null)}
+        fullWidth
+        maxWidth="sm"
+        fullScreen={phone}
+      >
         <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
           <span>更新房间 {reloginIndex !== null ? reloginIndex + 1 : ''} 的登录</span>
           <IconButton aria-label="关闭" onClick={() => setReloginIndex(null)} size="small">
@@ -717,9 +717,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
               profiles={profiles}
               defaultProfileId={defaultProfileID}
               initialProfileId={accounts[reloginIndex]?.profile_id || defaultProfileID}
-              initialAuthMethod={
-                accounts[reloginIndex]?.auth_method || accounts[reloginIndex]?.platform || 'interop'
-              }
+              initialAuthMethod={accounts[reloginIndex]?.auth_method || accounts[reloginIndex]?.platform || 'interop'}
               onAdded={result => {
                 if (result?.status === 'need_name' && Number.isInteger(result.index)) {
                   promptedNames.current.add(result.index);
@@ -760,4 +758,3 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     </Stack>
   );
 }
-

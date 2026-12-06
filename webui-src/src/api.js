@@ -41,22 +41,17 @@ const accountIdentity = account => ({
   email: account?.email || '',
 });
 
-export const startRoom = (index, account) =>
-  api('room/start', { index, ...accountIdentity(account) });
-export const stopRoom = (index, account) =>
-  api('room/stop', { index, ...accountIdentity(account) });
-export const restartRoom = (index, account) =>
-  api('room/restart', { index, ...accountIdentity(account) });
+export const startRoom = (index, account) => api('room/start', { index, ...accountIdentity(account) });
+export const stopRoom = (index, account) => api('room/stop', { index, ...accountIdentity(account) });
+export const restartRoom = (index, account) => api('room/restart', { index, ...accountIdentity(account) });
 export const updateRoomSettings = (index, settings, account) =>
   api('room/settings', { index, settings, ...accountIdentity(account) });
 export const assignProfile = (index, profileId, account) =>
   api('account/assign-profile', { index, profile_id: profileId, ...accountIdentity(account) });
 export const setAccountKeepOnline = (index, enabled, account) =>
   api('account/keep-online', { index, enabled, ...accountIdentity(account) });
-export const refreshProfile = (index, account) =>
-  api('account/profile', { index, ...accountIdentity(account) });
-export const removeAccount = (index, account) =>
-  api('account/remove', { index, ...accountIdentity(account) });
+export const refreshProfile = (index, account) => api('account/profile', { index, ...accountIdentity(account) });
+export const removeAccount = (index, account) => api('account/remove', { index, ...accountIdentity(account) });
 export const getSavedPassword = index => api(`account/password?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const saveAccountPassword = (index, password) => api('account/password', { index, password });
 
@@ -71,22 +66,16 @@ export const addFriendFromRoom = (index, target, account) =>
   api('player/add-friend', { index, target, ...accountIdentity(account) });
 export const addFriendToRoomMember = (index, roomPlayerID, account) =>
   api('room/member/add-friend', { index, room_player_id: roomPlayerID, ...accountIdentity(account) });
-export const getRoomMembers = index =>
-  api(`room/members?index=${encodeURIComponent(index)}`, undefined, 'GET');
-export const kickRoomMember = (index, playerId) =>
-  api('room/kick-member', { index, player_id: playerId });
-export const getFriendRequests = index =>
-  api(`friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getRoomMembers = index => api(`room/members?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const kickRoomMember = (index, playerId) => api('room/kick-member', { index, player_id: playerId });
+export const getFriendRequests = index => api(`friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const acceptFriendRequest = (index, uid) => api('friend/accept', { index, uid });
-export const getFriendList = index =>
-  api(`friends/list?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getFriendList = index => api(`friends/list?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const inviteRoomFriends = (index, uids, account) =>
   api('room/invite', { index, uids, ...accountIdentity(account) });
 
-export const getSocialProfile = index =>
-  api(`social/profile?index=${encodeURIComponent(index)}`, undefined, 'GET');
-export const getSocialFriends = index =>
-  api(`social/friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getSocialProfile = index => api(`social/profile?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getSocialFriends = index => api(`social/friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const searchSocialFriends = (index, q, roleID = '') =>
   api(
     `social/friend/search?index=${encodeURIComponent(index)}&q=${encodeURIComponent(q)}&role_id=${encodeURIComponent(roleID)}`,
@@ -99,8 +88,7 @@ export const deleteSocialFriend = (index, friendUID, account) =>
   api('social/friend/delete', { index, friend_uid: String(friendUID), ...accountIdentity(account) });
 export const markSocialFriend = (index, friendUID, mark, account) =>
   api('social/friend/mark', { index, friend_uid: String(friendUID), mark, ...accountIdentity(account) });
-export const getSocialGroups = index =>
-  api(`social/groups?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getSocialGroups = index => api(`social/groups?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const addSocialGroup = (index, name, account) =>
   api('social/group/add', { index, name, ...accountIdentity(account) });
 export const editSocialGroup = (index, groupID, name, addUIDs, removeUIDs, account) =>

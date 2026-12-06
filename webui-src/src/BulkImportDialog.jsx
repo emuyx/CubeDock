@@ -20,14 +20,7 @@ import { useToast } from './App.jsx';
 const MAX_LINES = 50;
 const MAX_CHARS = 64 * 1024;
 
-export default function BulkImportDialog({
-  open,
-  onClose,
-  onChanged,
-  running,
-  profiles = [],
-  defaultProfileId = '',
-}) {
+export default function BulkImportDialog({ open, onClose, onChanged, running, profiles = [], defaultProfileId = '' }) {
   const notify = useToast();
   const [text, setText] = useState('');
   const [label, setLabel] = useState('');
@@ -87,11 +80,16 @@ export default function BulkImportDialog({
       const request = new AbortController();
       controller.current = request;
       try {
-        const result = await api('session/import', {
-          sauth: lines[index],
-          label: label.trim() ? `${label.trim()}-${index + 1}` : '',
-          profile_id: profileId,
-        }, 'POST', { signal: request.signal });
+        const result = await api(
+          'session/import',
+          {
+            sauth: lines[index],
+            label: label.trim() ? `${label.trim()}-${index + 1}` : '',
+            profile_id: profileId,
+          },
+          'POST',
+          { signal: request.signal },
+        );
         ok += 1;
         if (result.status === 'need_name') needNames += 1;
         setResults(current =>
@@ -111,9 +109,7 @@ export default function BulkImportDialog({
       } catch (failure) {
         if (abort.current || failure.name === 'AbortError') {
           setResults(current =>
-            current.map(row =>
-              row.index === index ? { ...row, status: 'skipped', message: '已停止' } : row,
-            ),
+            current.map(row => (row.index === index ? { ...row, status: 'skipped', message: '已停止' } : row)),
           );
           break;
         }
@@ -159,7 +155,7 @@ export default function BulkImportDialog({
             onChange={event => setText(event.target.value)}
             placeholder={'{"sauth_json":"..."}\n{"sauth_json":"..."}'}
             disabled={busy}
-            inputProps={{ style: { fontFamily: 'ui-monospace, monospace', fontSize: 12 } }}
+            slotProps={{ htmlInput: { style: { fontFamily: 'ui-monospace, monospace', fontSize: 12 } } }}
             helperText={`${text.length} / ${MAX_CHARS} 字符`}
           />
           {profiles.length > 0 && (
@@ -198,7 +194,9 @@ export default function BulkImportDialog({
                     <Typography
                       variant="caption"
                       fontWeight={700}
-                      color={row.status === 'ok' ? 'success.main' : row.status === 'error' ? 'error.main' : 'text.secondary'}
+                      color={
+                        row.status === 'ok' ? 'success.main' : row.status === 'error' ? 'error.main' : 'text.secondary'
+                      }
                     >
                       {row.status === 'pending'
                         ? '等待'

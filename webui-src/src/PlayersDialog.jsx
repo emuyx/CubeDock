@@ -82,14 +82,8 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
   const [friendBusy, setFriendBusy] = useState('');
   // Player management is only meaningful in proxy mode. In transfer mode the
   // guest is handed to limbo/the target server and is no longer ours to manage.
-  const resolvedMode =
-    status?.rooms?.[roomIndex]?.connection_mode || status?.accounts?.[roomIndex]?.connection_mode;
-  const proxy =
-    proxyOverride !== undefined
-      ? proxyOverride
-      : resolvedMode
-        ? resolvedMode === 'proxy'
-        : true;
+  const resolvedMode = status?.rooms?.[roomIndex]?.connection_mode || status?.accounts?.[roomIndex]?.connection_mode;
+  const proxy = proxyOverride !== undefined ? proxyOverride : resolvedMode ? resolvedMode === 'proxy' : true;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -304,258 +298,280 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
           )}
           {tab === 0 && (
             <>
-          {!proxy && (
-            <Alert severity="info">
-              当前为转服模式。世界玩家由目标服务器管理，这里不提供世界玩家列表、踢人或转服；
-              「网易房间成员」仍会显示 TanLobby 房间成员（可能已进入目标服务器），可按房间踢出。
-            </Alert>
-          )}
-          {proxy && error && <Alert severity="error">{error}</Alert>}
-          {transfer && (
-            <Alert severity="warning">
-              <Stack spacing={1}>
-                <Typography variant="body2">
-                  将 {transfer.name || transfer.id} 转服到其他服务器。这是实验功能，目标服务器仍需支持网易协议。
+              {!proxy && (
+                <Alert severity="info">
+                  当前为转服模式。世界玩家由目标服务器管理，这里不提供世界玩家列表、踢人或转服；
+                  「网易房间成员」仍会显示 TanLobby 房间成员（可能已进入目标服务器），可按房间踢出。
+                </Alert>
+              )}
+              {proxy && error && <Alert severity="error">{error}</Alert>}
+              {transfer && (
+                <Alert severity="warning">
+                  <Stack spacing={1}>
+                    <Typography variant="body2">
+                      将 {transfer.name || transfer.id} 转服到其他服务器。这是实验功能，目标服务器仍需支持网易协议。
+                    </Typography>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                      <TextField
+                        size="small"
+                        label="目标地址"
+                        placeholder="例如 127.0.0.1:19132"
+                        value={address}
+                        onChange={event => setAddress(event.target.value)}
+                        fullWidth
+                      />
+                      <Button
+                        variant="contained"
+                        color="warning"
+                        onClick={sendTransfer}
+                        disabled={busy === transfer.id}
+                      >
+                        发送转服
+                      </Button>
+                      <Button onClick={() => setTransfer(null)}>取消</Button>
+                    </Stack>
+                  </Stack>
+                </Alert>
+              )}
+              {!proxy ? null : loading && !players.length ? (
+                <Box sx={{ py: 5, display: 'grid', placeItems: 'center' }}>
+                  <CircularProgress />
+                </Box>
+              ) : visible.length === 0 ? (
+                <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+                  {roomIndex === null ? '当前没有在线玩家。' : '这个房间暂时没有玩家。'}
                 </Typography>
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-                  <TextField
-                    size="small"
-                    label="目标地址"
-                    placeholder="例如 127.0.0.1:19132"
-                    value={address}
-                    onChange={event => setAddress(event.target.value)}
-                    fullWidth
-                  />
-                  <Button variant="contained" color="warning" onClick={sendTransfer} disabled={busy === transfer.id}>
-                    发送转服
-                  </Button>
-                  <Button onClick={() => setTransfer(null)}>取消</Button>
-                </Stack>
-              </Stack>
-            </Alert>
-          )}
-          {!proxy ? null : loading && !players.length ? (
-            <Box sx={{ py: 5, display: 'grid', placeItems: 'center' }}>
-              <CircularProgress />
-            </Box>
-          ) : visible.length === 0 ? (
-            <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-              {roomIndex === null ? '当前没有在线玩家。' : '这个房间暂时没有玩家。'}
-            </Typography>
-          ) : fullScreen ? (
-            <Stack spacing={1.2}>
-              {visible.map(player => {
-                const meta = stateMeta(player.state);
-                return (
-                  <Card key={player.id} variant="outlined">
-                    <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                      <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
-                        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                          <Avatar src={player.avatar_url || undefined} sx={{ width: 36, height: 36, fontSize: 14 }}>
-                            {(player.name || '?').slice(0, 1)}
-                          </Avatar>
-                        <Box sx={{ minWidth: 0 }}>
-                          <Stack direction="row" spacing={0.5} alignItems="center">
-                            <Typography fontWeight={750} noWrap>
-                              {player.name || player.id}
-                            </Typography>
-                            <IconButton
-                              size="small"
-                              aria-label="复制玩家 ID"
-                              onClick={() => copy(player.id)}
-                              sx={{ p: 0.5 }}
-                            >
-                              <ContentCopy fontSize="small" />
-                            </IconButton>
-                          </Stack>
-                          <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                            {player.uid ? `UID ${player.uid} · ` : ''}
-                            {player.account || '未知账号'}
-                          </Typography>
-                        </Box>
-                        </Stack>
-                        <Chip size="small" color={meta.color} label={meta.label} />
-                      </Stack>
-                      <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
-                        <Typography variant="caption">
-                          房间 {player.room}
-                          {player.room_id ? ` · ${player.room_id}` : ''}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          在线 {formatUptime(player.uptime_seconds)}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
-                        </Typography>
-                      </Stack>
-                      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
-                        {proxy && player.state === 'joined' && (
-                          <Button
-                            size="small"
-                            color="warning"
-                            startIcon={<ExitToApp />}
-                            disabled={busy === player.id}
-                            onClick={() => {
-                              setTransfer(player);
-                              setAddress('');
-                            }}
-                          >
-                            转服
-                          </Button>
-                        )}
-                        <Button
-                          size="small"
-                          startIcon={<PersonAdd />}
-                          disabled={!player.uid || friendUIDs.has(peUID(player.uid || player.room_player_id)) || friendBusy === player.id}
-                          onClick={() => addFriend(player)}
-                        >
-                          {friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '加好友'}
-                        </Button>
-                        <Button
-                          size="small"
-                          color="warning"
-                          startIcon={<Block />}
-                          disabled={busy === player.id || !player.room_player_id}
-                          onClick={() => roomKick(player)}
-                        >
-                          房间踢出
-                        </Button>
-                        <Button
-                          size="small"
-                          color="error"
-                          startIcon={<PersonOff />}
-                          disabled={busy === player.id}
-                          onClick={() => kick(player)}
-                        >
-                          断开
-                        </Button>
-                      </Stack>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </Stack>
-          ) : (
-            <TableContainer sx={{ maxHeight: 420 }}>
-              <Table size="small" stickyHeader sx={{ minWidth: 680 }}>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>玩家</TableCell>
-                    <TableCell>房间</TableCell>
-                    <TableCell>状态</TableCell>
-                    <TableCell>在线时长</TableCell>
-                    <TableCell>流量</TableCell>
-                    <TableCell align="right">操作</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
+              ) : fullScreen ? (
+                <Stack spacing={1.2}>
                   {visible.map(player => {
                     const meta = stateMeta(player.state);
                     return (
-                      <TableRow key={player.id} hover>
-                        <TableCell>
-                          <Stack direction="row" spacing={0.8} alignItems="center">
-                            <Avatar src={player.avatar_url || undefined} sx={{ width: 28, height: 28, fontSize: 12 }}>
-                              {(player.name || '?').slice(0, 1)}
-                            </Avatar>
-                            <Stack direction="row" spacing={0.5} alignItems="center">
-                              <Typography variant="body2" fontWeight={700}>
-                                {player.name || player.id}
-                              </Typography>
-                              <Tooltip title="复制玩家 ID">
-                                <IconButton size="small" aria-label="复制玩家 ID" onClick={() => copy(player.id)}>
-                                  <ContentCopy fontSize="inherit" />
-                                </IconButton>
-                              </Tooltip>
+                      <Card key={player.id} variant="outlined">
+                        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                          <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+                            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                              <Avatar src={player.avatar_url || undefined} sx={{ width: 36, height: 36, fontSize: 14 }}>
+                                {(player.name || '?').slice(0, 1)}
+                              </Avatar>
+                              <Box sx={{ minWidth: 0 }}>
+                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                  <Typography fontWeight={750} noWrap>
+                                    {player.name || player.id}
+                                  </Typography>
+                                  <IconButton
+                                    size="small"
+                                    aria-label="复制玩家 ID"
+                                    onClick={() => copy(player.id)}
+                                    sx={{ p: 0.5 }}
+                                  >
+                                    <ContentCopy fontSize="small" />
+                                  </IconButton>
+                                </Stack>
+                                <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                                  {player.uid ? `UID ${player.uid} · ` : ''}
+                                  {player.account || '未知账号'}
+                                </Typography>
+                              </Box>
                             </Stack>
+                            <Chip size="small" color={meta.color} label={meta.label} />
                           </Stack>
-                          <Typography variant="caption" color="text.secondary">
-                            {player.uid ? `UID ${player.uid} · ` : ''}
-                            {player.account || '未知账号'}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>
-                          <Typography variant="body2">房间 {player.room}</Typography>
-                          {player.room_id ? (
-                            <Typography variant="caption" color="text.secondary">
-                              {player.room_id}
+                          <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                            <Typography variant="caption">
+                              房间 {player.room}
+                              {player.room_id ? ` · ${player.room_id}` : ''}
                             </Typography>
-                          ) : null}
-                        </TableCell>
-                        <TableCell>
-                          <Chip size="small" color={meta.color} label={meta.label} />
-                        </TableCell>
-                        <TableCell>{formatUptime(player.uptime_seconds)}</TableCell>
-                        <TableCell>
-                          <Typography variant="caption" color="text.secondary">
-                            ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
-                          </Typography>
-                        </TableCell>
-                        <TableCell align="right">
-                          <Tooltip title={friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '发送好友申请'}>
-                            <span>
-                              <IconButton
-                                size="small"
-                                aria-label="加好友"
-                                onClick={() => addFriend(player)}
-                                disabled={!player.uid || friendUIDs.has(peUID(player.uid || player.room_player_id)) || friendBusy === player.id}
-                              >
-                                <PersonAdd fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                          {proxy && player.state === 'joined' && (
-                            <Tooltip title="转服到其他服务器（实验）">
-                              <span>
-                                <IconButton
-                                  size="small"
-                                  color="warning"
-                                  aria-label="转服玩家"
-                                  onClick={() => {
-                                    setTransfer(player);
-                                    setAddress('');
-                                  }}
-                                  disabled={busy === player.id}
-                                >
-                                  <ExitToApp fontSize="small" />
-                                </IconButton>
-                              </span>
-                            </Tooltip>
-                          )}
-                          <Tooltip title="从房间踢出（网易房间管理）">
-                            <span>
-                              <IconButton
+                            <Typography variant="caption" color="text.secondary">
+                              在线 {formatUptime(player.uptime_seconds)}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
+                            </Typography>
+                          </Stack>
+                          <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
+                            {proxy && player.state === 'joined' && (
+                              <Button
                                 size="small"
                                 color="warning"
-                                aria-label="从房间踢出"
-                                onClick={() => roomKick(player)}
-                                disabled={busy === player.id || !player.room_player_id}
-                              >
-                                <Block fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                          <Tooltip title="断开玩家">
-                            <span>
-                              <IconButton
-                                size="small"
-                                color="error"
-                                aria-label="断开玩家"
-                                onClick={() => kick(player)}
+                                startIcon={<ExitToApp />}
                                 disabled={busy === player.id}
+                                onClick={() => {
+                                  setTransfer(player);
+                                  setAddress('');
+                                }}
                               >
-                                <PersonOff fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                        </TableCell>
-                      </TableRow>
+                                转服
+                              </Button>
+                            )}
+                            <Button
+                              size="small"
+                              startIcon={<PersonAdd />}
+                              disabled={
+                                !player.uid ||
+                                friendUIDs.has(peUID(player.uid || player.room_player_id)) ||
+                                friendBusy === player.id
+                              }
+                              onClick={() => addFriend(player)}
+                            >
+                              {friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '加好友'}
+                            </Button>
+                            <Button
+                              size="small"
+                              color="warning"
+                              startIcon={<Block />}
+                              disabled={busy === player.id || !player.room_player_id}
+                              onClick={() => roomKick(player)}
+                            >
+                              房间踢出
+                            </Button>
+                            <Button
+                              size="small"
+                              color="error"
+                              startIcon={<PersonOff />}
+                              disabled={busy === player.id}
+                              onClick={() => kick(player)}
+                            >
+                              断开
+                            </Button>
+                          </Stack>
+                        </CardContent>
+                      </Card>
                     );
                   })}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          )}
+                </Stack>
+              ) : (
+                <TableContainer sx={{ maxHeight: 420 }}>
+                  <Table size="small" stickyHeader sx={{ minWidth: 680 }}>
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>玩家</TableCell>
+                        <TableCell>房间</TableCell>
+                        <TableCell>状态</TableCell>
+                        <TableCell>在线时长</TableCell>
+                        <TableCell>流量</TableCell>
+                        <TableCell align="right">操作</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {visible.map(player => {
+                        const meta = stateMeta(player.state);
+                        return (
+                          <TableRow key={player.id} hover>
+                            <TableCell>
+                              <Stack direction="row" spacing={0.8} alignItems="center">
+                                <Avatar
+                                  src={player.avatar_url || undefined}
+                                  sx={{ width: 28, height: 28, fontSize: 12 }}
+                                >
+                                  {(player.name || '?').slice(0, 1)}
+                                </Avatar>
+                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                  <Typography variant="body2" fontWeight={700}>
+                                    {player.name || player.id}
+                                  </Typography>
+                                  <Tooltip title="复制玩家 ID">
+                                    <IconButton size="small" aria-label="复制玩家 ID" onClick={() => copy(player.id)}>
+                                      <ContentCopy fontSize="inherit" />
+                                    </IconButton>
+                                  </Tooltip>
+                                </Stack>
+                              </Stack>
+                              <Typography variant="caption" color="text.secondary">
+                                {player.uid ? `UID ${player.uid} · ` : ''}
+                                {player.account || '未知账号'}
+                              </Typography>
+                            </TableCell>
+                            <TableCell>
+                              <Typography variant="body2">房间 {player.room}</Typography>
+                              {player.room_id ? (
+                                <Typography variant="caption" color="text.secondary">
+                                  {player.room_id}
+                                </Typography>
+                              ) : null}
+                            </TableCell>
+                            <TableCell>
+                              <Chip size="small" color={meta.color} label={meta.label} />
+                            </TableCell>
+                            <TableCell>{formatUptime(player.uptime_seconds)}</TableCell>
+                            <TableCell>
+                              <Typography variant="caption" color="text.secondary">
+                                ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
+                              </Typography>
+                            </TableCell>
+                            <TableCell align="right">
+                              <Tooltip
+                                title={
+                                  friendUIDs.has(peUID(player.uid || player.room_player_id))
+                                    ? '已是好友'
+                                    : '发送好友申请'
+                                }
+                              >
+                                <span>
+                                  <IconButton
+                                    size="small"
+                                    aria-label="加好友"
+                                    onClick={() => addFriend(player)}
+                                    disabled={
+                                      !player.uid ||
+                                      friendUIDs.has(peUID(player.uid || player.room_player_id)) ||
+                                      friendBusy === player.id
+                                    }
+                                  >
+                                    <PersonAdd fontSize="small" />
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
+                              {proxy && player.state === 'joined' && (
+                                <Tooltip title="转服到其他服务器（实验）">
+                                  <span>
+                                    <IconButton
+                                      size="small"
+                                      color="warning"
+                                      aria-label="转服玩家"
+                                      onClick={() => {
+                                        setTransfer(player);
+                                        setAddress('');
+                                      }}
+                                      disabled={busy === player.id}
+                                    >
+                                      <ExitToApp fontSize="small" />
+                                    </IconButton>
+                                  </span>
+                                </Tooltip>
+                              )}
+                              <Tooltip title="从房间踢出（网易房间管理）">
+                                <span>
+                                  <IconButton
+                                    size="small"
+                                    color="warning"
+                                    aria-label="从房间踢出"
+                                    onClick={() => roomKick(player)}
+                                    disabled={busy === player.id || !player.room_player_id}
+                                  >
+                                    <Block fontSize="small" />
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
+                              <Tooltip title="断开玩家">
+                                <span>
+                                  <IconButton
+                                    size="small"
+                                    color="error"
+                                    aria-label="断开玩家"
+                                    onClick={() => kick(player)}
+                                    disabled={busy === player.id}
+                                  >
+                                    <PersonOff fontSize="small" />
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
             </>
           )}
           {tab === 1 && (
@@ -588,10 +604,7 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                       <Card key={member.id || member.room_player_id} variant="outlined">
                         <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
                           <Stack direction="row" spacing={1.2} alignItems="center">
-                            <Avatar
-                              src={member.avatar_url || undefined}
-                              sx={{ width: 40, height: 40, fontSize: 15 }}
-                            >
+                            <Avatar src={member.avatar_url || undefined} sx={{ width: 40, height: 40, fontSize: 15 }}>
                               {(member.name || '?').slice(0, 1)}
                             </Avatar>
                             <Box sx={{ minWidth: 0, flexGrow: 1 }}>
@@ -604,7 +617,13 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                             </Box>
                             <Chip size="small" color={memberStatus.color} label={memberStatus.label} />
                           </Stack>
-                          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 1 }}>
+                          <Stack
+                            direction="row"
+                            justifyContent="space-between"
+                            alignItems="center"
+                            spacing={1}
+                            sx={{ mt: 1 }}
+                          >
                             <Typography variant="caption" color="text.secondary">
                               加入 {member.joined_at || '—'}
                             </Typography>
@@ -661,7 +680,10 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                           <TableRow key={member.id || member.room_player_id} hover>
                             <TableCell>
                               <Stack direction="row" spacing={1} alignItems="center">
-                                <Avatar src={member.avatar_url || undefined} sx={{ width: 30, height: 30, fontSize: 13 }}>
+                                <Avatar
+                                  src={member.avatar_url || undefined}
+                                  sx={{ width: 30, height: 30, fontSize: 13 }}
+                                >
                                   {(member.name || '?').slice(0, 1)}
                                 </Avatar>
                                 <Box sx={{ minWidth: 0 }}>
@@ -679,7 +701,13 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                             </TableCell>
                             <TableCell>{member.joined_at || '—'}</TableCell>
                             <TableCell align="right">
-                              <Tooltip title={friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '发送好友申请'}>
+                              <Tooltip
+                                title={
+                                  friendUIDs.has(peUID(member.uid || member.room_player_id))
+                                    ? '已是好友'
+                                    : '发送好友申请'
+                                }
+                              >
                                 <span>
                                   <IconButton
                                     size="small"

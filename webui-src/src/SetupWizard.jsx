@@ -46,11 +46,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
   }
 
   if (!profile) {
-    return (
-      <Alert severity="error">
-        还没有配置方案。请先在「配置方案」页添加一个方案，再回到首次设置。
-      </Alert>
-    );
+    return <Alert severity="error">还没有配置方案。请先在「配置方案」页添加一个方案，再回到首次设置。</Alert>;
   }
 
   const transfer = profile.connection_mode === 'transfer';
@@ -180,7 +176,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   onChange={event => updateProfile(profile.id, 'room_name', event.target.value)}
                   disabled={running || busy}
                   fullWidth
-                  inputProps={{ maxLength: 40 }}
+                  slotProps={{ htmlInput: { maxLength: 40 } }}
                 />
                 <TextField
                   label="房间密码（可选）"
@@ -227,9 +223,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
 
           {step === 2 && (
             <Stack spacing={2.2}>
-              <Typography color="text.secondary">
-                预检不会登录网易账号。失败项可以继续，但开房前建议先处理。
-              </Typography>
+              <Typography color="text.secondary">预检不会登录网易账号。失败项可以继续，但开房前建议先处理。</Typography>
               <DiagnosticsPanel status={status} active autoRun />
               <Stack direction="row" justifyContent="space-between">
                 <Button startIcon={<ArrowBack />} onClick={back}>

@@ -23,8 +23,7 @@ import { useToast } from './App.jsx';
 import { copyText } from './util.js';
 import NameAccountForm from './NameAccountForm.jsx';
 
-const normalizePlatform = value =>
-  value === 'mobile_netease' || value === 'mobile_4399' ? value : 'interop';
+const normalizePlatform = value => (value === 'mobile_netease' || value === 'mobile_4399' ? value : 'interop');
 
 export default function AccountLogin({
   onAdded,
@@ -40,9 +39,7 @@ export default function AccountLogin({
   const [mode, setMode] = useState('password');
   const [platform, setPlatform] = useState(normalizePlatform(initialAuthMethod));
   const [email, setEmail] = useState(initialEmail);
-  const [profileId, setProfileId] = useState(
-    initialProfileId || defaultProfileId || profiles[0]?.id || '',
-  );
+  const [profileId, setProfileId] = useState(initialProfileId || defaultProfileId || profiles[0]?.id || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberPassword, setRememberPassword] = useState(false);
@@ -67,11 +64,7 @@ export default function AccountLogin({
   const importRef = useRef(false);
 
   const platformLabel =
-    platform === 'mobile_netease'
-      ? '网易手游'
-      : platform === 'mobile_4399'
-        ? '4399 手游'
-        : '基岩互通版';
+    platform === 'mobile_netease' ? '网易手游' : platform === 'mobile_4399' ? '4399 手游' : '基岩互通版';
   const locked = busy || sauthBusy;
 
   useEffect(() => {
@@ -352,11 +345,7 @@ export default function AccountLogin({
           input: {
             endAdornment: (
               <InputAdornment position="end">
-                <IconButton
-                  edge="end"
-                  onClick={() => setShowPassword(current => !current)}
-                  aria-label="显示或隐藏密码"
-                >
+                <IconButton edge="end" onClick={() => setShowPassword(current => !current)} aria-label="显示或隐藏密码">
                   {showPassword ? <VisibilityOff /> : <Visibility />}
                 </IconButton>
               </InputAdornment>
@@ -386,11 +375,7 @@ export default function AccountLogin({
         )}
       </Box>
       {platform === 'mobile_4399' && captchaImage && (
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={1.2}
-          alignItems={{ xs: 'stretch', sm: 'center' }}
-        >
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} alignItems={{ xs: 'stretch', sm: 'center' }}>
           <Box
             component="img"
             src={`data:${captchaImageType || 'image/png'};base64,${captchaImage}`}
@@ -422,20 +407,16 @@ export default function AccountLogin({
         fullWidth
       />
       <Button variant="contained" onClick={runLogin} disabled={busy} fullWidth>
-        {busy
-          ? replaceIndex !== null ? '更新中…' : '登录中…'
-          : replaceIndex !== null ? '登录并更新' : '登录并添加'}
+        {busy ? (replaceIndex !== null ? '更新中…' : '登录中…') : replaceIndex !== null ? '登录并更新' : '登录并添加'}
       </Button>
       {verifyURL && (
         <Alert severity="warning">
           <Stack spacing={1.2}>
-            <Typography variant="body2">
-              {message || '网易要求完成一次安全验证。'}
-            </Typography>
+            <Typography variant="body2">{message || '网易要求完成一次安全验证。'}</Typography>
             <Typography variant="body2">
               请点击下方按钮完成验证，然后回到这里再次点击
-              {replaceIndex !== null ? '「登录并更新」' : '「登录并添加」'}。
-              CubeDock 不会自动重试，也不会在后台重复登录。
+              {replaceIndex !== null ? '「登录并更新」' : '「登录并添加」'}。 CubeDock
+              不会自动重试，也不会在后台重复登录。
             </Typography>
             <TextField
               value={verifyURL}
@@ -447,21 +428,10 @@ export default function AccountLogin({
               sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace', fontSize: 12 } }}
             />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexWrap="wrap" useFlexGap>
-              <Button
-                variant="contained"
-                color="warning"
-                href={verifyURL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <Button variant="contained" color="warning" href={verifyURL} target="_blank" rel="noopener noreferrer">
                 打开网易验证页面
               </Button>
-              <Button
-                variant="outlined"
-                color="warning"
-                startIcon={<ContentCopy />}
-                onClick={copyVerify}
-              >
+              <Button variant="outlined" color="warning" startIcon={<ContentCopy />} onClick={copyVerify}>
                 复制链接
               </Button>
               <Button
@@ -543,8 +513,7 @@ export default function AccountLogin({
     return (
       <Stack spacing={compact ? 1.8 : 2.2}>
         <Alert severity="info">
-          账号已保存到房间 {(pendingName.index ?? 0) + 1}，但网易还没有返回游戏名。
-          设置游戏名后即可正常开房。
+          账号已保存到房间 {(pendingName.index ?? 0) + 1}，但网易还没有返回游戏名。 设置游戏名后即可正常开房。
         </Alert>
         <NameAccountForm
           index={pendingName.index}

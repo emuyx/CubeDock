@@ -5,13 +5,7 @@ import Stack from './Stack.jsx';
 import { Casino, Refresh } from '@mui/icons-material';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
-import {
-  isValidName,
-  makeNameSuggestions,
-  nameWeight,
-  randomChineseName,
-  randomEnglishName,
-} from './names.js';
+import { isValidName, makeNameSuggestions, nameWeight, randomChineseName, randomEnglishName } from './names.js';
 
 export default function NameAccountForm({
   index,
@@ -106,18 +100,14 @@ export default function NameAccountForm({
         >
           随机英文+数字
         </Button>
-        <Button
-          type="button"
-          size="small"
-          startIcon={<Refresh />}
-          onClick={refreshSuggestions}
-          disabled={busy}
-        >
+        <Button type="button" size="small" startIcon={<Refresh />} onClick={refreshSuggestions} disabled={busy}>
           换一批
         </Button>
       </Stack>
       <Box>
-        <Typography variant="caption" color="text.secondary">中文候选</Typography>
+        <Typography variant="caption" color="text.secondary">
+          中文候选
+        </Typography>
         <Stack direction="row" spacing={0.7} flexWrap="wrap" useFlexGap sx={{ mt: 0.6 }}>
           {suggestions.chinese.map(candidate => (
             <Chip
@@ -132,7 +122,9 @@ export default function NameAccountForm({
         </Stack>
       </Box>
       <Box>
-        <Typography variant="caption" color="text.secondary">英文+数字候选</Typography>
+        <Typography variant="caption" color="text.secondary">
+          英文+数字候选
+        </Typography>
         <Stack direction="row" spacing={0.7} flexWrap="wrap" useFlexGap sx={{ mt: 0.6 }}>
           {suggestions.english.map(candidate => (
             <Chip

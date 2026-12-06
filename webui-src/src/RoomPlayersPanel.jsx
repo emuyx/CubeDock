@@ -1,15 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  Alert,
-  Avatar,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  CircularProgress,
-  IconButton,
-  Tooltip,
-} from '@mui/material';
+import { Alert, Avatar, Box, Button, Card, CardContent, CircularProgress, IconButton, Tooltip } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { Block, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
@@ -72,14 +62,8 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
         getRoomMembers(roomIndex),
         proxy ? api('players', undefined, 'GET') : Promise.resolve([]),
       ]);
-      setMembers(
-        Array.isArray(memberResult) ? memberResult : memberResult?.members || [],
-      );
-      setPlayers(
-        proxy && Array.isArray(worldList)
-          ? worldList.filter(player => player.room === roomIndex + 1)
-          : [],
-      );
+      setMembers(Array.isArray(memberResult) ? memberResult : memberResult?.members || []);
+      setPlayers(proxy && Array.isArray(worldList) ? worldList.filter(player => player.room === roomIndex + 1) : []);
       setError('');
     } catch (failure) {
       setError(failure.message || '读取房间玩家失败');
@@ -126,9 +110,7 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
 
   const worldIDs = new Set(players.map(player => player.room_player_id).filter(Boolean));
   const waiting = members.filter(member => !member.in_world && !worldIDs.has(member.room_player_id));
-  const worldFromMembers = members.filter(
-    member => member.in_world && !worldIDs.has(member.room_player_id),
-  );
+  const worldFromMembers = members.filter(member => member.in_world && !worldIDs.has(member.room_player_id));
   const worldCount = players.length + worldFromMembers.length;
   const roomCount = members.length;
 
@@ -277,116 +259,154 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
           </Typography>
         ) : (
           <Box sx={{ mt: 1 }}>
-            {error && <Alert severity="error" sx={{ my: 1 }}>{error}</Alert>}
-
-            {proxy && (<>
-            <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mt: 1.2 }}>
-              <Typography variant="subtitle2" fontWeight={800}>已进入服务器</Typography>
-              <Typography variant="caption" color="text.secondary">{worldCount} 人</Typography>
-            </Stack>
-            {players.length === 0 && worldFromMembers.length === 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ py: 1.2 }}>
-                还没有玩家进入服务器。
-              </Typography>
+            {error && (
+              <Alert severity="error" sx={{ my: 1 }}>
+                {error}
+              </Alert>
             )}
-            {players.map(player => {
-              const meta = stateMeta(player.state);
-              return (
-                <Box key={player.id} sx={{ py: 1.1, borderTop: 1, borderColor: 'divider' }}>
-                  <Stack
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    justifyContent="space-between"
-                    alignItems={{ xs: 'stretch', sm: 'center' }}
-                  >
-                    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                      <Avatar src={player.avatar_url || undefined} sx={{ width: 36, height: 36, fontSize: 14 }}>
-                        {(player.name || '?').slice(0, 1)}
-                      </Avatar>
-                      <Box sx={{ minWidth: 0 }}>
-                        <Stack direction="row" spacing={0.8} alignItems="center">
-                          <StatusDot color={meta.color} />
-                          <Typography fontWeight={750} noWrap>{player.name || player.id}</Typography>
-                          <Typography variant="caption" color="text.secondary">{meta.label}</Typography>
-                        </Stack>
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
-                          {player.uid ? `UID ${player.uid} · ` : ''}
-                          在线 {player.joined_at ? <LiveDuration since={player.joined_at} /> : formatUptime(player.uptime_seconds)}
-                          {' · '}上行 {player.up_packets ?? 0} 包 / 下行 {player.down_packets ?? 0} 包
-                        </Typography>
-                      </Box>
-                    </Stack>
-                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ flexShrink: 0 }}>
-                      <Button
-                        size="small"
-                        startIcon={<PersonAdd fontSize="small" />}
-                        disabled={!player.uid || friendUIDs.has(peUID(player.uid || player.room_player_id)) || friendBusy === player.id}
-                        onClick={() => addFriend(player)}
-                      >
-                        {friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '加好友'}
-                      </Button>
-                      <Button
-                        size="small"
-                        color="warning"
-                        startIcon={<Block fontSize="small" />}
-                        disabled={!player.room_player_id || busy === `world-${player.id}`}
-                        onClick={() => roomKickWorld(player)}
-                      >
-                        房间踢出
-                      </Button>
-                      <Button
-                        size="small"
-                        color="error"
-                        startIcon={<PersonOff fontSize="small" />}
-                        disabled={busy === `world-${player.id}`}
-                        onClick={() => kick(player)}
-                      >
-                        断开
-                      </Button>
-                    </Stack>
-                  </Stack>
-                </Box>
-              );
-            })}
-            {worldFromMembers.map(member => (
-              <Box key={member.id} sx={{ py: 1.1, borderTop: 1, borderColor: 'divider' }}>
-                <Stack direction="row" spacing={0.8} alignItems="center" justifyContent="space-between">
-                  <Stack direction="row" spacing={0.8} alignItems="center" sx={{ minWidth: 0 }}>
-                    <StatusDot color="success" />
-                    <Typography fontWeight={750} noWrap>{memberName(member)}</Typography>
-                    <Typography variant="caption" color="text.secondary">已进入世界</Typography>
-                  </Stack>
-                  <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="flex-end">
-                    <Button
-                      size="small"
-                      startIcon={<PersonAdd fontSize="small" />}
-                      disabled={
-                        !member.room_player_id ||
-                        friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
-                        friendBusy === (member.id || `r${member.room_player_id}`)
-                      }
-                      onClick={() => addFriendMember(member)}
-                    >
-                      {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
-                    </Button>
-                    <Button
-                      size="small"
-                      color="warning"
-                      startIcon={<Block fontSize="small" />}
-                      disabled={busy === `member-${member.id}`}
-                      onClick={() => roomKickMember(member)}
-                    >
-                      房间踢出
-                    </Button>
-                  </Stack>
+
+            {proxy && (
+              <>
+                <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mt: 1.2 }}>
+                  <Typography variant="subtitle2" fontWeight={800}>
+                    已进入服务器
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {worldCount} 人
+                  </Typography>
                 </Stack>
-              </Box>
-            ))}
-            </>)}
+                {players.length === 0 && worldFromMembers.length === 0 && (
+                  <Typography variant="body2" color="text.secondary" sx={{ py: 1.2 }}>
+                    还没有玩家进入服务器。
+                  </Typography>
+                )}
+                {players.map(player => {
+                  const meta = stateMeta(player.state);
+                  return (
+                    <Box key={player.id} sx={{ py: 1.1, borderTop: 1, borderColor: 'divider' }}>
+                      <Stack
+                        direction={{ xs: 'column', sm: 'row' }}
+                        spacing={1}
+                        justifyContent="space-between"
+                        alignItems={{ xs: 'stretch', sm: 'center' }}
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                          <Avatar src={player.avatar_url || undefined} sx={{ width: 36, height: 36, fontSize: 14 }}>
+                            {(player.name || '?').slice(0, 1)}
+                          </Avatar>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Stack direction="row" spacing={0.8} alignItems="center">
+                              <StatusDot color={meta.color} />
+                              <Typography fontWeight={750} noWrap>
+                                {player.name || player.id}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {meta.label}
+                              </Typography>
+                            </Stack>
+                            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
+                              {player.uid ? `UID ${player.uid} · ` : ''}
+                              在线{' '}
+                              {player.joined_at ? (
+                                <LiveDuration since={player.joined_at} />
+                              ) : (
+                                formatUptime(player.uptime_seconds)
+                              )}
+                              {' · '}上行 {player.up_packets ?? 0} 包 / 下行 {player.down_packets ?? 0} 包
+                            </Typography>
+                          </Box>
+                        </Stack>
+                        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ flexShrink: 0 }}>
+                          <Button
+                            size="small"
+                            startIcon={<PersonAdd fontSize="small" />}
+                            disabled={
+                              !player.uid ||
+                              friendUIDs.has(peUID(player.uid || player.room_player_id)) ||
+                              friendBusy === player.id
+                            }
+                            onClick={() => addFriend(player)}
+                          >
+                            {friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '加好友'}
+                          </Button>
+                          <Button
+                            size="small"
+                            color="warning"
+                            startIcon={<Block fontSize="small" />}
+                            disabled={!player.room_player_id || busy === `world-${player.id}`}
+                            onClick={() => roomKickWorld(player)}
+                          >
+                            房间踢出
+                          </Button>
+                          <Button
+                            size="small"
+                            color="error"
+                            startIcon={<PersonOff fontSize="small" />}
+                            disabled={busy === `world-${player.id}`}
+                            onClick={() => kick(player)}
+                          >
+                            断开
+                          </Button>
+                        </Stack>
+                      </Stack>
+                    </Box>
+                  );
+                })}
+                {worldFromMembers.map(member => (
+                  <Box key={member.id} sx={{ py: 1.1, borderTop: 1, borderColor: 'divider' }}>
+                    <Stack direction="row" spacing={0.8} alignItems="center" justifyContent="space-between">
+                      <Stack direction="row" spacing={0.8} alignItems="center" sx={{ minWidth: 0 }}>
+                        <StatusDot color="success" />
+                        <Typography fontWeight={750} noWrap>
+                          {memberName(member)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          已进入世界
+                        </Typography>
+                      </Stack>
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        alignItems="center"
+                        flexWrap="wrap"
+                        useFlexGap
+                        justifyContent="flex-end"
+                      >
+                        <Button
+                          size="small"
+                          startIcon={<PersonAdd fontSize="small" />}
+                          disabled={
+                            !member.room_player_id ||
+                            friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                            friendBusy === (member.id || `r${member.room_player_id}`)
+                          }
+                          onClick={() => addFriendMember(member)}
+                        >
+                          {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
+                        </Button>
+                        <Button
+                          size="small"
+                          color="warning"
+                          startIcon={<Block fontSize="small" />}
+                          disabled={busy === `member-${member.id}`}
+                          onClick={() => roomKickMember(member)}
+                        >
+                          房间踢出
+                        </Button>
+                      </Stack>
+                    </Stack>
+                  </Box>
+                ))}
+              </>
+            )}
 
             <Stack direction="row" spacing={1} alignItems="baseline" sx={{ mt: 2 }}>
-              <Typography variant="subtitle2" fontWeight={800}>{proxy ? '仅加入房间' : '房间成员'}</Typography>
-              <Typography variant="caption" color="text.secondary">{proxy ? waiting.length : members.length} 人</Typography>
+              <Typography variant="subtitle2" fontWeight={800}>
+                {proxy ? '仅加入房间' : '房间成员'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {proxy ? waiting.length : members.length} 人
+              </Typography>
             </Stack>
             {(proxy ? waiting.length === 0 : members.length === 0) ? (
               <Typography variant="body2" color="text.secondary" sx={{ py: 1.2 }}>
@@ -407,18 +427,33 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                           {(member.name || '?').slice(0, 1)}
                         </Avatar>
                         <StatusDot color="info" />
-                        <Typography fontWeight={750} noWrap>{memberName(member)}</Typography>
-                        <Typography variant="caption" color="text.secondary">{proxy ? '等待进入服务器' : '房间成员'}</Typography>
+                        <Typography fontWeight={750} noWrap>
+                          {memberName(member)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {proxy ? '等待进入服务器' : '房间成员'}
+                        </Typography>
                       </Stack>
                       {(member.uid || member.joined_at) && (
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
                           {member.uid ? `UID ${member.uid}` : ''}
                           {member.uid && member.joined_at ? ' · ' : ''}
-                          {member.joined_at ? <>已在房间 <LiveDuration since={member.joined_at} /></> : null}
+                          {member.joined_at ? (
+                            <>
+                              已在房间 <LiveDuration since={member.joined_at} />
+                            </>
+                          ) : null}
                         </Typography>
                       )}
                     </Box>
-                    <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="flex-end">
+                    <Stack
+                      direction="row"
+                      spacing={0.5}
+                      alignItems="center"
+                      flexWrap="wrap"
+                      useFlexGap
+                      justifyContent="flex-end"
+                    >
                       <Button
                         size="small"
                         startIcon={<PersonAdd fontSize="small" />}

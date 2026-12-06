@@ -179,9 +179,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
           </IconButton>
         </Tooltip>
         <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-          <IconButton onClick={toggleMode}>
-            {mode === 'dark' ? <LightMode /> : <DarkMode />}
-          </IconButton>
+          <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightMode /> : <DarkMode />}</IconButton>
         </Tooltip>
       </Stack>
       <Card sx={{ width: '100%', maxWidth: 470, boxShadow: '0 24px 70px rgba(120, 80, 140, .18)' }}>
@@ -261,8 +259,8 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                     label="记住管理员密码"
                   />
                   <Typography variant="caption" color="text.secondary">
-                    勾选后，账号和密码会保存在此浏览器；共用电脑请勿勾选。
-                    密码为 8–72 字节。请妥善保存，忘记后只能在本机删除管理员凭据并重新初始化。
+                    勾选后，账号和密码会保存在此浏览器；共用电脑请勿勾选。 密码为 8–72
+                    字节。请妥善保存，忘记后只能在本机删除管理员凭据并重新初始化。
                   </Typography>
                   {!setup.local && (
                     <Alert severity="warning">
@@ -305,7 +303,11 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                       input: {
                         endAdornment: (
                           <InputAdornment position="end">
-                            <IconButton onClick={() => setShow(current => !current)} edge="end" aria-label="显示或隐藏密码">
+                            <IconButton
+                              onClick={() => setShow(current => !current)}
+                              edge="end"
+                              aria-label="显示或隐藏密码"
+                            >
                               {show ? <VisibilityOff /> : <Visibility />}
                             </IconButton>
                           </InputAdornment>

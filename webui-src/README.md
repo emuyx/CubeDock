@@ -9,9 +9,19 @@ npm install
 npm run build
 npm run build:demo   # 生成 site/demo-app/（GitHub Pages 交互演示）
 
+# 工程检查（CI 也执行）
+npm run lint           # ESLint（src/）
+npm run format:check   # Prettier
+npm run test:e2e       # Playwright 关键冒烟（demo API，默认 Chromium）
+npm run test:e2e:install  # 首次运行前安装 Chromium
+
 cd ..
 .\scripts\build.ps1   # Windows：构建 launcher + 主程序 + limbo
 ```
+
+Playwright 使用 `vite dev` + `demo.html`（内存模拟 API），不连接真实账号；
+本地 Windows 可用 `PLAYWRIGHT_CHANNEL=msedge npm run test:e2e` 复用已安装的
+Edge，避免下载浏览器。
 
 开发模式（Vite 5173，API 代理到本机 18321）：
 

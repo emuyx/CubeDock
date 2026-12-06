@@ -1,13 +1,5 @@
 import React from 'react';
-import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Box,
-  Card,
-  CardContent,
-  Chip,
-} from '@mui/material';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Card, CardContent, Chip } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { ExpandMore, Help } from '@mui/icons-material';
@@ -30,7 +22,9 @@ const FAQ = [
     answer: (
       <Stack spacing={0.8}>
         {text('不能。CubeDock 不会把网易协议转换成标准 Bedrock，所以服务器本身必须能接受网易互通版客户端。')}
-        {text('代理模式由 CubeDock 转发玩家流量；转服模式让玩家先进本地中转房间、再跳转到服务器。两种方式对服务器的要求一样。')}
+        {text(
+          '代理模式由 CubeDock 转发玩家流量；转服模式让玩家先进本地中转房间、再跳转到服务器。两种方式对服务器的要求一样。',
+        )}
       </Stack>
     ),
   },
@@ -38,9 +32,13 @@ const FAQ = [
     question: '代理模式和转服模式怎么选？',
     answer: (
       <Stack spacing={0.8}>
-        <Typography variant="subtitle2" color="text.primary">代理模式（推荐先试）</Typography>
+        <Typography variant="subtitle2" color="text.primary">
+          代理模式（推荐先试）
+        </Typography>
         {text('玩家的游戏流量一直经过 CubeDock。房间更稳定，玩家不需要能直连服务器，适合大多数情况。')}
-        <Typography variant="subtitle2" color="text.primary">转服模式</Typography>
+        <Typography variant="subtitle2" color="text.primary">
+          转服模式
+        </Typography>
         {text('玩家先进入一个本地中转房间，看到提示页面，点击按钮后才进入你的服务器。服务器能看到玩家真实 IP 和延迟。')}
         {text('转服模式要求玩家能直连服务器，资源包最好是未加密、不会频繁变化的；加密或动态资源包暂时不支持。')}
       </Stack>
@@ -101,7 +99,9 @@ const FAQ = [
     question: '资源包不下载，或者进中转房间时报资源包错误？',
     answer: (
       <Stack spacing={0.8}>
-        {text('在「配置方案」→「资源包」中打开「开房时自动从服务器拉取资源包」，或者手动点「从服务器拉取」。拉取后重新启动房间。')}
+        {text(
+          '在「配置方案」→「资源包」中打开「开房时自动从服务器拉取资源包」，或者手动点「从服务器拉取」。拉取后重新启动房间。',
+        )}
         {text('资源包需要和服务器使用的一致；如果服务器换了资源包，本地也要重新拉取。')}
         {text('加密资源包和动态资源包暂不支持，这类包会被跳过。')}
       </Stack>
@@ -133,7 +133,9 @@ const FAQ = [
       <Stack spacing={0.8}>
         {text('默认地址是 http://127.0.0.1:18321/。第一次打开时，会要求你在本机创建管理员账号和密码。')}
         {text('初始化只允许在运行 CubeDock 的电脑上完成；局域网里的其他人不能替你设置。')}
-        {text('忘记密码：停止程序，备份数据目录，删除 admin.json，重启后在控制台重新创建管理员账户。这个操作需要本机文件访问权限，无法远程重置。')}
+        {text(
+          '忘记密码：停止程序，备份数据目录，删除 admin.json，重启后在控制台重新创建管理员账户。这个操作需要本机文件访问权限，无法远程重置。',
+        )}
         {text('如果要从局域网访问，需要输入管理员密码，并确保网络可信；账号登录部分仍然只允许在本机操作。')}
       </Stack>
     ),
@@ -152,7 +154,9 @@ const FAQ = [
     question: '开了「仅好友可见」，为什么还会有陌生人进来？',
     answer: (
       <Stack spacing={0.8}>
-        {text('检查是否同时开启了「自动同意好友申请」。开启仅好友可见时，CubeDock 会跳过自动同意，避免陌生人通过好友申请进入。')}
+        {text(
+          '检查是否同时开启了「自动同意好友申请」。开启仅好友可见时，CubeDock 会跳过自动同意，避免陌生人通过好友申请进入。',
+        )}
         {text('如果之前已经同意过陌生人，对方仍在好友列表里；可以到网易好友列表里移除。')}
       </Stack>
     ),
@@ -223,10 +227,7 @@ export default function FaqPanel() {
                 borderColor: 'divider',
               }}
             >
-              <AccordionSummary
-                expandIcon={<ExpandMore />}
-                sx={{ px: { xs: 2, sm: 3 }, py: 1.3 }}
-              >
+              <AccordionSummary expandIcon={<ExpandMore />} sx={{ px: { xs: 2, sm: 3 }, py: 1.3 }}>
                 <Typography fontWeight={750}>{item.question}</Typography>
               </AccordionSummary>
               <AccordionDetails sx={{ px: { xs: 2, sm: 3 }, pt: 0, pb: 2.4 }}>

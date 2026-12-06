@@ -93,8 +93,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="info">
-            修改只对当前在线房间临时生效，不会写入配置方案；停止或重启房间后恢复配置值。
-            名称、游戏模式创建后不可更改。
+            修改只对当前在线房间临时生效，不会写入配置方案；停止或重启房间后恢复配置值。 名称、游戏模式创建后不可更改。
           </Alert>
           <Stack direction="row" spacing={0.5} alignItems="flex-start">
             <Autocomplete
@@ -110,7 +109,10 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
                 <TextField
                   {...params}
                   label="房间标语"
-                  inputProps={{ ...params.inputProps, maxLength: 10 }}
+                  slotProps={{
+                    ...params.slotProps,
+                    htmlInput: { ...params.slotProps?.htmlInput, maxLength: 10 },
+                  }}
                   helperText="从下拉栏选择官方内置名称，或直接输入；自定义标语可能受 VIP 限制"
                   fullWidth
                 />
@@ -153,7 +155,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
               type="number"
               value={maxPlayers}
               onChange={event => setMaxPlayers(event.target.value)}
-              inputProps={{ min: 1, max: 255 }}
+              slotProps={{ htmlInput: { min: 1, max: 255 } }}
               fullWidth
             />
             <TextField
@@ -161,7 +163,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
               type="number"
               value={minLevel}
               onChange={event => setMinLevel(event.target.value)}
-              inputProps={{ min: 0, max: 50 }}
+              slotProps={{ htmlInput: { min: 0, max: 50 } }}
               fullWidth
             />
           </Stack>
@@ -175,8 +177,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
               label="允许 PVP（创建房间时生效）"
             />
             <Typography variant="caption" color="text.secondary" component="p">
-              PvP 是开房时写入的大厅标记，在线修改协议不支持。需要更改请停止房间，
-              在「配置方案」里修改后重新启动。
+              PvP 是开房时写入的大厅标记，在线修改协议不支持。需要更改请停止房间， 在「配置方案」里修改后重新启动。
             </Typography>
           </Box>
           {error && <Alert severity="error">{error}</Alert>}

@@ -263,10 +263,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
           )}
           {appMode ? (
             <>
-              <IconButton
-                aria-label="更多操作"
-                onClick={event => setAppMenuAnchor(event.currentTarget)}
-              >
+              <IconButton aria-label="更多操作" onClick={event => setAppMenuAnchor(event.currentTarget)}>
                 <MoreVert />
               </IconButton>
               <Menu
@@ -322,11 +319,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
           ) : (
             <>
               <Tooltip title="刷新">
-                <IconButton
-                  onClick={refresh}
-                  disabled={refreshing}
-                  sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
-                >
+                <IconButton onClick={refresh} disabled={refreshing} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
                   <Refresh />
                 </IconButton>
               </Tooltip>
@@ -340,9 +333,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 </IconButton>
               </Tooltip>
               <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-                <IconButton onClick={toggleMode}>
-                  {mode === 'dark' ? <LightMode /> : <DarkMode />}
-                </IconButton>
+                <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightMode /> : <DarkMode />}</IconButton>
               </Tooltip>
               <Tooltip title="管理员">
                 <IconButton onClick={event => setMenuAnchor(event.currentTarget)}>
@@ -524,4 +515,3 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     </Box>
   );
 }
-

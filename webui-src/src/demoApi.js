@@ -57,9 +57,36 @@ const state = {
     keep_alive_minutes: 30,
   },
   accounts: [
-    { email: 'demo@example.com', label: '主号', name: '方块小助手', uid: '10001', level: 12, platform: 'interop', expires_at: future, profile_id: 'default' },
-    { email: 'alt@example.com', label: '副号', name: '矿工阿明', uid: '10002', level: 8, platform: 'interop', expires_at: future, profile_id: 'default' },
-    { email: 'creative@example.com', label: '创造号', name: '建筑大师', uid: '10003', level: 21, platform: 'interop', expires_at: future, profile_id: 'creative' },
+    {
+      email: 'demo@example.com',
+      label: '主号',
+      name: '方块小助手',
+      uid: '10001',
+      level: 12,
+      platform: 'interop',
+      expires_at: future,
+      profile_id: 'default',
+    },
+    {
+      email: 'alt@example.com',
+      label: '副号',
+      name: '矿工阿明',
+      uid: '10002',
+      level: 8,
+      platform: 'interop',
+      expires_at: future,
+      profile_id: 'default',
+    },
+    {
+      email: 'creative@example.com',
+      label: '创造号',
+      name: '建筑大师',
+      uid: '10003',
+      level: 21,
+      platform: 'interop',
+      expires_at: future,
+      profile_id: 'creative',
+    },
   ],
   running: new Set(),
   startedAt: {},
@@ -83,19 +110,36 @@ const state = {
   ],
   events: [
     { time: '09:12:01', source: '系统', level: 'info', message: '演示数据已载入；所有操作只在当前页面生效。' },
-    { time: '09:12:03', source: '系统', level: 'info', message: '两个账号使用「默认配置」（代理），一个账号使用「创造服」（转服）。' },
+    {
+      time: '09:12:03',
+      source: '系统',
+      level: 'info',
+      message: '两个账号使用「默认配置」（代理），一个账号使用「创造服」（转服）。',
+    },
   ],
   packs: {
     default: {
       dir: '演示/packs/default',
       packs: [
-        { file: 'demo-ui_1.0.0.mcpack', name: '演示界面包', uuid: '11111111-2222-3333-4444-555555555555', version: '1.0.0', size: 1048576 },
+        {
+          file: 'demo-ui_1.0.0.mcpack',
+          name: '演示界面包',
+          uuid: '11111111-2222-3333-4444-555555555555',
+          version: '1.0.0',
+          size: 1048576,
+        },
       ],
     },
     creative: {
       dir: '演示/packs/creative',
       packs: [
-        { file: 'demo-audio_1.0.0.mcpack', name: '演示音效包', uuid: '66666666-7777-8888-9999-000000000000', version: '1.0.0', size: 524288 },
+        {
+          file: 'demo-audio_1.0.0.mcpack',
+          name: '演示音效包',
+          uuid: '66666666-7777-8888-9999-000000000000',
+          version: '1.0.0',
+          size: 524288,
+        },
       ],
     },
   },
@@ -106,8 +150,7 @@ const append = (source, message, level = 'info', room = 0, profile = '') => {
 };
 
 const profileOf = account =>
-  state.config.profiles.find(profile => profile.id === (account.profile_id || 'default')) ||
-  state.config.profiles[0];
+  state.config.profiles.find(profile => profile.id === (account.profile_id || 'default')) || state.config.profiles[0];
 
 const accountView = () =>
   state.accounts.map((account, index) => {
@@ -125,8 +168,7 @@ const playerView = () =>
   state.players.map(player => ({
     ...player,
     uptime_seconds:
-      Math.max(0, Math.round((Date.now() - new Date(player.joined_at).getTime()) / 1000)) ||
-      player.uptime_seconds,
+      Math.max(0, Math.round((Date.now() - new Date(player.joined_at).getTime()) / 1000)) || player.uptime_seconds,
   }));
 
 function makePlayer(name, roomIndex, packets) {
@@ -275,7 +317,13 @@ const diagnostics = profileId => {
     ? state.config.profiles.filter(profile => profile.id === profileId)
     : state.config.profiles;
   const checks = [
-    { id: 'config', category: '配置', label: '配置有效', status: 'ok', detail: `${selected.length} 个配置方案：${selected.map(profile => profile.name).join('、')}` },
+    {
+      id: 'config',
+      category: '配置',
+      label: '配置有效',
+      status: 'ok',
+      detail: `${selected.length} 个配置方案：${selected.map(profile => profile.name).join('、')}`,
+    },
     { id: 'data_dir', category: '环境', label: '数据目录可读写', status: 'ok', detail: '演示模式：不会写入磁盘' },
     ...selected.map(profile => ({
       id: `upstream-${profile.id}`,
@@ -284,11 +332,29 @@ const diagnostics = profileId => {
       status: 'ok',
       detail: `${profile.upstream} · 演示数据`,
     })),
-    { id: 'limbo', category: '资源', label: '中转程序', status: selected.some(profile => profile.connection_mode === 'transfer') ? 'ok' : 'skip', detail: '演示模式：不启动真实进程' },
-    { id: 'packs', category: '资源', label: '资源包目录', status: selected.some(profile => profile.connection_mode === 'transfer') ? 'ok' : 'skip', detail: '演示资源包（不会落盘）' },
+    {
+      id: 'limbo',
+      category: '资源',
+      label: '中转程序',
+      status: selected.some(profile => profile.connection_mode === 'transfer') ? 'ok' : 'skip',
+      detail: '演示模式：不启动真实进程',
+    },
+    {
+      id: 'packs',
+      category: '资源',
+      label: '资源包目录',
+      status: selected.some(profile => profile.connection_mode === 'transfer') ? 'ok' : 'skip',
+      detail: '演示资源包（不会落盘）',
+    },
     { id: 'accounts', category: '账号', label: '网易账号', status: 'ok', detail: `${state.accounts.length} 个账号` },
     { id: 'mode', category: '配置', label: '房间策略', status: 'ok', detail: '未发现冲突' },
-    { id: 'locks', category: '账号', label: '账号占用', status: state.running.size ? 'skip' : 'ok', detail: state.running.size ? '有房间运行中，跳过账号占用检查' : '账号占用检查通过' },
+    {
+      id: 'locks',
+      category: '账号',
+      label: '账号占用',
+      status: state.running.size ? 'skip' : 'ok',
+      detail: state.running.size ? '有房间运行中，跳过账号占用检查' : '账号占用检查通过',
+    },
     { id: 'webui', category: '控制台', label: 'WebUI 资源', status: 'ok', detail: '控制台页面可用' },
     { id: 'admin', category: '控制台', label: '管理员密码', status: 'ok', detail: '演示模式' },
     { id: 'logs', category: '控制台', label: '日志目录', status: 'ok', detail: '演示日志（不会落盘）' },
@@ -334,12 +400,18 @@ function consoleCommand(command) {
   const [name, ...rest] = text.split(/\s+/);
   const arg = rest.join(' ');
   if (name === 'help') {
-    return ['可用命令：', 'list — 查看玩家', 'kick <ID|名称> — 断开玩家', 'transfer <ID|名称> <host:port> — 转服（实验）'];
+    return [
+      '可用命令：',
+      'list — 查看玩家',
+      'kick <ID|名称> — 断开玩家',
+      'transfer <ID|名称> <host:port> — 转服（实验）',
+    ];
   }
   if (name === 'list') {
     if (!state.players.length) return ['当前没有在线玩家。'];
     return state.players.map(
-      player => `${player.id}  ${player.name}  房间 ${player.room}  在线  ↑ ${player.up_packets} / ↓ ${player.down_packets}`,
+      player =>
+        `${player.id}  ${player.name}  房间 ${player.room}  在线  ↑ ${player.up_packets} / ↓ ${player.down_packets}`,
     );
   }
   if (name === 'kick') {
@@ -367,7 +439,8 @@ const json = (data, statusCode = 200) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
   });
 
-const failure = message => new Response(message, { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const failure = message =>
+  new Response(message, { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
 function addDemoAccount({ email = '', name = '', label = '', profile_id = 'default' } = {}) {
   const count = state.accounts.length + 1;
@@ -647,11 +720,14 @@ export function installDemoApi() {
           return json({ groups: state.socialGroups });
         }
         case 'GET social/friend/search': {
-          const q = String(parsed.searchParams.get('q') || '').trim().toLowerCase();
+          const q = String(parsed.searchParams.get('q') || '')
+            .trim()
+            .toLowerCase();
           const role = String(parsed.searchParams.get('role_id') || '').trim();
           if (!q && !role) return failure('请输入玩家名称或角色 ID');
-          const results = state.socialFriends.filter(friend =>
-            (!q || `${friend.name} ${friend.uid}`.toLowerCase().includes(q)) && (!role || friend.uid === role),
+          const results = state.socialFriends.filter(
+            friend =>
+              (!q || `${friend.name} ${friend.uid}`.toLowerCase().includes(q)) && (!role || friend.uid === role),
           );
           return json({ friends: results });
         }
@@ -659,7 +735,15 @@ export function installDemoApi() {
           const uid = String(body.friend_uid || '');
           if (!uid) return failure('好友 UID 无效');
           if (!state.socialFriends.some(friend => friend.uid === uid)) {
-            state.socialFriends.push({ uid, pe_uid: uid, name: `玩家 ${uid}`, mark: '', group_id: 0, avatar_url: '', online: false });
+            state.socialFriends.push({
+              uid,
+              pe_uid: uid,
+              name: `玩家 ${uid}`,
+              mark: '',
+              group_id: 0,
+              avatar_url: '',
+              online: false,
+            });
           }
           append('社交', `演示：已向 UID ${uid} 发送好友申请`);
           return json({ ok: true });

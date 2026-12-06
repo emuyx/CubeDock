@@ -1,14 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Box,
-  Button,
-  IconButton,
-  List,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Tooltip,
-} from '@mui/material';
+import { Box, Button, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -74,17 +65,12 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
             <ListItemIcon sx={{ minWidth: 38 }}>
               <Icon fontSize="small" />
             </ListItemIcon>
-            <ListItemText primary={label} primaryTypographyProps={{ fontWeight: 700 }} />
+            <ListItemText primary={label} slotProps={{ primary: { fontWeight: 700 } }} />
           </ListItemButton>
         ))}
       </List>
 
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 1.2, mt: 2 }}
-      >
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ px: 1.2, mt: 2 }}>
         <Typography variant="overline" color="text.secondary" fontWeight={800}>
           我的房间
         </Typography>
@@ -95,10 +81,7 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
         )}
       </Stack>
 
-      <Stack
-        spacing={0.7}
-        sx={{ mt: 0.6, maxHeight: { xs: '42vh', md: '38vh' }, overflowY: 'auto', pr: 0.3 }}
-      >
+      <Stack spacing={0.7} sx={{ mt: 0.6, maxHeight: { xs: '42vh', md: '38vh' }, overflowY: 'auto', pr: 0.3 }}>
         {accounts.length === 0 && (
           <Box sx={{ p: 1.2, border: 1, borderColor: 'divider', borderRadius: 2 }}>
             <Typography variant="caption" color="text.secondary">

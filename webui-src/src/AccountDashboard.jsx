@@ -113,8 +113,7 @@ export default function AccountDashboard({
   const room = status.rooms?.[accountIndex] || { phase: 'stopped' };
   const profiles = status.config?.profiles || [];
   const profile =
-    profiles.find(item => item.id === (account?.profile_id || status.config?.profiles?.[0]?.id)) ||
-    profiles[0];
+    profiles.find(item => item.id === (account?.profile_id || status.config?.profiles?.[0]?.id)) || profiles[0];
   const roomSettings = room.settings || null;
   const effectiveRoom = roomSettings || profile;
   const proxy = (room.connection_mode || account?.connection_mode || 'proxy') === 'proxy';
@@ -287,9 +286,7 @@ export default function AccountDashboard({
   const events = (status.events || []).filter(event => !event.room || event.room === accountIndex + 1);
   const needle = query.trim().toLowerCase();
   const visibleEvents = needle
-    ? events.filter(event =>
-        `${event.time} ${event.source} ${event.message}`.toLowerCase().includes(needle),
-      )
+    ? events.filter(event => `${event.time} ${event.source} ${event.message}`.toLowerCase().includes(needle))
     : events;
 
   const exportLogs = () => {
@@ -297,9 +294,7 @@ export default function AccountDashboard({
       notify('当前没有日志可导出', 'warning');
       return;
     }
-    const text = visibleEvents
-      .map(event => `${event.time} [${event.source || '系统'}] ${event.message}`)
-      .join('\n');
+    const text = visibleEvents.map(event => `${event.time} [${event.source || '系统'}] ${event.message}`).join('\n');
     downloadText(`cubedock-room-${accountIndex + 1}-${timestamp()}.txt`, text);
     notify('日志已导出', 'success');
   };
@@ -357,7 +352,11 @@ export default function AccountDashboard({
                     onChange={event => onAutoRefreshChange(event.target.checked)}
                   />
                 }
-                label={<Typography variant="caption" color="text.secondary">自动刷新</Typography>}
+                label={
+                  <Typography variant="caption" color="text.secondary">
+                    自动刷新
+                  </Typography>
+                }
                 sx={{ m: 0 }}
               />
             )}
@@ -500,9 +499,7 @@ export default function AccountDashboard({
                     {effectiveRoom?.friends_only ? '好友可见' : '所有人可见'}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {proxy
-                      ? `${room.players ?? 0} / ${effectiveRoom?.max_players ?? 10} 人`
-                      : '转服模式'}
+                    {proxy ? `${room.players ?? 0} / ${effectiveRoom?.max_players ?? 10} 人` : '转服模式'}
                   </Typography>
                   {roomTagText && (
                     <Typography variant="caption" color="text.secondary">
@@ -554,7 +551,7 @@ export default function AccountDashboard({
             <Stack direction="row" spacing={{ xs: 2.4, sm: 4 }} flexWrap="wrap" useFlexGap rowGap={1.4}>
               <Metric
                 label={proxy ? '已进入服务器' : '已进入房间'}
-                value={proxy ? room.players ?? 0 : room.room_members ?? 0}
+                value={proxy ? (room.players ?? 0) : (room.room_members ?? 0)}
                 hint={proxy ? '大厅内等待的玩家见下方' : '详情见下方房间成员'}
               />
               <Metric
@@ -575,7 +572,9 @@ export default function AccountDashboard({
               </Alert>
             )}
             {room.last_error && (
-              <Alert severity="error" sx={{ mt: 1.6 }}>{room.last_error}</Alert>
+              <Alert severity="error" sx={{ mt: 1.6 }}>
+                {room.last_error}
+              </Alert>
             )}
             <Divider sx={{ my: 2 }} />
             <FormControlLabel
@@ -665,8 +664,16 @@ export default function AccountDashboard({
                   <Typography variant="caption" color="text.secondary">
                     {packs ? `${packs.packs?.length || 0} 个资源包` : '尚未读取'}
                   </Typography>
-                  {packsError && <Alert severity="error" sx={{ mt: 1 }}>{packsError}</Alert>}
-                  {packsNotice && <Alert severity="success" sx={{ mt: 1 }}>{packsNotice}</Alert>}
+                  {packsError && (
+                    <Alert severity="error" sx={{ mt: 1 }}>
+                      {packsError}
+                    </Alert>
+                  )}
+                  {packsNotice && (
+                    <Alert severity="success" sx={{ mt: 1 }}>
+                      {packsNotice}
+                    </Alert>
+                  )}
                   <Stack direction="row" spacing={1} sx={{ mt: 1.2 }} alignItems="center">
                     <Button
                       size="small"
@@ -697,7 +704,9 @@ export default function AccountDashboard({
 
             <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle1" fontWeight={800}>好友申请</Typography>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  好友申请
+                </Typography>
                 <Tooltip title="刷新好友申请">
                   <span>
                     <IconButton
@@ -717,7 +726,11 @@ export default function AccountDashboard({
                 </Typography>
               ) : (
                 <>
-                  {friendsError && <Alert severity="error" sx={{ mt: 1 }}>{friendsError}</Alert>}
+                  {friendsError && (
+                    <Alert severity="error" sx={{ mt: 1 }}>
+                      {friendsError}
+                    </Alert>
+                  )}
                   {friendRequests.length === 0 && !friendsError && (
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
                       {friendsLoading ? '读取中…' : '没有待处理的好友申请。'}
@@ -768,7 +781,9 @@ export default function AccountDashboard({
 
             <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
               <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle1" fontWeight={800}>诊断</Typography>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  诊断
+                </Typography>
                 <Tooltip title={diagnostics ? '重新检测' : '检测该方案'}>
                   <span>
                     <IconButton
@@ -782,10 +797,15 @@ export default function AccountDashboard({
                   </span>
                 </Tooltip>
               </Stack>
-              {diagnosticsError && <Alert severity="error" sx={{ mt: 1 }}>{diagnosticsError}</Alert>}
+              {diagnosticsError && (
+                <Alert severity="error" sx={{ mt: 1 }}>
+                  {diagnosticsError}
+                </Alert>
+              )}
               {summary && (
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                  通过 {summary.ok || 0} · 注意 {summary.warn || 0} · 失败 {summary.fail || 0} · 跳过 {summary.skip || 0}
+                  通过 {summary.ok || 0} · 注意 {summary.warn || 0} · 失败 {summary.fail || 0} · 跳过{' '}
+                  {summary.skip || 0}
                 </Typography>
               )}
               {checks.length > 0 && (
@@ -796,11 +816,20 @@ export default function AccountDashboard({
                       <Box key={check.id} sx={{ py: 0.7, borderBottom: 1, borderColor: 'divider' }}>
                         <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
                           <StatusDot color={meta.color} />
-                          <Typography variant="body2" fontWeight={650}>{check.label}</Typography>
-                          <Typography variant="caption" color="text.secondary">{meta.label}</Typography>
+                          <Typography variant="body2" fontWeight={650}>
+                            {check.label}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {meta.label}
+                          </Typography>
                         </Stack>
                         {check.detail && (
-                          <Typography variant="caption" color="text.secondary" display="block" sx={{ wordBreak: 'break-all' }}>
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            display="block"
+                            sx={{ wordBreak: 'break-all' }}
+                          >
                             {check.detail}
                           </Typography>
                         )}
@@ -819,11 +848,22 @@ export default function AccountDashboard({
         </Card>
       </Box>
 
-      <RoomPlayersPanel roomIndex={accountIndex} proxy={proxy} phase={phase} autoRefresh={autoRefresh} account={account} />
+      <RoomPlayersPanel
+        roomIndex={accountIndex}
+        proxy={proxy}
+        phase={phase}
+        autoRefresh={autoRefresh}
+        account={account}
+      />
 
       <Card>
         <CardContent>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'center' }}
+          >
             <Box>
               <Typography variant="h6">房间日志</Typography>
               <Typography variant="caption" color="text.secondary">
@@ -873,11 +913,15 @@ export default function AccountDashboard({
             ) : (
               visibleEvents.map((event, index) => (
                 <Box key={`${event.time}-${index}`} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                  <Box component="span" sx={{ color: 'text.disabled', flexShrink: 0 }}>{event.time}</Box>
+                  <Box component="span" sx={{ color: 'text.disabled', flexShrink: 0 }}>
+                    {event.time}
+                  </Box>
                   <Box component="span" sx={{ color: 'secondary.main', flexShrink: 0, minWidth: 64, fontWeight: 700 }}>
                     [{event.source || '系统'}]
                   </Box>
-                  <Box component="span" sx={{ wordBreak: 'break-word' }}>{event.message}</Box>
+                  <Box component="span" sx={{ wordBreak: 'break-word' }}>
+                    {event.message}
+                  </Box>
                 </Box>
               ))
             )}
@@ -936,7 +980,6 @@ export default function AccountDashboard({
           <SocialPanel status={status} active={socialOpen} fixedAccountIndex={accountIndex} />
         </DialogContent>
       </Dialog>
-
     </Stack>
   );
 }

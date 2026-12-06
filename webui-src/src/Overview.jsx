@@ -1,12 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Alert,
-  Box,
-  Button,
-  Divider,
-  IconButton,
-  Tooltip,
-} from '@mui/material';
+import { Alert, Box, Button, Divider, IconButton, Tooltip } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { ContentCopy, PlayArrow, QrCode2, Stop } from '@mui/icons-material';
@@ -157,8 +150,12 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               onClick={() => call('start', '剩余房间正在启动')}
             >
               {allStarted
-                ? allOnline ? '全部房间在线' : '全部房间已启动'
-                : activeRooms.length ? '启动其余房间' : '启动全部房间'}
+                ? allOnline
+                  ? '全部房间在线'
+                  : '全部房间已启动'
+                : activeRooms.length
+                  ? '启动其余房间'
+                  : '启动全部房间'}
             </Button>
             <Button
               variant="outlined"
@@ -196,10 +193,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
           </Stack>
           <Box>
             {activeRooms.map(({ room, index }) => (
-              <Box
-                key={index}
-                sx={{ py: 1.4, borderTop: 1, borderColor: 'divider' }}
-              >
+              <Box key={index} sx={{ py: 1.4, borderTop: 1, borderColor: 'divider' }}>
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
                   spacing={{ xs: 1, sm: 2 }}
@@ -218,7 +212,14 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                         </Box>
                       </Typography>
                     </Stack>
-                    <Stack direction="row" spacing={0.8} alignItems="center" sx={{ mt: 0.3 }} flexWrap="wrap" useFlexGap>
+                    <Stack
+                      direction="row"
+                      spacing={0.8}
+                      alignItems="center"
+                      sx={{ mt: 0.3 }}
+                      flexWrap="wrap"
+                      useFlexGap
+                    >
                       <Typography variant="caption" fontFamily="ui-monospace, monospace">
                         {room.room_id || '未开房'}
                       </Typography>

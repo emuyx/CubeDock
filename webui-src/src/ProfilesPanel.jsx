@@ -44,13 +44,7 @@ import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
 import HelpTip, { FieldHint } from './HelpTip.jsx';
-import {
-  BUILT_IN_ROOM_NAME,
-  MAX_ROOM_TAGS,
-  ROOM_NAME_SUGGESTIONS,
-  ROOM_TAGS,
-  randomRoomName,
-} from './roomPresets.js';
+import { BUILT_IN_ROOM_NAME, MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';
 
 function formatBytes(size) {
   if (!size) return '0 B';
@@ -109,8 +103,7 @@ export default function ProfilesPanel({ status, active }) {
   const profileId = profile?.id || '';
   const transfer = profile?.connection_mode === 'transfer';
   const fallbackProfile = status.config?.profiles?.[0]?.id || 'default';
-  const assignedCount = id =>
-    accounts.filter(account => (account.profile_id || fallbackProfile) === id).length;
+  const assignedCount = id => accounts.filter(account => (account.profile_id || fallbackProfile) === id).length;
   const selectedAccounts = profile ? assignedCount(profile.id) : 0;
 
   useEffect(() => {
@@ -176,7 +169,9 @@ export default function ProfilesPanel({ status, active }) {
       if (missing === 0) {
         setPacksNotice(`资源包一致性检查通过：后端 ${result.upstream?.length || 0} 个，本地无缺失。`);
       } else {
-        setPacksError(`后端 ${result.upstream?.length || 0} 个资源包，本地缺少 ${missing} 个${extra ? `，本地多出 ${extra} 个` : ''}。`);
+        setPacksError(
+          `后端 ${result.upstream?.length || 0} 个资源包，本地缺少 ${missing} 个${extra ? `，本地多出 ${extra} 个` : ''}。`,
+        );
       }
     } catch (failure) {
       setPacksError(failure.message || '检查资源包一致性失败');
@@ -224,13 +219,16 @@ export default function ProfilesPanel({ status, active }) {
   }
 
   const [limboHost, limboPort] = splitLimbo(profile?.limbo_upstream);
-  const updateLimbo = (host, port) =>
-    profile && updateProfile(profile.id, 'limbo_upstream', `${host}:${port}`);
+  const updateLimbo = (host, port) => profile && updateProfile(profile.id, 'limbo_upstream', `${host}:${port}`);
   const roomTags = roomTagValues(profile?.room_tags);
   const toggleTag = tag => {
     if (!profile) return;
     if (roomTags.includes(tag)) {
-      updateProfile(profile.id, 'room_tags', roomTags.filter(value => value !== tag));
+      updateProfile(
+        profile.id,
+        'room_tags',
+        roomTags.filter(value => value !== tag),
+      );
       return;
     }
     if (roomTags.length >= MAX_ROOM_TAGS) {
@@ -258,7 +256,12 @@ export default function ProfilesPanel({ status, active }) {
               {profiles.length} 个方案 · 每个网易账号选择一个，同一方案可被多个账号共享。
             </Typography>
           </Box>
-          <Stack direction="row" spacing={1} alignItems="center" justifyContent={{ xs: 'space-between', sm: 'flex-end' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            alignItems="center"
+            justifyContent={{ xs: 'space-between', sm: 'flex-end' }}
+          >
             <Button
               variant="contained"
               startIcon={<Add />}
@@ -289,7 +292,11 @@ export default function ProfilesPanel({ status, active }) {
             </Tooltip>
           </Stack>
         </Stack>
-        {running && <Alert severity="info" sx={{ mt: 1.6 }}>有房间运行中，停止全部房间后才能修改配置方案。</Alert>}
+        {running && (
+          <Alert severity="info" sx={{ mt: 1.6 }}>
+            有房间运行中，停止全部房间后才能修改配置方案。
+          </Alert>
+        )}
         {externalChanged && (
           <Alert
             severity="warning"
@@ -303,8 +310,16 @@ export default function ProfilesPanel({ status, active }) {
             服务端配置已在别处更新；当前修改尚未保存。
           </Alert>
         )}
-        {error && <Alert severity="error" sx={{ mt: 1.6 }}>{error}</Alert>}
-        {dirty && <Alert severity="info" variant="outlined" sx={{ mt: 1.6 }}>方案有未保存的修改。</Alert>}
+        {error && (
+          <Alert severity="error" sx={{ mt: 1.6 }}>
+            {error}
+          </Alert>
+        )}
+        {dirty && (
+          <Alert severity="info" variant="outlined" sx={{ mt: 1.6 }}>
+            方案有未保存的修改。
+          </Alert>
+        )}
       </Box>
 
       <Box
@@ -339,7 +354,7 @@ export default function ProfilesPanel({ status, active }) {
                 <ListItemText
                   primary={item.name}
                   secondary={`${item.connection_mode === 'transfer' ? '转服' : '代理'} · ${assignedCount(item.id)} 个账号`}
-                  primaryTypographyProps={{ fontWeight: 750 }}
+                  slotProps={{ primary: { fontWeight: 750 } }}
                 />
               </ListItemButton>
             ))}
@@ -356,9 +371,12 @@ export default function ProfilesPanel({ status, active }) {
             <CardContent sx={{ p: { xs: 2.2, sm: 2.8 } }}>
               <Stack spacing={2.2}>
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="h6" noWrap>{profile.name}</Typography>
+                  <Typography variant="h6" noWrap>
+                    {profile.name}
+                  </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {profile.connection_mode === 'transfer' ? '转服模式' : '代理模式'} · {profile.upstream || '未填写服务器'}
+                    {profile.connection_mode === 'transfer' ? '转服模式' : '代理模式'} ·{' '}
+                    {profile.upstream || '未填写服务器'}
                     {selectedAccounts > 0 ? ` · ${selectedAccounts} 个账号使用` : ' · 暂无账号使用'}
                   </Typography>
                 </Box>
@@ -380,7 +398,7 @@ export default function ProfilesPanel({ status, active }) {
                         disabled={running}
                         required
                         fullWidth
-                        inputProps={{ maxLength: 64 }}
+                        slotProps={{ htmlInput: { maxLength: 64 } }}
                         helperText="用于在账号和仪表盘中识别"
                       />
                       <TextField
@@ -390,7 +408,11 @@ export default function ProfilesPanel({ status, active }) {
                         onChange={event => updateProfile(profile.id, 'connection_mode', event.target.value)}
                         disabled={running}
                         fullWidth
-                        helperText={<FieldHint help="两种方式都要求服务器支持网易协议。CubeDock 不会把网易协议转换成标准 Bedrock。">每个方案可以独立选择</FieldHint>}
+                        helperText={
+                          <FieldHint help="两种方式都要求服务器支持网易协议。CubeDock 不会把网易协议转换成标准 Bedrock。">
+                            每个方案可以独立选择
+                          </FieldHint>
+                        }
                       >
                         <MenuItem value="proxy">代理模式（推荐）</MenuItem>
                         <MenuItem value="transfer">转服模式（先进中转房间）</MenuItem>
@@ -403,7 +425,11 @@ export default function ProfilesPanel({ status, active }) {
                       disabled={running}
                       required
                       fullWidth
-                      helperText={<FieldHint help="服务器必须支持网易协议（RakNet v8）。标准 Bedrock 服务器不能直接用。">IP:端口，例如 127.0.0.1:19132</FieldHint>}
+                      helperText={
+                        <FieldHint help="服务器必须支持网易协议（RakNet v8）。标准 Bedrock 服务器不能直接用。">
+                          IP:端口，例如 127.0.0.1:19132
+                        </FieldHint>
+                      }
                     />
                     {transfer && (
                       <Box sx={grid}>
@@ -413,7 +439,11 @@ export default function ProfilesPanel({ status, active }) {
                           onChange={event => updateLimbo(event.target.value, limboPort)}
                           disabled={running}
                           fullWidth
-                          helperText={<FieldHint help="每个转服方案使用独立端口，不能与其他方案重复。">一般保持 127.0.0.1</FieldHint>}
+                          helperText={
+                            <FieldHint help="每个转服方案使用独立端口，不能与其他方案重复。">
+                              一般保持 127.0.0.1
+                            </FieldHint>
+                          }
                         />
                         <TextField
                           label="中转房间端口"
@@ -422,7 +452,7 @@ export default function ProfilesPanel({ status, active }) {
                           onChange={event => updateLimbo(limboHost, event.target.value)}
                           disabled={running}
                           fullWidth
-                          inputProps={{ min: 1, max: 65535 }}
+                          slotProps={{ htmlInput: { min: 1, max: 65535 } }}
                           helperText="每个转服方案独立监听"
                         />
                       </Box>
@@ -434,8 +464,10 @@ export default function ProfilesPanel({ status, active }) {
                       onChange={event => updateProfile(profile.id, 'lobby_protocol_id', Number(event.target.value))}
                       disabled={running}
                       sx={{ maxWidth: 260 }}
-                      inputProps={{ min: 1, max: 255 }}
-                      helperText={<FieldHint help="默认 43。只有确认客户端或服务器版本变化时才需要改。">默认 43</FieldHint>}
+                      slotProps={{ htmlInput: { min: 1, max: 255 } }}
+                      helperText={
+                        <FieldHint help="默认 43。只有确认客户端或服务器版本变化时才需要改。">默认 43</FieldHint>
+                      }
                     />
                   </Stack>
                 )}
@@ -468,7 +500,10 @@ export default function ProfilesPanel({ status, active }) {
                               label="房间名称"
                               required
                               fullWidth
-                              inputProps={{ ...params.inputProps, maxLength: 40 }}
+                              slotProps={{
+                                ...params.slotProps,
+                                htmlInput: { ...params.slotProps?.htmlInput, maxLength: 40 },
+                              }}
                               helperText={
                                 <FieldHint help="普通账号只能选择内置名称；方块俱乐部/VIP 账号可自定义，自定义名称可能被网易拒绝。">
                                   从下拉栏选择，或直接输入
@@ -514,8 +549,10 @@ export default function ProfilesPanel({ status, active }) {
                         disabled={running}
                         fullWidth
                         autoComplete="off"
-                        inputProps={{ inputMode: 'numeric', maxLength: 6, pattern: '[0-9]*' }}
-                        helperText={<FieldHint help="网易客户端使用 6 位数字密码；留空表示无密码。">6 位数字</FieldHint>}
+                        slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6, pattern: '[0-9]*' } }}
+                        helperText={
+                          <FieldHint help="网易客户端使用 6 位数字密码；留空表示无密码。">6 位数字</FieldHint>
+                        }
                       />
                     </Box>
 
@@ -635,7 +672,13 @@ export default function ProfilesPanel({ status, active }) {
                       <Typography variant="subtitle2">大厅标记</Typography>
                       <Stack direction="row" spacing={0.2} alignItems="center">
                         <FormControlLabel
-                          control={<Switch checked={!!profile.allow_pvp} onChange={event => updateProfile(profile.id, 'allow_pvp', event.target.checked)} disabled={running} />}
+                          control={
+                            <Switch
+                              checked={!!profile.allow_pvp}
+                              onChange={event => updateProfile(profile.id, 'allow_pvp', event.target.checked)}
+                              disabled={running}
+                            />
+                          }
                           label="允许 PvP（大厅标记）"
                         />
                         <HelpTip title="只影响网易房间的 PvP 标记；实际 PvP 规则由后端服务器/存档决定。" />
@@ -648,7 +691,13 @@ export default function ProfilesPanel({ status, active }) {
                     <Box>
                       <Stack direction="row" spacing={0.2} alignItems="center">
                         <FormControlLabel
-                          control={<Switch checked={!!profile.auto_accept_friends} onChange={event => updateProfile(profile.id, 'auto_accept_friends', event.target.checked)} disabled={running} />}
+                          control={
+                            <Switch
+                              checked={!!profile.auto_accept_friends}
+                              onChange={event => updateProfile(profile.id, 'auto_accept_friends', event.target.checked)}
+                              disabled={running}
+                            />
+                          }
                           label="自动同意好友申请"
                         />
                         <HelpTip title="开启「好友可见」时会自动跳过，避免陌生人通过好友申请进入房间。" />
@@ -669,7 +718,11 @@ export default function ProfilesPanel({ status, active }) {
                           disabled={running}
                           required
                           fullWidth
-                          helperText={<FieldHint help="一般保持 1.21.130.0。只有网易更新客户端、确认版本变化后才需要改。">当前为 1.21.130.0</FieldHint>}
+                          helperText={
+                            <FieldHint help="一般保持 1.21.130.0。只有网易更新客户端、确认版本变化后才需要改。">
+                              当前为 1.21.130.0
+                            </FieldHint>
+                          }
                         />
                         <TextField
                           label="掉线重试间隔（秒）"
@@ -678,7 +731,7 @@ export default function ProfilesPanel({ status, active }) {
                           onChange={event => updateProfile(profile.id, 'retry_seconds', Number(event.target.value))}
                           disabled={running}
                           fullWidth
-                          inputProps={{ min: 5, max: 300 }}
+                          slotProps={{ htmlInput: { min: 5, max: 300 } }}
                           helperText={<FieldHint help="房间掉线后等待多久重连，默认 10 秒。">5–300 秒</FieldHint>}
                         />
                       </Box>
@@ -686,8 +739,8 @@ export default function ProfilesPanel({ status, active }) {
                   </Stack>
                 )}
 
-                {tab === 2 && (
-                  transfer ? (
+                {tab === 2 &&
+                  (transfer ? (
                     <Stack spacing={2.2}>
                       <TextField
                         label="资源包目录"
@@ -695,21 +748,42 @@ export default function ProfilesPanel({ status, active }) {
                         onChange={event => updateProfile(profile.id, 'limbo_packs_dir', event.target.value)}
                         disabled={running}
                         fullWidth
-                        helperText={<FieldHint help="留空时使用数据目录下 packs/<方案ID>/，避免不同服务器的资源包混在一起。">留空时按方案自动创建</FieldHint>}
+                        helperText={
+                          <FieldHint help="留空时使用数据目录下 packs/<方案ID>/，避免不同服务器的资源包混在一起。">
+                            留空时按方案自动创建
+                          </FieldHint>
+                        }
                       />
                       <Stack direction="row" spacing={0.2} alignItems="center">
                         <FormControlLabel
-                          control={<Switch checked={!!profile.limbo_auto_pull_packs} onChange={event => updateProfile(profile.id, 'limbo_auto_pull_packs', event.target.checked)} disabled={running} />}
+                          control={
+                            <Switch
+                              checked={!!profile.limbo_auto_pull_packs}
+                              onChange={event =>
+                                updateProfile(profile.id, 'limbo_auto_pull_packs', event.target.checked)
+                              }
+                              disabled={running}
+                            />
+                          }
                           label="开房时自动从服务器拉取资源包"
                         />
                         <HelpTip title="关闭后只使用本地资源包；可以随时在下方手动拉取。自动拉取失败不会阻止开房。" />
                       </Stack>
                       <Divider />
-                      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1.5} flexWrap="wrap" useFlexGap>
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="flex-start"
+                        spacing={1.5}
+                        flexWrap="wrap"
+                        useFlexGap
+                      >
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="subtitle2" color="text.secondary">本地资源包</Typography>
+                          <Typography variant="subtitle2" color="text.secondary">
+                            本地资源包
+                          </Typography>
                           <Typography variant="caption" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
-                            目录：{packs?.dir || (profile.limbo_packs_dir || '保存后自动生成')}
+                            目录：{packs?.dir || profile.limbo_packs_dir || '保存后自动生成'}
                           </Typography>
                         </Box>
                         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
@@ -757,7 +831,11 @@ export default function ProfilesPanel({ status, active }) {
                           )}
                         </Stack>
                       </Stack>
-                      {dirty && <Alert severity="info" variant="outlined">请先保存方案，再拉取或刷新资源包。</Alert>}
+                      {dirty && (
+                        <Alert severity="info" variant="outlined">
+                          请先保存方案，再拉取或刷新资源包。
+                        </Alert>
+                      )}
                       {packChecking && <Alert severity="info">正在登录后端服探测资源包列表…</Alert>}
                       {packsError && <Alert severity="error">{packsError}</Alert>}
                       {packsNotice && <Alert severity="success">{packsNotice}</Alert>}
@@ -765,7 +843,11 @@ export default function ProfilesPanel({ status, active }) {
                         <Alert severity="warning">
                           缺少的后端资源包：
                           {packCheck.missing.slice(0, 5).map(pack => (
-                            <Box component="span" key={`${pack.uuid}-${pack.version}`} sx={{ display: 'block', mt: 0.5 }}>
+                            <Box
+                              component="span"
+                              key={`${pack.uuid}-${pack.version}`}
+                              sx={{ display: 'block', mt: 0.5 }}
+                            >
                               {pack.uuid} · v{pack.version || '—'}
                             </Box>
                           ))}
@@ -777,7 +859,9 @@ export default function ProfilesPanel({ status, active }) {
                         </Alert>
                       )}
                       {packs && packs.packs?.length === 0 && (
-                        <Typography variant="body2" color="text.secondary">目录中没有资源包。</Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          目录中没有资源包。
+                        </Typography>
                       )}
                       {packs && packs.packs?.length > 0 && (
                         <Stack spacing={0}>
@@ -785,9 +869,14 @@ export default function ProfilesPanel({ status, active }) {
                             <Box key={pack.file} sx={{ py: 1, borderTop: 1, borderColor: 'divider' }}>
                               <Typography variant="body2">{pack.name}</Typography>
                               <Typography variant="caption" color="text.secondary">
-                                {pack.file} · {pack.uuid || '无 UUID'} · v{pack.version || '—'} · {formatBytes(pack.size)}
+                                {pack.file} · {pack.uuid || '无 UUID'} · v{pack.version || '—'} ·{' '}
+                                {formatBytes(pack.size)}
                               </Typography>
-                              {pack.error && <Typography variant="caption" color="error" display="block">{pack.error}</Typography>}
+                              {pack.error && (
+                                <Typography variant="caption" color="error" display="block">
+                                  {pack.error}
+                                </Typography>
+                              )}
                             </Box>
                           ))}
                         </Stack>
@@ -795,11 +884,10 @@ export default function ProfilesPanel({ status, active }) {
                     </Stack>
                   ) : (
                     <Alert severity="info">代理模式不使用本地资源包。切换到转服模式后再配置。</Alert>
-                  )
-                )}
+                  ))}
 
-                {tab === 3 && (
-                  transfer ? (
+                {tab === 3 &&
+                  (transfer ? (
                     <Stack spacing={2.2}>
                       <Box sx={grid}>
                         <TextField
@@ -835,8 +923,7 @@ export default function ProfilesPanel({ status, active }) {
                     </Stack>
                   ) : (
                     <Alert severity="info">提示页面只在中转房间使用。代理模式不需要配置。</Alert>
-                  )
-                )}
+                  ))}
 
                 <Stack direction="row" justifyContent="flex-end" spacing={1}>
                   {dirty && (

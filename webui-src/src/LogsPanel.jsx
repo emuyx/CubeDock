@@ -186,9 +186,7 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
       notify('当前筛选结果没有日志可导出', 'warning');
       return;
     }
-    const text = filtered
-      .map(event => `${event.time} [${event.source || '系统'}] ${event.message}`)
-      .join('\n');
+    const text = filtered.map(event => `${event.time} [${event.source || '系统'}] ${event.message}`).join('\n');
     downloadText(`cubedock-logs-${timestamp()}.txt`, text);
     notify('当前筛选日志已导出', 'success');
   };
@@ -240,7 +238,13 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
         >
           <FormControlLabel
             sx={controlLabelSx}
-            control={<Switch checked={debugEnabled} disabled={debugBusy} onChange={event => toggleDebug(event.target.checked)} />}
+            control={
+              <Switch
+                checked={debugEnabled}
+                disabled={debugBusy}
+                onChange={event => toggleDebug(event.target.checked)}
+              />
+            }
             label="Debug 详细日志"
           />
           <FormControlLabel
