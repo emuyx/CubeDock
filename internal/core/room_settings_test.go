@@ -43,7 +43,8 @@ func TestUpdateRoomSettingsAppliesTemporarily(t *testing.T) {
 		MinLevel:     15,
 		MaxPlayers:   8,
 		FriendsOnly:  true,
-		AllowPvP:     false,
+		// Kept for API compatibility but ignored: CHANGE_ROOMINFO has no PvP.
+		AllowPvP: false,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -67,14 +68,17 @@ func TestUpdateRoomSettingsAppliesTemporarily(t *testing.T) {
 	if stored := manager.cfg.Profiles[0]; stored.RoomName != beforeProfile.RoomName ||
 		stored.RoomPassword != beforeProfile.RoomPassword ||
 		stored.MinLevel != beforeProfile.MinLevel || stored.MaxPlayers != beforeProfile.MaxPlayers ||
-		stored.FriendsOnly != beforeProfile.FriendsOnly || stored.AllowPvP != beforeProfile.AllowPvP ||
+		stored.FriendsOnly != beforeProfile.FriendsOnly ||
 		len(stored.RoomTags) != len(beforeProfile.RoomTags) {
 		t.Fatalf("config profile changed: %+v", stored)
 	}
 	// The room runtime and status carry the temporary override.
 	if runtime.profile.RoomName != "新的房间" || runtime.profile.MaxPlayers != 8 ||
-		!runtime.profile.FriendsOnly || runtime.profile.AllowPvP {
+		!runtime.profile.FriendsOnly {
 		t.Fatalf("runtime profile = %+v", runtime.profile)
+	}
+	if runtime.profile.AllowPvP != beforeProfile.AllowPvP {
+		t.Fatalf("PvP changed online: %+v, want %v", runtime.profile.AllowPvP, beforeProfile.AllowPvP)
 	}
 	snapshot := manager.Snapshot()
 	if len(snapshot.Rooms) != 1 || snapshot.Rooms[0].Settings == nil {

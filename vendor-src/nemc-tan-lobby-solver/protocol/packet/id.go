@@ -12,18 +12,19 @@ const (
 	_
 	_
 	IDTanChangeRoomPrivacyRequest // TODO
-	IDTanExtendWhiteListRequest   // TODO
-	IDTanShrinkWhiteListRequest   // TODO
+	IDTanExtendWhiteListRequest
+	IDTanShrinkWhiteListRequest
 	IDTanSetTagListRequest
-	IDChangeRoomInfoRequest // TODO
+	IDChangeRoomInfoRequest
 	_
 	_
 	_
 	_
 	_
 	_
-	IDTanSetRoomDisplayModListRequest // TODO
-	IDTanUpdateRoomPerformance        // TODO
+	IDTanSetRoomDisplayModListRequest
+	IDTanUpdateRoomPerformance
+	IDTanReportEnterGame
 )
 
 // Server -> Client
@@ -41,14 +42,14 @@ const (
 	_
 	_
 	IDTanSetTagListResponse
-	IDChangeRoomInfoResponse // TODO
+	IDChangeRoomInfoResponse
 	_
 	_
 	_
 	_
 	_
 	_
-	IDTanSetRoomDisplayModListResponse // TODO
+	IDTanSetRoomDisplayModListResponse
 )
 
 // Client <-> Server

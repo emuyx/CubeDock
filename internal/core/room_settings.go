@@ -10,8 +10,10 @@ import (
 	"github.com/emuyx/cubedock/internal/room"
 )
 
-// RoomSettings are the online-editable fields of one hosted room. Name and
-// game type are fixed at creation and intentionally absent.
+// RoomSettings are the online-editable fields of one hosted room. Name, game
+// type and PvP cannot be changed online: TanLobby's CHANGE_ROOMINFO packet has
+// no PvP field, so the PvP lobby marker only comes from the profile when the
+// room is created.
 type RoomSettings struct {
 	RoomName     string  `json:"room_name"`
 	RoomPassword string  `json:"room_password"`
@@ -19,7 +21,10 @@ type RoomSettings struct {
 	MinLevel     uint32  `json:"min_level"`
 	MaxPlayers   int     `json:"max_players"`
 	FriendsOnly  bool    `json:"friends_only"`
-	AllowPvP     bool    `json:"allow_pvp"`
+	// AllowPvP is accepted for compatibility with consoles built before the
+	// PvP semantics fix, but it is intentionally ignored: TanLobby's online
+	// edit packet has no PvP field.
+	AllowPvP bool `json:"allow_pvp,omitempty"`
 }
 
 // ConfigRevision returns the current configuration revision.
@@ -101,7 +106,8 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		current.profile.MinLevel = settings.MinLevel
 		current.profile.MaxPlayers = settings.MaxPlayers
 		current.profile.FriendsOnly = settings.FriendsOnly
-		current.profile.AllowPvP = settings.AllowPvP
+		// PvP is a creation-time marker (TanCreateRoomRequest.PvP) and is not
+		// part of CHANGE_ROOMINFO, so it deliberately keeps the profile value.
 	}
 	m.syncRoomsLocked()
 	if index >= 0 && index < len(m.status.Rooms) {

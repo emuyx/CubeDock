@@ -89,6 +89,12 @@ func (h *Host) controlLoop() {
 			if h.trace != nil {
 				h.trace("房间控制节点已确认踢出请求")
 			}
+		case *packet.TanSetRoomDisplayModListResponse:
+			// Normally consumed by dispatchPending; this case only catches a
+			// response that arrived after its caller timed out.
+			if event.ErrorCode != 0 && h.trace != nil {
+				h.trace(fmt.Sprintf("设置房间展示组件失败，错误码 %d", event.ErrorCode))
+			}
 		case nil:
 		default:
 			if h.trace != nil {

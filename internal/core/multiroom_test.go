@@ -22,12 +22,15 @@ import (
 // fakeRoomHost blocks Accept until Close, which is enough to exercise the
 // manager's startup, supervision and shutdown paths without NetEase.
 type fakeRoomHost struct {
-	id      uint32
-	done    chan struct{}
-	once    sync.Once
-	closed  atomic.Int32
-	kicked  atomic.Uint32
-	members []room.RoomMember
+	id           uint32
+	done         chan struct{}
+	once         sync.Once
+	closed       atomic.Int32
+	kicked       atomic.Uint32
+	members      []room.RoomMember
+	enterReports atomic.Int32
+	perfReports  atomic.Int32
+	modLists     atomic.Int32
 }
 
 func newFakeRoomHost(id uint32) *fakeRoomHost {
@@ -47,6 +50,21 @@ func (h *fakeRoomHost) KickPlayer(playerID uint32) error {
 	return nil
 }
 func (h *fakeRoomHost) RoomMembers() []room.RoomMember { return h.members }
+
+func (h *fakeRoomHost) ReportEnterGame() error {
+	h.enterReports.Add(1)
+	return nil
+}
+
+func (h *fakeRoomHost) UpdatePerformance(uint8, uint8) error {
+	h.perfReports.Add(1)
+	return nil
+}
+
+func (h *fakeRoomHost) SetDisplayModList(context.Context, []uint64) error {
+	h.modLists.Add(1)
+	return nil
+}
 
 func addTestAccounts(t *testing.T, manager *Manager, count int) {
 	t.Helper()
@@ -145,6 +163,18 @@ func TestManagerSupervisesSixteenRooms(t *testing.T) {
 		}
 	}
 	openedMu.Unlock()
+	// serveRoom registers the room report and the display mod list after the
+	// status flips to online, so wait for both.
+	waitFor(t, 5*time.Second, func() bool {
+		openedMu.Lock()
+		defer openedMu.Unlock()
+		for _, host := range opened {
+			if host.enterReports.Load() != 1 || host.modLists.Load() != 1 {
+				return false
+			}
+		}
+		return true
+	}, "room stats were not reported for every room")
 
 	manager.Stop()
 	waitForStop(t, manager)

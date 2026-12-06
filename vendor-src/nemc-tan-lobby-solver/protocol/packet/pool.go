@@ -7,16 +7,19 @@ type Pool map[uint16]Packet
 // Packets may be retrieved from it simply by indexing it with the packet ID.
 func NewClientPool() Pool {
 	return map[uint16]Packet{
-		IDTanLoginRequest:           &TanLoginRequest{},
-		IDTanCreateRoomRequest:      &TanCreateRoomRequest{},
-		IDTanEnterRoomRequest:       &TanEnterRoomRequest{},
-		IDTanLeaveRoomRequest:       &TanLeaveRoomRequest{},
-		IDTanKickOutRequest:         &TanKickOutRequest{},
-		IDTanNotifyServerReady:      &TanNotifyServerReady{},
-		IDTanSetTagListRequest:      &TanSetTagListRequest{},
-		IDTanExtendWhiteListRequest: &TanExtendWhitelistRequest{},
-		IDTanShrinkWhiteListRequest: &TanShrinkWhitelistRequest{},
-		IDChangeRoomInfoRequest:     &TanChangeRoomInfoRequest{},
+		IDTanLoginRequest:                 &TanLoginRequest{},
+		IDTanCreateRoomRequest:            &TanCreateRoomRequest{},
+		IDTanEnterRoomRequest:             &TanEnterRoomRequest{},
+		IDTanLeaveRoomRequest:             &TanLeaveRoomRequest{},
+		IDTanKickOutRequest:               &TanKickOutRequest{},
+		IDTanNotifyServerReady:            &TanNotifyServerReady{},
+		IDTanSetTagListRequest:            &TanSetTagListRequest{},
+		IDTanExtendWhiteListRequest:       &TanExtendWhitelistRequest{},
+		IDTanShrinkWhiteListRequest:       &TanShrinkWhitelistRequest{},
+		IDChangeRoomInfoRequest:           &TanChangeRoomInfoRequest{},
+		IDTanSetRoomDisplayModListRequest: &TanSetRoomDisplayModListRequest{},
+		IDTanUpdateRoomPerformance:        &TanUpdateRoomPerformance{},
+		IDTanReportEnterGame:              &TanReportEnterGameRequest{},
 	}
 }
 
@@ -24,14 +27,15 @@ func NewClientPool() Pool {
 // Packets may be retrieved from it simply by indexing it with the packet ID.
 func NewServerPool() Pool {
 	return map[uint16]Packet{
-		IDTanLoginResponse:       &TanLoginResponse{},
-		IDTanCreateRoomResponse:  &TanCreateRoomResponse{},
-		IDTanEnterRoomResponse:   &TanEnterRoomResponse{},
-		IDTanNewGuestResponse:    &TanNewGuestResponse{},
-		IDTanLeaveRoomResponse:   &TanLeaveRoomResponse{},
-		IDTanKickOutResponse:     &TanKickOutResponse{},
-		IDTanNotifyServerReady:   &TanNotifyServerReady{},
-		IDTanSetTagListResponse:  &TanSetTagListResponse{},
-		IDChangeRoomInfoResponse: &TanChangeRoomInfoResponse{},
+		IDTanLoginResponse:                 &TanLoginResponse{},
+		IDTanCreateRoomResponse:            &TanCreateRoomResponse{},
+		IDTanEnterRoomResponse:             &TanEnterRoomResponse{},
+		IDTanNewGuestResponse:              &TanNewGuestResponse{},
+		IDTanLeaveRoomResponse:             &TanLeaveRoomResponse{},
+		IDTanKickOutResponse:               &TanKickOutResponse{},
+		IDTanNotifyServerReady:             &TanNotifyServerReady{},
+		IDTanSetTagListResponse:            &TanSetTagListResponse{},
+		IDChangeRoomInfoResponse:           &TanChangeRoomInfoResponse{},
+		IDTanSetRoomDisplayModListResponse: &TanSetRoomDisplayModListResponse{},
 	}
 }

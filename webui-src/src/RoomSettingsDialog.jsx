@@ -14,6 +14,7 @@ import {
   Switch,
   TextField,
   Tooltip,
+  Typography,
 } from '@mui/material';
 import { Casino } from '@mui/icons-material';
 import Stack from './Stack.jsx';
@@ -27,7 +28,6 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
   const [minLevel, setMinLevel] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(10);
   const [friendsOnly, setFriendsOnly] = useState(false);
-  const [allowPvP, setAllowPvP] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,7 +41,6 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
     setMinLevel(source.min_level ?? 0);
     setMaxPlayers(source.max_players ?? 10);
     setFriendsOnly(!!source.friends_only);
-    setAllowPvP(!!source.allow_pvp);
     setError('');
     // Only seed the form when it opens. The dashboard refreshes the profile
     // object every few seconds; depending on `profile` here would overwrite
@@ -76,7 +75,6 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
           min_level: Number(minLevel) || 0,
           max_players: players,
           friends_only: friendsOnly,
-          allow_pvp: allowPvP,
         },
         account,
       );
@@ -171,10 +169,16 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
             control={<Switch checked={friendsOnly} onChange={event => setFriendsOnly(event.target.checked)} />}
             label="仅好友可见"
           />
-          <FormControlLabel
-            control={<Switch checked={allowPvP} onChange={event => setAllowPvP(event.target.checked)} />}
-            label="允许 PVP"
-          />
+          <Box>
+            <FormControlLabel
+              control={<Switch checked={!!profile?.allow_pvp} disabled />}
+              label="允许 PVP（创建房间时生效）"
+            />
+            <Typography variant="caption" color="text.secondary" component="p">
+              PvP 是开房时写入的大厅标记，在线修改协议不支持。需要更改请停止房间，
+              在「配置方案」里修改后重新启动。
+            </Typography>
+          </Box>
           {error && <Alert severity="error">{error}</Alert>}
         </Stack>
       </DialogContent>

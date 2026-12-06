@@ -529,6 +529,8 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 			status.RetryAt = ""
 			status.Attempts = 0
 			status.LastError = ""
+			status.OwnerPing = 0
+			status.PerfLv = 0
 			status.Settings = nil
 		}
 		var idle, replacement chan struct{}
@@ -755,6 +757,24 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		delete(s.friendSessions, index)
 		s.manager.mu.Unlock()
 	}()
+
+	// Keep the official lobby card fresh. REPORT_ENTER_GAME records that this
+	// room really opened (host side counts, per the official client), and the
+	// display mod list is cleared because CubeDock rooms load no components.
+	var stats roomStatsHost
+	if candidate, ok := host.(roomStatsHost); ok {
+		stats = candidate
+		if err := stats.ReportEnterGame(); err != nil {
+			rl.debug("上报房间进服记录失败：" + err.Error())
+		}
+		go func() {
+			modCtx, cancel := context.WithTimeout(sessionCtx, 10*time.Second)
+			defer cancel()
+			if err := stats.SetDisplayModList(modCtx, nil); err != nil && sessionCtx.Err() == nil {
+				rl.debug("更新房间展示组件列表失败：" + err.Error())
+			}
+		}()
+	}
 
 	friendsDone := make(chan struct{})
 	go func() {
@@ -985,6 +1005,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	}()
 
 	upstreamOnline := true
+	var lastPerformance time.Time
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -999,7 +1020,9 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 			cancel()
 			return fmt.Errorf("WebRTC 信令断开: %w", err)
 		case <-ticker.C:
+			pingStarted := time.Now()
 			version, pingErr := s.manager.ping(sessionCtx, profile)
+			pingRTT := time.Since(pingStarted)
 			online := pingErr == nil
 			if online != upstreamOnline {
 				if online {
@@ -1019,6 +1042,19 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 					status.Phase = "upstream_offline"
 				}
 			})
+			if stats != nil && time.Since(lastPerformance) >= performanceReportInterval {
+				level := ownerPingLevel(pingErr, pingRTT)
+				if err := stats.UpdatePerformance(level, mapPerfNoData); err != nil {
+					rl.debug("上报房间性能失败：" + err.Error())
+				} else {
+					rl.debug(fmt.Sprintf("已上报房间性能：ping 等级 %d，地图性能无数据", level))
+				}
+				s.manager.updateRoom(index, func(status *RoomStatus) {
+					status.OwnerPing = level
+					status.PerfLv = mapPerfNoData
+				})
+				lastPerformance = time.Now()
+			}
 		}
 	}
 }

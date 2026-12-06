@@ -54,6 +54,10 @@ type RoomStatus struct {
 	RetryAt         string `json:"retry_at"`
 	Attempts        int    `json:"attempts"`
 	LastError       string `json:"last_error"`
+	// OwnerPing / PerfLv mirror the levels last reported to the transfer node
+	// for the official lobby card. 0 means no report has been sent yet.
+	OwnerPing uint8 `json:"owner_ping,omitempty"`
+	PerfLv    uint8 `json:"perf_lv,omitempty"`
 	// Settings holds temporary online edits for this room instance. They are
 	// not written to config.json; a restart falls back to the profile.
 	Settings *RoomSettings `json:"settings,omitempty"`
