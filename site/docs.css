@@ -496,6 +496,11 @@
   }
 }
 
+.docs-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 @media (max-width: 720px) {
   .docs-mobilebar {
     top: 62px;

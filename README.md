@@ -29,12 +29,14 @@
 
 ## 第一次使用
 
-1. 去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的压缩包，解压。
-2. Windows 双击 `CubeDock.exe`；Linux / macOS 在终端运行解压出的程序，必要时先 `chmod +x`。Android 版安装后首次启动同样在 App 内创建管理员，见下文「手机 App（Android）」。
+1. 去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包。
+2. Windows 双击 `CubeDock.exe`；Linux / macOS 在终端运行解压出的程序，必要时先 `chmod +x`；Android 安装与手机架构匹配的 APK（真机一般选 arm64）。第一次启动都会创建管理员。
 3. 浏览器打开控制台（一般会自动打开，默认 `http://127.0.0.1:18321/`），第一次会让你创建管理员密码。
 4. 按页面向导填服务器地址、登录网易账号、启动房间。手机在网易版 Minecraft 的「本地联机」里搜索房间号就能进。
 
-> v0.4.5 稳定版在交互式终端里提供字符版控制台（TUI）；`main` 开发版已移除 TUI，改用非交互式 CLI（`cubedock status`、`rooms`、`logs`、`accounts`、`config`、`diagnostics`、`backup` 等）。浏览器控制台始终可用；v0.4.5 的 TUI 与浏览器操作同一套房间。稳定的 TUI 说明见[使用文档的终端控制台部分](https://emuyx.github.io/CubeDock/docs.html#tui)。
+> 桌面端和 Android 版共用同一套引擎、账号、配置和房间逻辑。Android 使用 Keystore 保存凭据、系统文件选择器导入资源包，并通过前台服务在锁屏/后台保持运行。
+>
+> 控制台以浏览器为主。`main` 开发版同时提供非交互式 CLI（`cubedock status`、`rooms`、`logs`、`accounts`、`config`、`diagnostics`、`backup` 等）；旧版 TUI 已在 v0.5.x 移除。
 
 更细的步骤在 [使用文档](https://emuyx.github.io/CubeDock/docs.html)。第一次用不用着急，慢慢来 (｡•ᴗ•｡)
 
@@ -48,18 +50,6 @@
 
 拿不准就先用代理模式，之后在「配置方案」里随时能改。
 
-## 手机 App（Android）
-
-Android 版是原生外壳 + 内嵌引擎 + 复用同一套 WebUI，不是另写一套逻辑：
-
-- 同一套账号、配置和房间逻辑；手机上也能登录、开房、进服
-- Android Keystore 保存登录凭据；系统文件选择器导入资源包
-- 前台服务 + 通知栏停止，锁屏/后台继续保活
-
-当前是预览阶段：源码在 `android/`，构建说明见
-[android/README.md](android/README.md)。需要 JDK 21、Android SDK/NDK、
-gomobile 和 Gradle 8.12；构建好的 APK 会随后续 Release 提供。
-
 ## 常见问题
 
 - **标准 BDS 能直接用吗？** 不能，服务器要原生支持网易 RakNet v8；两种模式都一样。
@@ -67,7 +57,6 @@ gomobile 和 Gradle 8.12；构建好的 APK 会随后续 Release 提供。
 - **玩家进来就断？** 先检查服务器协议、版本和资源包；转服模式还要确认玩家能直连服务器。
 - **控制台打不开 / 忘记密码？** 默认 `http://127.0.0.1:18321/`；忘记密码就停止程序、备份数据目录、删除 `admin.json`，重启后重新创建。
 - **一个账号能开几个房间？** 一个账号一间房；多开几个账号就能多开几间。
-- **Android 版怎么装？** 从 `main` 的 GitHub Actions 测试版构建下载与手机架构匹配的 APK（真机一般选 arm64），或按 `android/README.md` 自行构建；首次启动在 App 内创建管理员，登录和开房与桌面一致。
 - **数据安全吗？** 凭证保存在本机数据目录，Windows 用 DPAPI，Android 用 Keystore，其他平台用 `0600` 权限。密码默认不保存；可选保存到 `account-passwords.dat`，同样受本机保护。不要把这些文件发给别人。
 
 更多问题可以看 [文档的故障排查](https://emuyx.github.io/CubeDock/docs.html#troubleshooting) 或控制台里的「常见问题」页。先别急 (・∀・)
@@ -128,9 +117,8 @@ Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.h
 | 多账号 / 多房间并发 | ✅ 多个真实 4399 账号同时开房 45 秒，0 掉线 |
 | 互通版 / 网易手游 / 4399 手游登录 | ✅ 真机验证登录、开房、进服 |
 | 配置方案 + 账号仪表盘 + 房间管理 | ✅ 实机验证 |
-| Android 原生 App（arm64 / x86_64） | 🚧 预览：arm64 真机登录/开房/进房、Keystore、SAF 导入、后台保活已验证 |
-| Android 正式 APK / AAB | ⏳ 随后续 Release 提供 |
-| 终端界面 | ℹ️ v0.4.5 稳定版包含 TUI；`main` 已移除 TUI，改用 CLI |
+| 平台 | ✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名构建已就绪） |
+| 命令行 | ✅ `main` 提供非交互式 CLI；旧版 TUI 已移除 |
 | 房间玩家区分 / 自动刷新 / 头像 / 二维码 / 保活 / 本地密码 | ✅ 本地测试与 demo 验证 |
 | 加密 / 动态资源包 | 🚧 暂不支持 |
 | Linux WSL2（test/vet/race/构建/运行时冒烟） | ✅ 通过 |
