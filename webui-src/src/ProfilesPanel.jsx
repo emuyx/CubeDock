@@ -36,6 +36,7 @@ import {
   RestartAlt,
   Save,
   Tune,
+  UploadFile,
 } from '@mui/icons-material';
 import { getPacks, refreshPacks } from './api.js';
 import { roomTagValues } from './util.js';
@@ -144,6 +145,13 @@ export default function ProfilesPanel({ status, active }) {
       setPacksBusy(false);
     }
   };
+
+  useEffect(() => {
+    window.cubedockPacksChanged = () => loadPacks();
+    return () => {
+      delete window.cubedockPacksChanged;
+    };
+  }, [profile?.id, dirty]);
 
   const pullPacks = async () => {
     if (!profile || dirty) return;
@@ -716,6 +724,18 @@ export default function ProfilesPanel({ status, active }) {
                           >
                             {packsBusy ? '刷新中…' : '刷新列表'}
                           </Button>
+                          {window.CubeDockNative?.importPacks && (
+                            <Button
+                              type="button"
+                              size="small"
+                              variant="outlined"
+                              startIcon={<UploadFile />}
+                              onClick={() => window.CubeDockNative.importPacks(profile.id)}
+                              disabled={dirty || packsBusy || packsRefreshing}
+                            >
+                              从手机导入
+                            </Button>
+                          )}
                         </Stack>
                       </Stack>
                       {dirty && <Alert severity="info" variant="outlined">请先保存方案，再拉取或刷新资源包。</Alert>}

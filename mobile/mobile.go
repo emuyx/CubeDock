@@ -18,12 +18,29 @@ import (
 	"time"
 
 	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/core"
 	"github.com/emuyx/cubedock/internal/engine"
 	"github.com/emuyx/cubedock/internal/platform"
 	"github.com/emuyx/cubedock/internal/server"
 )
 
 const preferredPort = 18321
+
+// SecretStore mirrors platform.SecretStore for the gomobile boundary. Android
+// implements it with Keystore-backed AES-GCM.
+type SecretStore interface {
+	Save(path, value string) error
+	Load(path string) (string, error)
+	Description() string
+}
+
+type secretStoreAdapter struct {
+	store SecretStore
+}
+
+func (a secretStoreAdapter) Save(path, value string) error    { return a.store.Save(path, value) }
+func (a secretStoreAdapter) Load(path string) (string, error) { return a.store.Load(path) }
+func (a secretStoreAdapter) Description() string              { return a.store.Description() }
 
 type runtimeState struct {
 	engine   *engine.Engine
@@ -54,6 +71,20 @@ func setLastErr(err error) {
 // configJSON may be empty to load or create <dataDir>/config.json. logDir may
 // be empty to use <dataDir>/logs.
 func Start(dataDir, logDir, configJSON, version string) error {
+	return start(dataDir, logDir, configJSON, version, nil)
+}
+
+// StartWithSecretStore boots the engine with a host-provided credential store.
+// Android passes a Keystore-backed implementation; Start keeps the desktop
+// 0600 fallback for host-side tests.
+func StartWithSecretStore(dataDir, logDir, configJSON, version string, store SecretStore) error {
+	if store == nil {
+		return Start(dataDir, logDir, configJSON, version)
+	}
+	return start(dataDir, logDir, configJSON, version, store)
+}
+
+func start(dataDir, logDir, configJSON, version string, store SecretStore) error {
 	actions.Lock()
 	defer actions.Unlock()
 
@@ -92,7 +123,10 @@ func Start(dataDir, logDir, configJSON, version string) error {
 	// actual random loopback port so the WebView's requests are accepted.
 	cfg.WebPort = port
 
-	secrets := platform.DesktopSecret{}
+	var secrets platform.SecretStore = platform.DesktopSecret{}
+	if store != nil {
+		secrets = secretStoreAdapter{store}
+	}
 	// Android has no user cache directory guaranteed; keep the process lock
 	// files inside the app data directory instead.
 	locker := platform.DesktopLocker{Dir: filepath.Join(dataDir, "sessions")}
@@ -150,6 +184,13 @@ func Start(dataDir, logDir, configJSON, version string) error {
 	}
 	lastErr = ""
 	mu.Unlock()
+	if cfg.AutoStart {
+		go func() {
+			if startErr := eng.Start(); startErr != nil {
+				eng.Record("系统", startErr.Error())
+			}
+		}()
+	}
 	return nil
 }
 
@@ -214,6 +255,22 @@ func Port() int {
 		return 0
 	}
 	return current.port
+}
+
+// PackDir returns the profile's resource-pack directory while the engine is
+// running. The Android SAF importer copies selected files here.
+func PackDir(profileID string) string {
+	mu.Lock()
+	state := current
+	mu.Unlock()
+	if state == nil || state.engine == nil {
+		return ""
+	}
+	profile, ok := state.engine.Snapshot().Config.Profile(profileID)
+	if !ok {
+		return ""
+	}
+	return core.ProfilePacksDir(state.engine.Dir(), profile)
 }
 
 // StatusJSON returns the engine snapshot as JSON. It returns a small error

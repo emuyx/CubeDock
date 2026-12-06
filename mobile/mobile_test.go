@@ -6,9 +6,51 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+type memorySecretStore struct {
+	mu    sync.Mutex
+	data  map[string]string
+	loads int
+}
+
+func (m *memorySecretStore) Save(path, value string) error {
+	m.mu.Lock()
+	m.data[path] = value
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *memorySecretStore) Load(path string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.loads++
+	return m.data[path], nil
+}
+
+func (m *memorySecretStore) Description() string { return "memory" }
+
+func TestStartWithSecretStore(t *testing.T) {
+	dir := t.TempDir()
+	store := &memorySecretStore{
+		data: map[string]string{
+			filepath.Join(dir, "room-tokens.dat"): `["token-a"]`,
+		},
+	}
+	if err := StartWithSecretStore(dir, "", "", "test", store); err != nil {
+		t.Fatalf("StartWithSecretStore: %v", err)
+	}
+	t.Cleanup(func() { _ = Stop() })
+	if store.loads == 0 {
+		t.Fatal("credential store was not used")
+	}
+	if status := StatusJSON(); !strings.Contains(status, `"token_count":1`) {
+		t.Fatalf("token loaded through store not visible: %s", status)
+	}
+}
 
 func TestStartServesConsoleAndStops(t *testing.T) {
 	dir := t.TempDir()

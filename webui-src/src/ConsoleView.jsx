@@ -55,21 +55,18 @@ function Brand() {
   return (
     <Stack direction="row" spacing={1.2} alignItems="center">
       <Box
+        component="img"
+        src="/icon.svg"
+        alt=""
+        draggable={false}
         sx={{
           width: 36,
           height: 36,
           borderRadius: 2.5,
-          display: 'grid',
-          placeItems: 'center',
-          background: `linear-gradient(135deg, ${theme.palette.primary.light}, #c6b4ff 55%, ${theme.palette.secondary.light})`,
-          color: '#2b1621',
-          fontWeight: 900,
-          fontSize: 18,
+          flexShrink: 0,
           boxShadow: '0 8px 24px rgba(198,180,255,.35)',
         }}
-      >
-        C
-      </Box>
+      />
       <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
         <Typography fontWeight={850} lineHeight={1.1}>
           Cube<span style={{ color: theme.palette.primary.main }}>Dock</span>

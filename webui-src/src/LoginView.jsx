@@ -153,21 +153,18 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
           <Stack spacing={3.2}>
             <Stack direction="row" spacing={1.6} alignItems="center">
               <Box
+                component="img"
+                src="/icon.svg"
+                alt=""
+                draggable={false}
                 sx={{
                   width: 46,
                   height: 46,
                   borderRadius: 3,
-                  display: 'grid',
-                  placeItems: 'center',
-                  background: 'linear-gradient(135deg,#ffb7d0,#c6b4ff 55%,#9be8d8)',
-                  color: '#2b1621',
-                  fontWeight: 900,
-                  fontSize: 23,
+                  flexShrink: 0,
                   boxShadow: '0 10px 30px rgba(198,180,255,.35)',
                 }}
-              >
-                C
-              </Box>
+              />
               <Box>
                 <Typography variant="h6" fontWeight={850}>
                   CubeDock <span style={{ fontWeight: 500, opacity: 0.72 }}>方块码头</span>

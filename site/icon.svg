@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="CubeDock">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#151629"/>
+      <stop offset="1" stop-color="#2b2445"/>
+    </linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd1e0"/>
+      <stop offset="1" stop-color="#f2a0bc"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d8ccff"/>
+      <stop offset="1" stop-color="#b7a6f5"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b8f5e9"/>
+      <stop offset="1" stop-color="#7fe0cc"/>
+    </linearGradient>
+    <radialGradient id="glowPink" cx="0.2" cy="0.1" r="0.7">
+      <stop offset="0" stop-color="#f2a0bc" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#f2a0bc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowMint" cx="0.85" cy="0.9" r="0.7">
+      <stop offset="0" stop-color="#8fe3d2" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#8fe3d2" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="rounded"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <rect width="512" height="512" fill="url(#bg)"/>
+    <rect width="512" height="512" fill="url(#glowPink)"/>
+    <rect width="512" height="512" fill="url(#glowMint)"/>
+  </g>
+
+  <ellipse cx="256" cy="400" rx="132" ry="14" fill="#000" opacity=".18"/>
+
+  <path d="M256 125 392 197 256 269 120 197Z" fill="url(#top)"/>
+  <path d="M120 197 256 269 256 357 120 285Z" fill="url(#left)"/>
+  <path d="M392 197 392 285 256 357 256 269Z" fill="url(#right)"/>
+  <g fill="none" stroke="#141625" stroke-opacity=".22" stroke-width="3" stroke-linejoin="round">
+    <path d="M256 125 392 197 256 269 120 197Z"/>
+    <path d="M120 197 256 269 256 357 120 285Z"/>
+    <path d="M392 197 392 285 256 357 256 269Z"/>
+  </g>
+
+  <rect x="115" y="358" width="282" height="28" rx="14" fill="#f2a0bc"/>
+  <rect x="125" y="380" width="262" height="10" rx="5" fill="#c87494" opacity=".75"/>
+  <rect x="136" y="363" width="120" height="6" rx="3" fill="#ffebf5" opacity=".55"/>
+</svg>

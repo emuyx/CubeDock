@@ -1,3 +1,5 @@
+param([switch]$Release)
+
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
@@ -55,20 +57,36 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'gomobile bind failed' }
     Write-Output 'Built android/app/libs/cubedock.aar (arm64 + x86_64)'
 
+    if ($Release -and -not (Test-Path android\keystore.properties)) {
+        Write-Warning 'keystore.properties not found; release output will be unsigned.'
+    }
+    $tasks = if ($Release) {
+        @('clean', ':app:assembleRelease', ':app:bundleRelease')
+    } else {
+        @('clean', ':app:assembleDebug')
+    }
+
     Push-Location android
     try {
         if (Test-Path gradlew.bat) {
-            .\gradlew.bat clean :app:assembleDebug --no-daemon
+            .\gradlew.bat $tasks --no-daemon
         } elseif (Get-Command gradle.bat -ErrorAction SilentlyContinue) {
-            gradle.bat clean :app:assembleDebug --no-daemon
+            gradle.bat $tasks --no-daemon
         } else {
             Write-Output 'Gradle not found. Open android/ in Android Studio or install Gradle 8.9+ to assemble the APK/AAB.'
             return
         }
-        if ($LASTEXITCODE -ne 0) { throw 'Gradle assembleDebug failed' }
-        Write-Output 'Built split APKs under android/app/build/outputs/apk/debug/:'
-        Write-Output '  app-arm64-v8a-debug.apk'
-        Write-Output '  app-x86_64-debug.apk'
+        if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
+        if ($Release) {
+            Write-Output 'Built release split APKs under android/app/build/outputs/apk/release/:'
+            Write-Output '  app-arm64-v8a-release.apk (or -unsigned)'
+            Write-Output '  app-x86_64-release.apk (or -unsigned)'
+            Write-Output 'Built AAB: android/app/build/outputs/bundle/release/app-release.aab'
+        } else {
+            Write-Output 'Built split APKs under android/app/build/outputs/apk/debug/:'
+            Write-Output '  app-arm64-v8a-debug.apk'
+            Write-Output '  app-x86_64-debug.apk'
+        }
     } finally {
         Pop-Location
     }

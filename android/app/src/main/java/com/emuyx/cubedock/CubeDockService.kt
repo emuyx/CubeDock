@@ -7,8 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import mobile.Mobile
@@ -34,10 +36,14 @@ class CubeDockService : Service() {
             private set
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
+
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForegroundCompat(notification("正在启动 CubeDock…"))
+        acquireLocks()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -60,7 +66,13 @@ class CubeDockService : Service() {
             try {
                 val dataDir = filesDir.absolutePath
                 val logDir = File(cacheDir, "logs").apply { mkdirs() }.absolutePath
-                Mobile.start(dataDir, logDir, "", BuildConfig.VERSION_NAME)
+                Mobile.startWithSecretStore(
+                    dataDir,
+                    logDir,
+                    "",
+                    BuildConfig.VERSION_NAME,
+                    KeystoreSecretStore(),
+                )
                 val nextPort = Mobile.port().toInt()
                 if (nextPort <= 0) throw IllegalStateException("引擎未返回控制台端口")
                 port = nextPort
@@ -77,6 +89,7 @@ class CubeDockService : Service() {
 
     private fun stopEngine() {
         port = 0
+        releaseLocks()
         try {
             Mobile.stop()
         } catch (_: Throwable) {
@@ -84,8 +97,33 @@ class CubeDockService : Service() {
         }
     }
 
+    private fun acquireLocks() {
+        if (wakeLock == null) {
+            val power = getSystemService(PowerManager::class.java)
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CubeDock:engine").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+        if (wifiLock == null) {
+            val wifi = applicationContext.getSystemService(WifiManager::class.java)
+            wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "CubeDock:engine").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }
+    }
+
+    private fun releaseLocks() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        wifiLock?.let { if (it.isHeld) it.release() }
+        wifiLock = null
+    }
+
     override fun onDestroy() {
         stopEngine()
+        releaseLocks()
         super.onDestroy()
     }
 
@@ -129,7 +167,7 @@ class CubeDockService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("CubeDock")
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_stat_cubedock)
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "停止", stop)

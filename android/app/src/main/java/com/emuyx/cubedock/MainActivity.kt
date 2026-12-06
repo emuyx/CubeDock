@@ -3,10 +3,12 @@ package com.emuyx.cubedock
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.text.Html
 import android.view.View
 import android.view.ViewGroup
@@ -14,10 +16,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import mobile.Mobile
+import java.io.File
 
 /**
  * Renders the existing WebUI from the loopback console. The Go engine lives in
@@ -30,6 +35,16 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private var pendingPackProfile: String? = null
+    private val packPicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val profileId = pendingPackProfile
+            pendingPackProfile = null
+            if (!profileId.isNullOrBlank() && uris.isNotEmpty()) {
+                importPacks(profileId, uris)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +85,7 @@ class MainActivity : ComponentActivity() {
             isHorizontalScrollBarEnabled = false
             isLongClickable = false
             setOnLongClickListener { true }
+            addJavascriptInterface(WebAppBridge(this@MainActivity), "CubeDockNative")
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -143,6 +159,67 @@ class MainActivity : ComponentActivity() {
             <p><a style="color:#f2a7c3" href="javascript:location.reload()">重试</a></p>
             </body>"""
         webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+    }
+
+    internal fun startPackImport(profileId: String) {
+        if (profileId.isBlank()) {
+            Toast.makeText(this, "请先选择配置方案", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingPackProfile = profileId
+        packPicker.launch(arrayOf("*/*"))
+    }
+
+    private fun importPacks(profileId: String, uris: List<Uri>) {
+        Thread({
+            val dirPath = Mobile.packDir(profileId)
+            if (dirPath.isBlank()) {
+                runOnUiThread {
+                    Toast.makeText(this, "引擎尚未就绪，无法导入资源包", Toast.LENGTH_LONG).show()
+                }
+                return@Thread
+            }
+            val dir = File(dirPath).apply { mkdirs() }
+            var imported = 0
+            var failed = 0
+            uris.forEach { uri ->
+                val target = File(dir, packName(uri))
+                try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("无法读取所选文件")
+                    imported += 1
+                } catch (_: Throwable) {
+                    failed += 1
+                    target.delete()
+                }
+            }
+            runOnUiThread {
+                val message = if (failed == 0) {
+                    "已导入 $imported 个资源包"
+                } else {
+                    "导入完成：成功 $imported，失败 $failed"
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                webView.evaluateJavascript(
+                    "window.cubedockPacksChanged && window.cubedockPacksChanged()",
+                    null,
+                )
+            }
+        }, "cubedock-pack-import").start()
+    }
+
+    private fun packName(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "pack-${System.currentTimeMillis()}.mcpack"
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index)?.let { name = it }
+            }
+        }
+        val base = name.substringAfterLast('/').substringAfterLast('\\')
+        val cleaned = base.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").trim('_', '.')
+        return if (cleaned.isBlank()) "pack-${System.currentTimeMillis()}.mcpack" else cleaned.take(120)
     }
 
     override fun onDestroy() {
