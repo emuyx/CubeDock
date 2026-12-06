@@ -6,6 +6,7 @@ import (
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/core"
 	"github.com/emuyx/cubedock/internal/friends"
+	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/platform"
 )
 
@@ -68,6 +69,13 @@ type ConfigAPI interface {
 	SetDebug(enabled bool) error
 }
 
+// SocialAPI lists friends and invites them to a running room.
+type SocialAPI interface {
+	RoomFriends(ctx context.Context, index int) ([]netease.Friend, error)
+	InviteFriends(ctx context.Context, index int, uids []uint64) (core.InviteResult, error)
+	RemoveRoomWhitelist(ctx context.Context, index int, uids []uint64) error
+}
+
 // DiagnosticsAPI runs read-only diagnostics.
 type DiagnosticsAPI interface {
 	Diagnose(ctx context.Context, profileID string) []core.DiagnosticCheck
@@ -88,6 +96,7 @@ type Manager interface {
 	PackAPI
 	PlayerAPI
 	ConfigAPI
+	SocialAPI
 	DiagnosticsAPI
 	SystemAPI
 }

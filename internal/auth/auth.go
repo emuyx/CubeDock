@@ -36,6 +36,9 @@ type RoomInfo struct {
 	// Credentials exposes the live PE token/seed so long-running rooms can
 	// refresh the social session without a second full authentication.
 	Credentials netease.CredentialSource
+
+	// Social exposes the friend list and room invite APIs for this account.
+	Social netease.Social
 }
 
 // Profile is the NetEase game identity behind a stored session.
@@ -94,6 +97,7 @@ func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtoco
 		ProtocolID:       lobbyProtocolID,
 		LookupUsers:      client.LookupUsers,
 		Credentials:      client,
+		Social:           client,
 	}
 	if info.ProtocolID == 0 {
 		info.ProtocolID = 43

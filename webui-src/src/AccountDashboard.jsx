@@ -53,6 +53,7 @@ import NameAccountDialog from './NameAccountDialog.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
 import RoomSettingsDialog from './RoomSettingsDialog.jsx';
+import InviteFriendsDialog from './InviteFriendsDialog.jsx';
 import PhaseDot, { StatusDot } from './StatusDot.jsx';
 import RoomPlayersPanel from './RoomPlayersPanel.jsx';
 import roomCover from './assets/background.webp';
@@ -120,6 +121,7 @@ export default function AccountDashboard({
   const [nameOpen, setNameOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState('');
@@ -452,6 +454,18 @@ export default function AccountDashboard({
                           onClick={() => setRoomSettingsOpen(true)}
                         >
                           <Tune />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Tooltip title={phase === 'online' ? '邀请好友进房' : '房间在线后可邀请好友'}>
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label="邀请好友进房"
+                          disabled={phase !== 'online'}
+                          onClick={() => setInviteOpen(true)}
+                        >
+                          <PersonAdd />
                         </IconButton>
                       </span>
                     </Tooltip>
@@ -856,6 +870,18 @@ export default function AccountDashboard({
         settings={room.settings}
         onClose={() => setRoomSettingsOpen(false)}
         onSaved={() => onChanged?.()}
+      />
+
+      <InviteFriendsDialog
+        open={inviteOpen}
+        index={accountIndex}
+        account={account}
+        friendsOnly={!!effectiveRoom?.friends_only}
+        onClose={() => setInviteOpen(false)}
+        onInvited={result => {
+          notify(`已邀请 ${result.invited || 0} 位好友${result.whitelisted ? `，白名单 ${result.whitelisted} 位` : ''}`, 'success');
+          onChanged?.();
+        }}
       />
 
     </Stack>

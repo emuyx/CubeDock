@@ -62,6 +62,23 @@ func (h *Host) SetTags(ctx context.Context, tags []uint8) error {
 	return nil
 }
 
+// ExtendWhitelist adds friend UIDs to the room whitelist. The server does not
+// acknowledge this packet, so the call succeeds once it is written.
+func (h *Host) ExtendWhitelist(ctx context.Context, uids []uint32) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return h.send(&packet.TanExtendWhitelistRequest{UserIDs: uids})
+}
+
+// ShrinkWhitelist removes friend UIDs from the room whitelist.
+func (h *Host) ShrinkWhitelist(ctx context.Context, uids []uint32) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return h.send(&packet.TanShrinkWhitelistRequest{UserIDs: uids})
+}
+
 // request sends one control packet and waits for its response. Only one
 // request per response ID may be in flight; the control loop routes responses
 // back to the waiter.

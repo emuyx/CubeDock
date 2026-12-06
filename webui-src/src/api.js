@@ -72,6 +72,10 @@ export const kickRoomMember = (index, playerId) =>
 export const getFriendRequests = index =>
   api(`friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const acceptFriendRequest = (index, uid) => api('friend/accept', { index, uid });
+export const getFriendList = index =>
+  api(`friends/list?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const inviteRoomFriends = (index, uids, account) =>
+  api('room/invite', { index, uids, ...accountIdentity(account) });
 
 export const runConsole = command => api('console', { command });
 

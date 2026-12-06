@@ -1,0 +1,119 @@
+package core
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/emuyx/cubedock/internal/netease"
+)
+
+// InviteResult summarizes one room invite batch.
+type InviteResult struct {
+	Invited     int `json:"invited"`
+	Whitelisted int `json:"whitelisted"`
+}
+
+type roomWhitelistHost interface {
+	ExtendWhitelist(ctx context.Context, uids []uint32) error
+	ShrinkWhitelist(ctx context.Context, uids []uint32) error
+}
+
+func (m *Manager) roomSocial(index int) (netease.Social, roomHost, string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	session, ok := m.rooms.friendSessions[index]
+	if !ok || session.social == nil {
+		return nil, nil, "", fmt.Errorf("房间未运行或社交会话不可用")
+	}
+	host := m.rooms.hosts[index]
+	runtime := m.rooms.runtimes[index]
+	if host == nil || runtime == nil {
+		return nil, nil, "", fmt.Errorf("房间未运行")
+	}
+	return session.social, host, runtime.profile.ID, nil
+}
+
+// RoomFriends lists the account's friends for the room invite dialog.
+func (m *Manager) RoomFriends(ctx context.Context, index int) ([]netease.Friend, error) {
+	social, _, _, err := m.roomSocial(index)
+	if err != nil {
+		return nil, err
+	}
+	return social.Friends(ctx)
+}
+
+// InviteFriends sends the room invite notification. Friends-only rooms also
+// add the invited UIDs (with the friend bit) to the TanLobby whitelist.
+func (m *Manager) InviteFriends(ctx context.Context, index int, uids []uint64) (InviteResult, error) {
+	var result InviteResult
+	social, host, _, err := m.roomSocial(index)
+	if err != nil {
+		return result, err
+	}
+	cleaned := make([]uint64, 0, len(uids))
+	seen := make(map[uint64]bool)
+	for _, uid := range uids {
+		uid &= 0x7fffffff
+		if uid == 0 || seen[uid] {
+			continue
+		}
+		seen[uid] = true
+		cleaned = append(cleaned, uid)
+	}
+	if len(cleaned) == 0 {
+		return result, fmt.Errorf("请选择要邀请的好友")
+	}
+	if len(cleaned) > 50 {
+		return result, fmt.Errorf("一次最多邀请 50 位好友")
+	}
+	if err := social.SendLobbyInvite(ctx, cleaned, host.RoomID()); err != nil {
+		return result, err
+	}
+	result.Invited = len(cleaned)
+
+	m.mu.Lock()
+	runtime := m.rooms.runtimes[index]
+	friendsOnly := runtime != nil && runtime.profile.FriendsOnly
+	m.mu.Unlock()
+	if !friendsOnly {
+		return result, nil
+	}
+	whitelistHost, ok := host.(roomWhitelistHost)
+	if !ok {
+		return result, fmt.Errorf("邀请已发送，但当前房间不支持好友白名单")
+	}
+	whitelist := make([]uint32, 0, len(cleaned))
+	for _, uid := range cleaned {
+		whitelist = append(whitelist, uint32(uid)|0x80000000)
+	}
+	if err := whitelistHost.ExtendWhitelist(ctx, whitelist); err != nil {
+		return result, fmt.Errorf("邀请已发送，但加入好友白名单失败: %w", err)
+	}
+	result.Whitelisted = len(whitelist)
+	m.emit("房间", fmt.Sprintf("房间 %d 已邀请 %d 位好友，并加入白名单", index+1, result.Invited))
+	return result, nil
+}
+
+// RemoveRoomWhitelist removes invited friend UIDs from the room whitelist.
+func (m *Manager) RemoveRoomWhitelist(ctx context.Context, index int, uids []uint64) error {
+	_, host, _, err := m.roomSocial(index)
+	if err != nil {
+		return err
+	}
+	whitelistHost, ok := host.(roomWhitelistHost)
+	if !ok {
+		return fmt.Errorf("当前房间不支持好友白名单")
+	}
+	whitelist := make([]uint32, 0, len(uids))
+	for _, uid := range uids {
+		uid &= 0x7fffffff
+		if uid == 0 {
+			continue
+		}
+		whitelist = append(whitelist, uint32(uid)|0x80000000)
+	}
+	if len(whitelist) == 0 {
+		return fmt.Errorf("请选择要移出的好友")
+	}
+	return whitelistHost.ShrinkWhitelist(ctx, whitelist)
+}

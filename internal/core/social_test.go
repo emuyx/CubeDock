@@ -1,0 +1,106 @@
+package core
+
+import (
+	"context"
+	"testing"
+
+	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/netease"
+)
+
+type fakeSocial struct {
+	invited []uint64
+	roomID  uint32
+}
+
+func (f *fakeSocial) Friends(context.Context) ([]netease.Friend, error) {
+	return []netease.Friend{{UID: 7, Name: "Alice"}}, nil
+}
+
+func (f *fakeSocial) SendLobbyInvite(_ context.Context, uids []uint64, roomID uint32) error {
+	f.invited = append([]uint64(nil), uids...)
+	f.roomID = roomID
+	return nil
+}
+
+type inviteHost struct {
+	*fakeRoomHost
+	extended []uint32
+	shrunk   []uint32
+}
+
+func (h *inviteHost) ExtendWhitelist(_ context.Context, uids []uint32) error {
+	h.extended = append([]uint32(nil), uids...)
+	return nil
+}
+
+func (h *inviteHost) ShrinkWhitelist(_ context.Context, uids []uint32) error {
+	h.shrunk = append([]uint32(nil), uids...)
+	return nil
+}
+
+func TestInviteFriendsSendsNoticeAndWhitelists(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.cfg.Profiles[0]
+	profile.FriendsOnly = true
+	social := &fakeSocial{}
+	host := &inviteHost{fakeRoomHost: newFakeRoomHost(4321)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+	manager.rooms.friendSessions[0] = friendCredentials{social: social}
+
+	result, err := manager.InviteFriends(context.Background(), 0, []uint64{7, 7, 0x80000008})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Invited != 2 || result.Whitelisted != 2 {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(social.invited) != 2 || social.invited[0] != 7 || social.invited[1] != 8 || social.roomID != 4321 {
+		t.Fatalf("invite = %+v room=%d", social.invited, social.roomID)
+	}
+	if len(host.extended) != 2 || host.extended[0] != 0x80000007 || host.extended[1] != 0x80000008 {
+		t.Fatalf("whitelist = %+v", host.extended)
+	}
+}
+
+func TestInviteFriendsPublicRoomSkipsWhitelist(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.cfg.Profiles[0]
+	profile.FriendsOnly = false
+	social := &fakeSocial{}
+	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+	manager.rooms.friendSessions[0] = friendCredentials{social: social}
+	result, err := manager.InviteFriends(context.Background(), 0, []uint64{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Whitelisted != 0 || len(host.extended) != 0 {
+		t.Fatalf("unexpected whitelist: %+v %+v", result, host.extended)
+	}
+}
+
+func TestRemoveRoomWhitelist(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: config.DefaultProfile()}
+	manager.rooms.hosts[0] = host
+	manager.rooms.friendSessions[0] = friendCredentials{social: &fakeSocial{}}
+	if err := manager.RemoveRoomWhitelist(context.Background(), 0, []uint64{7}); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.shrunk) != 1 || host.shrunk[0] != 0x80000007 {
+		t.Fatalf("shrunk = %+v", host.shrunk)
+	}
+}

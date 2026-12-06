@@ -34,6 +34,26 @@ func TestChangeRoomInfoRequestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestWhitelistRequestRoundTrip(t *testing.T) {
+	request := &packet.TanExtendWhitelistRequest{UserIDs: []uint32{7, 0x80000008}}
+	var buffer bytes.Buffer
+	request.Marshal(encoding.NewWriter(&buffer, 0))
+	var decoded packet.TanExtendWhitelistRequest
+	decoded.Marshal(encoding.NewReader(&buffer))
+	if len(decoded.UserIDs) != 2 || decoded.UserIDs[0] != 7 || decoded.UserIDs[1] != 0x80000008 {
+		t.Fatalf("decoded = %+v", decoded.UserIDs)
+	}
+
+	shrink := &packet.TanShrinkWhitelistRequest{UserIDs: []uint32{9}}
+	buffer.Reset()
+	shrink.Marshal(encoding.NewWriter(&buffer, 0))
+	var shrinkDecoded packet.TanShrinkWhitelistRequest
+	shrinkDecoded.Marshal(encoding.NewReader(&buffer))
+	if len(shrinkDecoded.UserIDs) != 1 || shrinkDecoded.UserIDs[0] != 9 {
+		t.Fatalf("shrink = %+v", shrinkDecoded.UserIDs)
+	}
+}
+
 func TestChangeRoomInfoResponseLayout(t *testing.T) {
 	response := &packet.TanChangeRoomInfoResponse{ErrorCode: 7}
 	var buffer bytes.Buffer

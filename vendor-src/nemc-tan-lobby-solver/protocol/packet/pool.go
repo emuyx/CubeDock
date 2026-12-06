@@ -7,14 +7,16 @@ type Pool map[uint16]Packet
 // Packets may be retrieved from it simply by indexing it with the packet ID.
 func NewClientPool() Pool {
 	return map[uint16]Packet{
-		IDTanLoginRequest:       &TanLoginRequest{},
-		IDTanCreateRoomRequest:  &TanCreateRoomRequest{},
-		IDTanEnterRoomRequest:   &TanEnterRoomRequest{},
-		IDTanLeaveRoomRequest:   &TanLeaveRoomRequest{},
-		IDTanKickOutRequest:     &TanKickOutRequest{},
-		IDTanNotifyServerReady:  &TanNotifyServerReady{},
-		IDTanSetTagListRequest:  &TanSetTagListRequest{},
-		IDChangeRoomInfoRequest: &TanChangeRoomInfoRequest{},
+		IDTanLoginRequest:           &TanLoginRequest{},
+		IDTanCreateRoomRequest:      &TanCreateRoomRequest{},
+		IDTanEnterRoomRequest:       &TanEnterRoomRequest{},
+		IDTanLeaveRoomRequest:       &TanLeaveRoomRequest{},
+		IDTanKickOutRequest:         &TanKickOutRequest{},
+		IDTanNotifyServerReady:      &TanNotifyServerReady{},
+		IDTanSetTagListRequest:      &TanSetTagListRequest{},
+		IDTanExtendWhiteListRequest: &TanExtendWhitelistRequest{},
+		IDTanShrinkWhiteListRequest: &TanShrinkWhitelistRequest{},
+		IDChangeRoomInfoRequest:     &TanChangeRoomInfoRequest{},
 	}
 }
 

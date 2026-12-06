@@ -33,6 +33,7 @@ type consoleHandler struct {
 	packs          PackAPI
 	playersAPI     PlayerAPI
 	config         ConfigAPI
+	socialAPI      SocialAPI
 	diagnosticsAPI DiagnosticsAPI
 	system         SystemAPI
 
@@ -51,6 +52,7 @@ func newConsoleHandler(manager Manager, admin *Admin, runtime RuntimeInfo) *cons
 		packs:          manager,
 		playersAPI:     manager,
 		config:         manager,
+		socialAPI:      manager,
 		diagnosticsAPI: manager,
 		system:         manager,
 
@@ -85,7 +87,10 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/player/room-kick", h.roomKickPlayer)
 	mux.HandleFunc("POST /api/player/transfer", h.transferPlayer)
 	mux.HandleFunc("GET /api/friends", h.friendRequests)
+	mux.HandleFunc("GET /api/friends/list", h.friendList)
 	mux.HandleFunc("POST /api/friend/accept", h.acceptFriendRequest)
+	mux.HandleFunc("POST /api/room/invite", h.inviteRoomFriends)
+	mux.HandleFunc("POST /api/room/whitelist/remove", h.removeRoomWhitelist)
 	mux.HandleFunc("GET /api/diagnostics", h.diagnostics)
 	mux.HandleFunc("GET /api/backup", h.backup)
 	mux.HandleFunc("POST /api/restore", h.restore)

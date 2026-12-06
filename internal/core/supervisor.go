@@ -740,9 +740,10 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	s.hosts[index] = host
 	if info.UserID != 0 && (info.Credentials != nil || len(info.EncryptKey) >= 16) {
 		s.friendSessions[index] = friendCredentials{
-			uid:   info.UserID,
-			key:   append([]byte(nil), info.EncryptKey...),
-			creds: info.Credentials,
+			uid:    info.UserID,
+			key:    append([]byte(nil), info.EncryptKey...),
+			creds:  info.Credentials,
+			social: info.Social,
 		}
 	}
 	s.manager.mu.Unlock()

@@ -17,7 +17,8 @@ func shouldAutoAcceptFriends(profile config.Profile) bool {
 // friendCredentials let the console list and accept pending friend requests
 // while the room is online.
 type friendCredentials struct {
-	uid   uint32
-	key   []byte
-	creds netease.CredentialSource
+	uid    uint32
+	key    []byte
+	creds  netease.CredentialSource
+	social netease.Social
 }
