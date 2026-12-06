@@ -28,6 +28,7 @@ const normalizePlatform = value => (value === 'mobile_netease' || value === 'mob
 export default function AccountLogin({
   onAdded,
   compact = false,
+  wizard = false,
   replaceIndex = null,
   initialEmail = '',
   profiles = [],
@@ -325,7 +326,7 @@ export default function AccountLogin({
 
   const passwordPanel = (
     <Stack spacing={1.6}>
-      {profileField}
+      {!wizard && profileField}
       <TextField
         label={platform === 'mobile_4399' ? '4399 账号' : '网易邮箱'}
         type={platform === 'mobile_4399' ? 'text' : 'email'}
@@ -353,27 +354,29 @@ export default function AccountLogin({
           },
         }}
       />
-      <Box>
-        <FormControlLabel
-          control={
-            <Checkbox
-              size="small"
-              checked={rememberPassword}
-              onChange={event => setRememberPassword(event.target.checked)}
-            />
-          }
-          label={
-            <Typography variant="caption" color="text.secondary">
-              在本机保存密码（仅保存在当前设备）
+      {!wizard && (
+        <Box>
+          <FormControlLabel
+            control={
+              <Checkbox
+                size="small"
+                checked={rememberPassword}
+                onChange={event => setRememberPassword(event.target.checked)}
+              />
+            }
+            label={
+              <Typography variant="caption" color="text.secondary">
+                在本机保存密码（仅保存在当前设备）
+              </Typography>
+            }
+          />
+          {savedPasswordLoaded && (
+            <Typography variant="caption" color="success.main" display="block">
+              已读取本机保存的密码，可以直接登录
             </Typography>
-          }
-        />
-        {savedPasswordLoaded && (
-          <Typography variant="caption" color="success.main" display="block">
-            已读取本机保存的密码，可以直接登录
-          </Typography>
-        )}
-      </Box>
+          )}
+        </Box>
+      )}
       {platform === 'mobile_4399' && captchaImage && (
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} alignItems={{ xs: 'stretch', sm: 'center' }}>
           <Box
@@ -399,13 +402,15 @@ export default function AccountLogin({
           />
         </Stack>
       )}
-      <TextField
-        size="small"
-        label="备注（可选）"
-        value={label}
-        onChange={event => setLabel(event.target.value)}
-        fullWidth
-      />
+      {!wizard && (
+        <TextField
+          size="small"
+          label="备注（可选）"
+          value={label}
+          onChange={event => setLabel(event.target.value)}
+          fullWidth
+        />
+      )}
       <Button variant="contained" onClick={runLogin} disabled={busy} fullWidth>
         {busy ? (replaceIndex !== null ? '更新中…' : '登录中…') : replaceIndex !== null ? '登录并更新' : '登录并添加'}
       </Button>
@@ -448,21 +453,25 @@ export default function AccountLogin({
       )}
       {!verifyURL && message && <Alert severity="warning">{message}</Alert>}
       {error && errorAlert(error)}
-      <Typography variant="caption" color="text.secondary">
-        默认不保存密码；勾选后仅保存在本机，用于下次更新登录。保存失败不会影响登录。
-      </Typography>
+      {!wizard && (
+        <Typography variant="caption" color="text.secondary">
+          默认不保存密码；勾选后仅保存在本机，用于下次更新登录。保存失败不会影响登录。
+        </Typography>
+      )}
     </Stack>
   );
 
   const sauthPanel = (
     <Stack spacing={1.6}>
-      {profileField}
-      <Typography variant="caption" color="text.secondary">
-        已有 {platformLabel} 登录凭证时，可直接粘贴 sauth 会话导入。
-      </Typography>
+      {!wizard && profileField}
+      {!wizard && (
+        <Typography variant="caption" color="text.secondary">
+          已有 {platformLabel} 登录凭证时，可直接粘贴 sauth 会话导入。
+        </Typography>
+      )}
       <TextField
         multiline
-        minRows={4}
+        minRows={wizard ? 3 : 4}
         maxRows={10}
         label={
           platform === 'mobile_netease'
@@ -483,13 +492,15 @@ export default function AccountLogin({
         fullWidth
         sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace', fontSize: 12 } }}
       />
-      <TextField
-        size="small"
-        label="备注（可选）"
-        value={sauthLabel}
-        onChange={event => setSauthLabel(event.target.value)}
-        fullWidth
-      />
+      {!wizard && (
+        <TextField
+          size="small"
+          label="备注（可选）"
+          value={sauthLabel}
+          onChange={event => setSauthLabel(event.target.value)}
+          fullWidth
+        />
+      )}
       <Button variant="contained" onClick={importSauth} disabled={sauthBusy} fullWidth>
         {sauthBusy ? '验证中…' : replaceIndex !== null ? '验证并更新' : '验证并添加'}
       </Button>
@@ -540,7 +551,7 @@ export default function AccountLogin({
   }
 
   return (
-    <Stack spacing={compact ? 1.8 : 2.2}>
+    <Stack spacing={compact ? (wizard ? 1.2 : 1.8) : 2.2}>
       {replaceIndex !== null && (
         <Alert severity="info">
           正在更新房间 {replaceIndex + 1} 的登录。旧凭据过期后，请用账号密码或新的 sauth 重新登录。
@@ -581,13 +592,15 @@ export default function AccountLogin({
               4399
             </ToggleButton>
           </ToggleButtonGroup>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-            {platform === 'mobile_netease'
-              ? '手游邮箱/密码，或手游 sauth 会话'
-              : platform === 'mobile_4399'
-                ? '4399 账号/密码（4399 手游 OAuth），或 4399 sauth 会话'
-                : '互通版邮箱/密码，或互通版 sauth 会话'}
-          </Typography>
+          {!wizard && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+              {platform === 'mobile_netease'
+                ? '手游邮箱/密码，或手游 sauth 会话'
+                : platform === 'mobile_4399'
+                  ? '4399 账号/密码（4399 手游 OAuth），或 4399 sauth 会话'
+                  : '互通版邮箱/密码，或互通版 sauth 会话'}
+            </Typography>
+          )}
         </Box>
       </Box>
 

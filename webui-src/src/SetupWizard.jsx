@@ -12,8 +12,10 @@ import {
   Stepper,
   TextField,
 } from '@mui/material';
+import { useMediaQuery } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
+import { isAppMode } from './appMode.js';
 import { ArrowBack, PlayArrow, SkipNext } from '@mui/icons-material';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
@@ -26,6 +28,9 @@ const STEPS = ['连接设置', '添加账号', '运行预检', '开始房间'];
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } };
 
 export default function SetupWizard({ status, onChanged, onDone }) {
+  const appMode = isAppMode();
+  const shortScreen = useMediaQuery('(max-height: 720px)');
+  const compact = appMode && shortScreen;
   const notify = useToast();
   const { form, update, updateProfile, save, busy, error, externalChanged, reload } = useConfigForm();
   const [step, setStep] = useState(0);
@@ -73,33 +78,37 @@ export default function SetupWizard({ status, onChanged, onDone }) {
   };
 
   return (
-    <Card>
-      <CardContent sx={{ p: { xs: 2.4, sm: 3.4 } }}>
-        <Stack spacing={2.6}>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'stretch', sm: 'flex-start' }}
-            spacing={1.5}
-          >
-            <Box>
-              <Typography variant="overline" color="primary" fontWeight={800}>
-                首次设置
-              </Typography>
-              <Typography variant="h4">几步完成 CubeDock 配置</Typography>
-              <Typography color="text.secondary" sx={{ mt: 0.8 }}>
-                先确认服务器地址和连接方式，再添加网易账号，最后运行预检并开房。
-              </Typography>
-            </Box>
-            <Button
-              color="inherit"
-              startIcon={<SkipNext />}
-              onClick={onDone}
-              sx={{ alignSelf: { xs: 'flex-end', sm: 'flex-start' }, whiteSpace: 'nowrap', flexShrink: 0 }}
+    <Card className="cubedock-wizard">
+      <CardContent sx={{ p: compact ? 1.2 : appMode ? 2 : { xs: 2.4, sm: 3.4 } }}>
+        <Stack spacing={compact ? 1.2 : appMode ? 2 : 2.6}>
+          {(!compact || step === 0) && (
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              justifyContent="space-between"
+              alignItems={{ xs: 'stretch', sm: 'flex-start' }}
+              spacing={1.5}
             >
-              跳过向导
-            </Button>
-          </Stack>
+              <Box>
+                <Typography variant="overline" color="primary" fontWeight={800}>
+                  首次设置
+                </Typography>
+                <Typography variant="h4">几步完成 CubeDock 配置</Typography>
+                {!compact && (
+                  <Typography color="text.secondary" sx={{ mt: 0.8 }}>
+                    先确认服务器地址和连接方式，再添加网易账号，最后运行预检并开房。
+                  </Typography>
+                )}
+              </Box>
+              <Button
+                color="inherit"
+                startIcon={<SkipNext />}
+                onClick={onDone}
+                sx={{ alignSelf: { xs: 'flex-end', sm: 'flex-start' }, whiteSpace: 'nowrap', flexShrink: 0 }}
+              >
+                跳过向导
+              </Button>
+            </Stack>
+          )}
 
           <Stepper activeStep={step} alternativeLabel sx={{ display: { xs: 'none', sm: 'flex' } }}>
             {STEPS.map(label => (
@@ -124,12 +133,14 @@ export default function SetupWizard({ status, onChanged, onDone }) {
           {error && <Alert severity="error">{error}</Alert>}
 
           {step === 0 && (
-            <Stack spacing={2.2}>
-              <Alert severity="info">
-                代理模式：玩家流量经 CubeDock 转发到服务器。转服模式：玩家先进入本地中转房间，
-                点击按钮后再进入服务器。两种方式都要求服务器支持网易协议。
-              </Alert>
-              <Box sx={grid}>
+            <Stack spacing={compact ? 1 : appMode ? 1.6 : 2.2}>
+              {!compact && (
+                <Alert severity="info">
+                  代理模式：玩家流量经 CubeDock 转发到服务器。转服模式：玩家先进入本地中转房间，
+                  点击按钮后再进入服务器。两种方式都要求服务器支持网易协议。
+                </Alert>
+              )}
+              <Box sx={{ ...grid, gap: compact ? 1 : 2 }}>
                 <TextField
                   select
                   label="连接模式"
@@ -137,6 +148,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   onChange={event => updateProfile(profile.id, 'connection_mode', event.target.value)}
                   disabled={running || busy}
                   fullWidth
+                  size={appMode ? 'small' : 'medium'}
                 >
                   <MenuItem value="proxy">代理模式（推荐）</MenuItem>
                   <MenuItem value="transfer">转服模式（先进中转房间）</MenuItem>
@@ -148,6 +160,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   disabled={running || busy}
                   fullWidth
                   required
+                  size={appMode ? 'small' : 'medium'}
                   helperText={
                     <FieldHint help="服务器必须支持网易协议（RakNet v8）。代理和转服模式都一样；标准 Bedrock 服务器不能直接用。">
                       IP:端口，例如 127.0.0.1:19132
@@ -162,6 +175,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   onChange={event => updateProfile(profile.id, 'limbo_upstream', event.target.value)}
                   disabled={running || busy}
                   fullWidth
+                  size={appMode ? 'small' : 'medium'}
                   helperText={
                     <FieldHint help="仅转服模式使用。玩家会先进入这个本地中转房间，一般保持 127.0.0.1:19133。">
                       例如 127.0.0.1:19133
@@ -169,13 +183,14 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   }
                 />
               )}
-              <Box sx={grid}>
+              <Box sx={{ ...grid, gap: compact ? 1 : 2 }}>
                 <TextField
                   label="房间名称"
                   value={profile.room_name || ''}
                   onChange={event => updateProfile(profile.id, 'room_name', event.target.value)}
                   disabled={running || busy}
                   fullWidth
+                  size={appMode ? 'small' : 'medium'}
                   slotProps={{ htmlInput: { maxLength: 40 } }}
                 />
                 <TextField
@@ -185,6 +200,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   onChange={event => updateProfile(profile.id, 'room_password', event.target.value)}
                   disabled={running || busy}
                   fullWidth
+                  size={appMode ? 'small' : 'medium'}
                   autoComplete="off"
                 />
               </Box>
@@ -197,14 +213,17 @@ export default function SetupWizard({ status, onChanged, onDone }) {
           )}
 
           {step === 1 && (
-            <Stack spacing={2.2}>
-              <Alert severity={accounts.length ? 'success' : 'info'}>
-                {accounts.length
-                  ? `已添加 ${accounts.length} 个账号，可以继续预检。`
-                  : '添加第一个网易账号。每个账号对应一个本地联机房间。'}
-              </Alert>
+            <Stack spacing={compact ? 1 : appMode ? 1.6 : 2.2}>
+              {!compact && (
+                <Alert severity={accounts.length ? 'success' : 'info'}>
+                  {accounts.length
+                    ? `已添加 ${accounts.length} 个账号，可以继续预检。`
+                    : '添加第一个网易账号。每个账号对应一个本地联机房间。'}
+                </Alert>
+              )}
               <AccountLogin
                 compact
+                wizard
                 profiles={profiles}
                 defaultProfileId={profileID}
                 initialProfileId={profileID}
@@ -222,8 +241,12 @@ export default function SetupWizard({ status, onChanged, onDone }) {
           )}
 
           {step === 2 && (
-            <Stack spacing={2.2}>
-              <Typography color="text.secondary">预检不会登录网易账号。失败项可以继续，但开房前建议先处理。</Typography>
+            <Stack spacing={compact ? 1 : appMode ? 1.6 : 2.2}>
+              {!compact && (
+                <Typography color="text.secondary">
+                  预检不会登录网易账号。失败项可以继续，但开房前建议先处理。
+                </Typography>
+              )}
               <DiagnosticsPanel status={status} active autoRun />
               <Stack direction="row" justifyContent="space-between">
                 <Button startIcon={<ArrowBack />} onClick={back}>
@@ -237,7 +260,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
           )}
 
           {step === 3 && (
-            <Stack spacing={2.2}>
+            <Stack spacing={compact ? 1 : appMode ? 1.6 : 2.2}>
               {startError && <Alert severity="error">{startError}</Alert>}
               <Alert severity={running ? 'success' : 'info'}>
                 {running

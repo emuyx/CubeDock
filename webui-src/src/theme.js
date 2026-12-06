@@ -101,31 +101,52 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       divider: c.border,
       text: { primary: c.text, secondary: c.textSecondary },
     },
-    shape: { borderRadius: 20 },
+    shape: { borderRadius: appMode ? 8 : 20 },
     typography: {
       fontFamily: softFont,
-      h1: { fontWeight: 800, letterSpacing: '-0.015em' },
-      h2: { fontWeight: 800, letterSpacing: '-0.012em' },
-      h3: { fontWeight: 800, letterSpacing: '-0.01em' },
-      h4: { fontWeight: 800, letterSpacing: '-0.01em' },
-      h5: { fontWeight: 750 },
-      h6: { fontWeight: 750 },
+      h1: { fontWeight: 800, letterSpacing: '-0.015em', ...(appMode ? { fontSize: 36 } : {}) },
+      h2: { fontWeight: 800, letterSpacing: '-0.012em', ...(appMode ? { fontSize: 32 } : {}) },
+      h3: { fontWeight: 800, letterSpacing: '-0.01em', ...(appMode ? { fontSize: 28 } : {}) },
+      h4: { fontWeight: 800, letterSpacing: '-0.01em', ...(appMode ? { fontSize: 24 } : {}) },
+      h5: { fontWeight: 750, ...(appMode ? { fontSize: 20 } : {}) },
+      h6: { fontWeight: 750, ...(appMode ? { fontSize: 18 } : {}) },
       button: { textTransform: 'none', fontWeight: 750, letterSpacing: '0.005em' },
       caption: { letterSpacing: '0.01em' },
     },
     components: {
       MuiCssBaseline: {
         styleOverrides: {
+          ':root': {
+            '--cd-inset-top': 'env(safe-area-inset-top, 0px)',
+            '--cd-inset-bottom': 'env(safe-area-inset-bottom, 0px)',
+            '--cd-inset-left': 'env(safe-area-inset-left, 0px)',
+            '--cd-inset-right': 'env(safe-area-inset-right, 0px)',
+          },
           html: { height: '100%' },
           body: {
             minHeight: '100dvh',
-            backgroundImage: showBackground ? `${backdropOverlay}, url("${backgroundImage}")` : c.glow,
-            backgroundSize: showBackground ? 'cover, cover' : undefined,
-            backgroundPosition: showBackground ? 'center, center 32%' : undefined,
-            backgroundRepeat: showBackground ? 'no-repeat' : undefined,
-            backgroundAttachment: appMode ? 'scroll' : 'fixed',
+            backgroundColor: appMode ? c.background : undefined,
+            backgroundImage: appMode
+              ? 'none'
+              : showBackground
+                ? `${backdropOverlay}, url("${backgroundImage}")`
+                : c.glow,
+            backgroundSize: !appMode && showBackground ? 'cover, cover' : undefined,
+            backgroundPosition: !appMode && showBackground ? 'center, center 32%' : undefined,
+            backgroundRepeat: !appMode && showBackground ? 'no-repeat' : undefined,
+            backgroundAttachment: showBackground && !appMode ? 'fixed' : 'scroll',
           },
           '#root': { minHeight: '100dvh' },
+          '@keyframes cubedockPageIn': {
+            from: { opacity: 0, transform: 'translateY(6px)' },
+            to: { opacity: 1, transform: 'none' },
+          },
+          '.cubedock-page-motion': {
+            animation: 'cubedockPageIn 220ms cubic-bezier(0.2, 0, 0, 1)',
+          },
+          '@media (prefers-reduced-motion: reduce)': {
+            '.cubedock-page-motion': { animation: 'none' },
+          },
           'body.cubedock-app': {
             overscrollBehavior: 'none',
             WebkitTapHighlightColor: 'transparent',
@@ -140,6 +161,35 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
           'body.cubedock-app ::-webkit-scrollbar': { display: 'none' },
           'body.cubedock-app *': { scrollbarWidth: 'none' },
           'body.cubedock-app .MuiButtonBase-root': { touchAction: 'manipulation' },
+          // Compact cards/dialogs in app mode so short screens do not require
+          // excessive scrolling. Component-level sx would win over a normal
+          // override, so these app-only rules are intentionally !important.
+          'body.cubedock-app .MuiCardContent-root': {
+            padding: '16px !important',
+            '&:last-child': { paddingBottom: '16px !important' },
+          },
+          'body.cubedock-app .MuiDialogContent-root': { padding: '16px !important' },
+          'body.cubedock-app .MuiDialogTitle-root': { paddingTop: 20 },
+          'body.cubedock-app .MuiDialog-paperFullScreen .MuiDialogTitle-root': {
+            paddingTop: 'calc(20px + var(--cd-inset-top))',
+          },
+          'body.cubedock-app .MuiDialog-paperFullScreen .MuiDialogContent-root': {
+            paddingBottom: 'calc(16px + var(--cd-inset-bottom))',
+          },
+          'body.cubedock-app .MuiCard-root': { borderRadius: '12px !important' },
+          '@media (max-height: 720px)': {
+            'body.cubedock-app .MuiCardContent-root': {
+              padding: '12px !important',
+              '&:last-child': { paddingBottom: '12px !important' },
+            },
+            'body.cubedock-app .MuiDialogContent-root': { padding: '12px !important' },
+            'body.cubedock-app .cubedock-auth .MuiFormHelperText-root:not(.Mui-error)': {
+              display: 'none',
+            },
+            'body.cubedock-app .cubedock-wizard .MuiFormHelperText-root:not(.Mui-error)': {
+              display: 'none',
+            },
+          },
           '::selection': { background: alpha(c.primary, 0.32) },
           '*': { scrollbarWidth: 'thin', scrollbarColor: `${c.scrollbar} transparent` },
           '*::-webkit-scrollbar': { width: 10, height: 10 },
@@ -158,12 +208,14 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
         styleOverrides: {
           root: {
             border: softBorder,
-            borderRadius: 22,
-            backgroundColor: showBackground ? alpha(c.paper, 0.88) : c.paper,
-            backdropFilter: showBackground ? 'blur(12px)' : undefined,
-            backgroundImage: dark
-              ? 'linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0))'
-              : 'linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,248,252,.75))',
+            borderRadius: appMode ? 12 : 22,
+            backgroundColor: !appMode && showBackground ? alpha(c.paper, 0.88) : c.paper,
+            backdropFilter: !appMode && showBackground ? 'blur(12px)' : undefined,
+            backgroundImage: appMode
+              ? 'none'
+              : dark
+                ? 'linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0))'
+                : 'linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,248,252,.75))',
             transition: 'border-color .2s ease, box-shadow .2s ease',
           },
         },
@@ -177,7 +229,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
         defaultProps: { disableElevation: true },
         styleOverrides: {
           root: {
-            borderRadius: 999,
+            borderRadius: appMode ? 12 : 999,
             paddingInline: 18,
             fontWeight: 750,
             ...(appMode ? { minHeight: 48, paddingInline: 20 } : {}),
@@ -187,7 +239,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
             },
           },
           containedPrimary: {
-            boxShadow: `0 8px 22px ${alpha(c.primary, dark ? 0.22 : 0.24)}`,
+            boxShadow: appMode ? 'none' : `0 8px 22px ${alpha(c.primary, dark ? 0.22 : 0.24)}`,
           },
           outlined: {
             borderColor: alpha(c.primary, 0.45),
@@ -206,7 +258,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       MuiChip: {
         styleOverrides: {
           root: {
-            borderRadius: 999,
+            borderRadius: appMode ? 8 : 999,
             fontWeight: 700,
             borderColor: alpha(c.primary, 0.24),
           },
@@ -215,7 +267,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       },
       MuiToggleButton: {
         styleOverrides: {
-          root: { borderRadius: 999, textTransform: 'none', fontWeight: 700 },
+          root: { borderRadius: appMode ? 8 : 999, textTransform: 'none', fontWeight: 700 },
         },
       },
       MuiAppBar: {
@@ -232,7 +284,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
         styleOverrides: {
           paper: {
             marginTop: 6,
-            borderRadius: 18,
+            borderRadius: appMode ? 12 : 18,
             border: softBorder,
             backgroundColor: c.paper,
             boxShadow: c.menuShadow,
@@ -244,7 +296,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       MuiMenuItem: {
         styleOverrides: {
           root: {
-            borderRadius: 12,
+            borderRadius: appMode ? 8 : 12,
             margin: '1px 4px',
             ...(appMode ? { minHeight: 48 } : {}),
             '&:hover': { backgroundColor: alpha(c.primary, 0.12) },
@@ -261,7 +313,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       MuiDialog: {
         styleOverrides: {
           paper: {
-            borderRadius: 28,
+            borderRadius: appMode ? 20 : 28,
             border: softBorder,
             backgroundImage: 'none',
             ...(appMode
@@ -284,7 +336,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       MuiAlert: {
         styleOverrides: {
           root: {
-            borderRadius: 14,
+            borderRadius: appMode ? 8 : 14,
             ...(appMode
               ? {
                   '& .MuiAlert-action': { alignItems: 'flex-start', flexShrink: 0 },
@@ -297,7 +349,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
-            borderRadius: 14,
+            borderRadius: appMode ? 8 : 14,
             ...(appMode ? { minHeight: 48 } : {}),
             '& .MuiOutlinedInput-notchedOutline': { borderColor: alpha(c.textSecondary, 0.24) },
             '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: alpha(c.primary, 0.55) },
@@ -325,7 +377,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
         defaultProps: { arrow: true },
         styleOverrides: {
           tooltip: {
-            borderRadius: 10,
+            borderRadius: 8,
             backgroundColor: dark ? '#2a2740' : '#4a3444',
             fontWeight: 600,
           },

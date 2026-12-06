@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Divider, IconButton, Tooltip } from '@mui/material';
+import { Alert, Box, Button, Divider, IconButton, List, ListItemButton, ListItemText, Tooltip } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { ContentCopy, PlayArrow, QrCode2, Stop } from '@mui/icons-material';
+import { ChevronRight, ContentCopy, PlayArrow, QrCode2, Stop } from '@mui/icons-material';
 import { api } from './api.js';
 import { copyText } from './util.js';
 import { useToast } from './App.jsx';
@@ -271,6 +271,51 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               </Box>
             ))}
           </Box>
+        </Box>
+      )}
+
+      {accounts.length > 0 && (
+        <Box>
+          <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+            <Typography variant="h6">账号仪表盘</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {accounts.length} 个
+            </Typography>
+          </Stack>
+          <List
+            disablePadding
+            sx={{
+              mt: 1,
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: 1,
+              overflow: 'hidden',
+              bgcolor: 'background.paper',
+            }}
+          >
+            {accounts.map((account, index) => {
+              const room = rooms[index];
+              const name = account.name || account.label || account.email || `房间 ${index + 1}`;
+              const phase = room?.phase && room.phase !== 'stopped' ? '在线' : '未开房';
+              return (
+                <ListItemButton
+                  key={index}
+                  aria-label={`打开 ${name} 的仪表盘`}
+                  onClick={() => onOpenAccount?.(index)}
+                  sx={{ minHeight: 56, px: 1.5, borderTop: index ? 1 : 0, borderColor: 'divider' }}
+                >
+                  <AccountAvatar account={account} size={32} />
+                  <ListItemText
+                    sx={{ ml: 1.2 }}
+                    primary={name}
+                    secondary={`房间 ${index + 1} · ${phase}`}
+                    slotProps={{ primary: { fontWeight: 700 } }}
+                  />
+                  <ChevronRight fontSize="small" />
+                </ListItemButton>
+              );
+            })}
+          </List>
         </Box>
       )}
 

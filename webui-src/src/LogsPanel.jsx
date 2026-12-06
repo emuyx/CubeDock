@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
+import { isAppMode } from './appMode.js';
 import { Download, Search, Send } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import { downloadText, eventLevel, timestamp } from './util.js';
@@ -30,6 +31,7 @@ function clockNow() {
 }
 
 export default function LogsPanel({ events = [], debugEnabled = false, onDebugChanged, active = true }) {
+  const appMode = isAppMode();
   const theme = useTheme();
   const notify = useToast();
   const [query, setQuery] = useState('');
@@ -81,10 +83,6 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
   useEffect(() => {
     if (debugEnabled) setShowDebug(true);
   }, [debugEnabled]);
-
-  useEffect(() => {
-    if (active) input.current?.focus();
-  }, [active]);
 
   const appendLines = lines => {
     setTranscript(current => {
@@ -270,30 +268,33 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
           日志文件：logs/cubedock.log
         </Typography>
       </Stack>
-      <Typography variant="caption" color="text.secondary">
-        “Debug 详细日志”立即生效；“显示 Debug 行”只控制当前视图。玩家加入/离开默认显示。
-      </Typography>
+      {!appMode && (
+        <Typography variant="caption" color="text.secondary">
+          “Debug 详细日志”立即生效；“显示 Debug 行”只控制当前视图。玩家加入/离开默认显示。
+        </Typography>
+      )}
 
       <Box
         sx={{
           bgcolor: theme.palette.mode === 'dark' ? '#141627' : '#1b1a2c',
           color: '#f4f1fb',
-          borderRadius: 3,
-          border: '1px solid',
+          borderRadius: appMode ? 0 : 3,
+          border: appMode ? 0 : '1px solid',
           borderColor: 'divider',
           overflow: 'hidden',
+          mx: appMode ? -2 : 0,
         }}
       >
         <Box
           ref={terminal}
           sx={{
-            p: 2,
-            minHeight: 360,
-            maxHeight: { xs: '55vh', md: 540 },
+            p: appMode ? 1.5 : 2,
+            minHeight: appMode ? 220 : 360,
+            maxHeight: appMode ? 'max(220px, calc(100dvh - 360px))' : { xs: '55vh', md: 540 },
             overflow: 'auto',
             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-            fontSize: 12.5,
-            lineHeight: 1.75,
+            fontSize: appMode ? 13 : 12.5,
+            lineHeight: appMode ? 1.6 : 1.75,
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-word',
           }}

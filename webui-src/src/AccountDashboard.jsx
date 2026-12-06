@@ -403,10 +403,13 @@ export default function AccountDashboard({
             sx={{
               px: { xs: 2.2, sm: 3 },
               py: 2,
-              color: '#fff',
-              backgroundImage: `linear-gradient(120deg, rgba(20,22,37,.35), rgba(20,22,37,.82)), url(${roomCover})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center 35%',
+              color: appMode ? 'text.primary' : '#fff',
+              bgcolor: appMode ? 'action.hover' : undefined,
+              backgroundImage: appMode
+                ? 'none'
+                : `linear-gradient(120deg, rgba(20,22,37,.35), rgba(20,22,37,.82)), url(${roomCover})`,
+              backgroundSize: appMode ? undefined : 'cover',
+              backgroundPosition: appMode ? undefined : 'center 35%',
             }}
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
@@ -416,7 +419,11 @@ export default function AccountDashboard({
                   <Typography fontWeight={800} noWrap>
                     {account?.name || '未命名账号'}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: 'rgba(255,255,255,.74)' }} noWrap>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: appMode ? 'text.secondary' : 'rgba(255,255,255,.74)' }}
+                    noWrap
+                  >
                     {account?.level ? `Lv.${account.level} · ` : ''}
                     {profile?.name || '默认配置'}
                   </Typography>
@@ -429,9 +436,11 @@ export default function AccountDashboard({
                   px: 1,
                   py: 0.35,
                   borderRadius: 999,
-                  bgcolor: 'rgba(8,8,24,.38)',
-                  backdropFilter: 'blur(6px)',
-                  '& .MuiTypography-root': { color: 'rgba(255,255,255,.82)' },
+                  bgcolor: appMode ? 'background.paper' : 'rgba(8,8,24,.38)',
+                  backdropFilter: appMode ? 'none' : 'blur(6px)',
+                  '& .MuiTypography-root': {
+                    color: appMode ? 'text.secondary' : 'rgba(255,255,255,.82)',
+                  },
                 }}
               />
             </Stack>

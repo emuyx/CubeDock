@@ -93,7 +93,7 @@ export default function App() {
             autoHideDuration={4500}
             onClose={closeToast}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-            sx={appMode ? { bottom: 'calc(96px + env(safe-area-inset-bottom))' } : undefined}
+            sx={appMode ? { bottom: 'calc(96px + var(--cd-inset-bottom))' } : undefined}
           >
             <Alert severity={toast.severity} variant="filled" onClose={closeToast} sx={{ width: '100%' }}>
               {toast.message}

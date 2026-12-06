@@ -12,9 +12,11 @@ import {
   InputAdornment,
   TextField,
   Tooltip,
+  useMediaQuery,
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
+import { isAppMode } from './appMode.js';
 import {
   ArrowForward,
   DarkMode,
@@ -51,6 +53,9 @@ function saveRememberedAdmin(enabled, username, password) {
 }
 
 export default function LoginView({ mode, toggleMode, background, toggleBackground }) {
+  const appMode = isAppMode();
+  const shortScreen = useMediaQuery('(max-height: 720px)');
+  const compact = appMode && shortScreen;
   const [setup, setSetup] = useState(null);
   const [remembered] = useState(() => readRememberedAdmin());
   const [username, setUsername] = useState(remembered?.username || 'admin');
@@ -143,6 +148,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
       autoComplete={autoComplete}
       fullWidth
       required
+      size={appMode ? 'small' : 'medium'}
       slotProps={{
         input: {
           endAdornment: (
@@ -159,32 +165,53 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
 
   return (
     <Box
+      className="cubedock-auth"
       sx={{
-        minHeight: '100vh',
+        minHeight: '100dvh',
+        height: appMode ? '100dvh' : undefined,
+        overflowY: appMode ? 'auto' : undefined,
+        overscrollBehavior: appMode ? 'contain' : undefined,
         display: 'flex',
+        flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        p: 2,
+        p: compact ? 1 : appMode ? 1.5 : 2,
+        pt: appMode ? 'calc(var(--cd-inset-top) + 12px)' : 2,
+        pb: appMode ? 'calc(var(--cd-inset-bottom) + 12px)' : 2,
         position: 'relative',
       }}
     >
-      <Stack direction="row" spacing={0.5} sx={{ position: 'absolute', top: 18, right: 18 }}>
-        <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
-          <IconButton
-            onClick={toggleBackground}
-            color={background ? 'primary' : 'default'}
-            aria-label={background ? '隐藏星空背景' : '显示星空背景'}
-          >
-            {background ? <Wallpaper /> : <HideImage />}
-          </IconButton>
-        </Tooltip>
+      <Stack
+        direction="row"
+        spacing={0.5}
+        sx={{ position: 'absolute', top: appMode ? 'calc(24px + var(--cd-inset-top))' : 18, right: 18 }}
+      >
+        {!appMode && (
+          <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
+            <IconButton
+              onClick={toggleBackground}
+              color={background ? 'primary' : 'default'}
+              aria-label={background ? '隐藏星空背景' : '显示星空背景'}
+            >
+              {background ? <Wallpaper /> : <HideImage />}
+            </IconButton>
+          </Tooltip>
+        )}
         <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
           <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightMode /> : <DarkMode />}</IconButton>
         </Tooltip>
       </Stack>
-      <Card sx={{ width: '100%', maxWidth: 470, boxShadow: '0 24px 70px rgba(120, 80, 140, .18)' }}>
-        <CardContent sx={{ p: { xs: 3, sm: 4.5 } }}>
-          <Stack spacing={3.2}>
+      <Card
+        sx={{
+          width: '100%',
+          maxWidth: 470,
+          borderRadius: appMode ? 2 : undefined,
+          boxShadow: appMode ? 'none' : '0 24px 70px rgba(120, 80, 140, .18)',
+          my: appMode ? 'auto' : 0,
+        }}
+      >
+        <CardContent sx={{ p: compact ? 1.2 : appMode ? 1.5 : { xs: 3, sm: 4.5 } }}>
+          <Stack spacing={compact ? 1.2 : appMode ? 1.5 : 3.2}>
             <Stack direction="row" spacing={1.6} alignItems="center">
               <Box
                 component="img"
@@ -192,20 +219,22 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                 alt=""
                 draggable={false}
                 sx={{
-                  width: 46,
-                  height: 46,
+                  width: appMode ? 36 : 46,
+                  height: appMode ? 36 : 46,
                   borderRadius: 3,
                   flexShrink: 0,
-                  boxShadow: '0 10px 30px rgba(198,180,255,.35)',
+                  boxShadow: appMode ? 'none' : '0 10px 30px rgba(198,180,255,.35)',
                 }}
               />
               <Box>
                 <Typography variant="h6" fontWeight={850}>
                   CubeDock <span style={{ fontWeight: 500, opacity: 0.72 }}>方块码头</span>
                 </Typography>
-                <Typography variant="caption" color="text.secondary" letterSpacing=".08em">
-                  DOCK CONSOLE
-                </Typography>
+                {!appMode && (
+                  <Typography variant="caption" color="text.secondary" letterSpacing=".08em">
+                    DOCK CONSOLE
+                  </Typography>
+                )}
               </Box>
             </Stack>
             <Box>
@@ -218,11 +247,13 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
               <Typography variant="h4" sx={{ letterSpacing: '-0.035em' }}>
                 {setupMode ? '先创建管理员账户' : '连接世界，从这里开始'}
               </Typography>
-              <Typography color="text.secondary" sx={{ mt: 1 }}>
-                {setupMode
-                  ? '账号和密码只保存在本机，之后用它登录控制台。'
-                  : '管理网易账号、本地联机房间和网易协议服务器。'}
-              </Typography>
+              {!compact && (
+                <Typography color="text.secondary" sx={{ mt: 1 }}>
+                  {setupMode
+                    ? '账号和密码只保存在本机，之后用它登录控制台。'
+                    : '管理网易账号、本地联机房间和网易协议服务器。'}
+                </Typography>
+              )}
             </Box>
 
             {statusError && !setup ? (
@@ -241,7 +272,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
               </Box>
             ) : setupMode ? (
               <Box component="form" onSubmit={submitSetup}>
-                <Stack spacing={2}>
+                <Stack spacing={appMode ? 1.5 : 2}>
                   <TextField
                     label="管理员账号"
                     value={setupUsername}
@@ -249,7 +280,8 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                     autoComplete="username"
                     fullWidth
                     required
-                    autoFocus
+                    autoFocus={!appMode}
+                    size={appMode ? 'small' : 'medium'}
                     helperText="用于登录，不能包含空格；建议不要继续使用默认的 admin"
                   />
                   {passwordField('设置密码', setupPassword, setSetupPassword, 'new-password')}
@@ -258,10 +290,12 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                     control={<Checkbox checked={remember} onChange={event => setRemember(event.target.checked)} />}
                     label="记住管理员密码"
                   />
-                  <Typography variant="caption" color="text.secondary">
-                    勾选后，账号和密码会保存在此浏览器；共用电脑请勿勾选。 密码为 8–72
-                    字节。请妥善保存，忘记后只能在本机删除管理员凭据并重新初始化。
-                  </Typography>
+                  {!compact && (
+                    <Typography variant="caption" color="text.secondary">
+                      勾选后，账号和密码会保存在此浏览器；共用电脑请勿勾选。 密码为 8–72
+                      字节。请妥善保存，忘记后只能在本机删除管理员凭据并重新初始化。
+                    </Typography>
+                  )}
                   {!setup.local && (
                     <Alert severity="warning">
                       初始化只允许在运行 CubeDock 的电脑上完成。请在本机打开控制台完成设置。
@@ -281,7 +315,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
               </Box>
             ) : (
               <Box component="form" onSubmit={submitLogin}>
-                <Stack spacing={2}>
+                <Stack spacing={appMode ? 1.5 : 2}>
                   <TextField
                     label="管理员账号"
                     value={username}
@@ -289,6 +323,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                     autoComplete="username"
                     fullWidth
                     required
+                    size={appMode ? 'small' : 'medium'}
                   />
                   <TextField
                     label="登录密码"
@@ -298,7 +333,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                     autoComplete="current-password"
                     fullWidth
                     required
-                    autoFocus
+                    autoFocus={!appMode}
                     slotProps={{
                       input: {
                         endAdornment: (

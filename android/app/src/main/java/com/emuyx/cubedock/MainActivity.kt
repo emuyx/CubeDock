@@ -38,6 +38,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
     private var loaded = false
+    private var insetTopDp = 0f
+    private var insetBottomDp = 0f
+    private var insetLeftDp = 0f
+    private var insetRightDp = 0f
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -86,16 +90,36 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyInsets() {
-        // Keep the WebUI out from under the status/navigation bars while the
-        // bars themselves stay transparent over the themed window background.
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
+        // Edge-to-edge: expose the system bar/IME insets to the WebUI as CSS
+        // custom properties. The app bar and bottom navigation then extend
+        // their own backgrounds under the system bars, so the status bar and
+        // gesture bar blend with the app instead of sitting on a separate
+        // window-background strip.
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            val density = resources.displayMetrics.density
+            val gap = 8 * density
+            insetTopDp = (bars.top + gap) / density
+            insetBottomDp = (maxOf(bars.bottom, ime.bottom) + gap) / density
+            insetLeftDp = bars.left / density
+            insetRightDp = bars.right / density
+            applyCssInsets()
             WindowInsetsCompat.CONSUMED
         }
+    }
+
+    internal fun applyCssInsets() {
+        if (!::webView.isInitialized) return
+        val script = """
+            document.documentElement.style.setProperty('--cd-inset-top', '${insetTopDp}px');
+            document.documentElement.style.setProperty('--cd-inset-bottom', '${insetBottomDp}px');
+            document.documentElement.style.setProperty('--cd-inset-left', '${insetLeftDp}px');
+            document.documentElement.style.setProperty('--cd-inset-right', '${insetRightDp}px');
+        """.trimIndent()
+        webView.evaluateJavascript(script, null)
     }
 
     internal fun applyTheme(background: String, light: Boolean) {
@@ -104,6 +128,10 @@ class MainActivity : ComponentActivity() {
         window.setBackgroundDrawable(ColorDrawable(color))
         window.statusBarColor = color
         window.navigationBarColor = color
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = light
             isAppearanceLightNavigationBars = light
@@ -140,6 +168,10 @@ class MainActivity : ComponentActivity() {
                 userAgentString = userAgentString + " CubeDockApp/1.0"
             }
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    applyCssInsets()
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val host = request.url.host
                     if (host == "127.0.0.1" || host == "localhost") return false

@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -37,6 +38,7 @@ import {
   MoreVert,
   PeopleAlt,
   Search,
+  Sort,
   UploadFile,
 } from '@mui/icons-material';
 import { api, assignProfile, removeAccount, setAccountKeepOnline } from './api.js';
@@ -48,6 +50,18 @@ import AccountLogin from './AccountLogin.jsx';
 import BulkImportDialog from './BulkImportDialog.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
 import PlayersDialog from './PlayersDialog.jsx';
+
+const FILTER_OPTIONS = [
+  ['all', '全部'],
+  ['online', '在线'],
+  ['error', '异常'],
+  ['stopped', '未运行'],
+];
+const SORT_OPTIONS = [
+  ['room', '按房间'],
+  ['name', '按游戏名'],
+  ['expiry', '按到期时间'],
+];
 
 export default function AccountsPanel({ status, onChanged, onOpenDashboard, active = false }) {
   const appMode = isAppMode();
@@ -67,6 +81,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('room');
+  const [sortAnchor, setSortAnchor] = useState(null);
   const accounts = status.accounts || [];
   const rooms = status.rooms || [];
   const profiles = status.config?.profiles || [];
@@ -216,52 +231,56 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
             </Tooltip>
           </Stack>
         </Stack>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'center' }}>
-          <TextField
-            size="small"
-            placeholder="搜索游戏名 / 邮箱 / UID / 房间号"
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-            sx={{ flexGrow: 1, minWidth: 220 }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Search fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-          <TextField
-            size="small"
-            select
-            label="状态"
-            value={filter}
-            onChange={event => setFilter(event.target.value)}
-            sx={{ width: { xs: '100%', sm: 130 } }}
-          >
-            <MenuItem value="all">全部</MenuItem>
-            <MenuItem value="online">在线</MenuItem>
-            <MenuItem value="error">异常</MenuItem>
-            <MenuItem value="stopped">未运行</MenuItem>
-          </TextField>
-          <TextField
-            size="small"
-            select
-            label="排序"
-            value={sort}
-            onChange={event => setSort(event.target.value)}
-            sx={{ width: { xs: '100%', sm: 140 } }}
-          >
-            <MenuItem value="room">按房间</MenuItem>
-            <MenuItem value="name">按游戏名</MenuItem>
-            <MenuItem value="expiry">按到期时间</MenuItem>
-          </TextField>
+        <TextField
+          size="small"
+          placeholder="搜索游戏名 / 邮箱 / UID / 房间号"
+          value={query}
+          onChange={event => setQuery(event.target.value)}
+          fullWidth
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Search fontSize="small" />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
+          {FILTER_OPTIONS.map(([value, label]) => (
+            <Chip
+              key={value}
+              size="small"
+              label={label}
+              clickable
+              color={filter === value ? 'primary' : 'default'}
+              variant={filter === value ? 'filled' : 'outlined'}
+              onClick={() => setFilter(value)}
+            />
+          ))}
+          <Box sx={{ flexGrow: 1 }} />
+          <Button size="small" startIcon={<Sort />} onClick={event => setSortAnchor(event.currentTarget)}>
+            {SORT_OPTIONS.find(([value]) => value === sort)?.[1] || '排序'}
+          </Button>
           <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
             显示 {visible.length} / {accounts.length}
           </Typography>
         </Stack>
+        <Menu anchorEl={sortAnchor} open={!!sortAnchor} onClose={() => setSortAnchor(null)}>
+          {SORT_OPTIONS.map(([value, label]) => (
+            <MenuItem
+              key={value}
+              selected={sort === value}
+              onClick={() => {
+                setSort(value);
+                setSortAnchor(null);
+              }}
+            >
+              {label}
+            </MenuItem>
+          ))}
+        </Menu>
       </Stack>
 
       {running && <Alert severity="info">房间运行中，停止后才能添加或移除账号。</Alert>}
@@ -332,33 +351,25 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
                     {sessionExpired ? ' · 登录已过期' : ''}
                   </Typography>
 
-                  <TextField
-                    select
-                    size="small"
-                    fullWidth
-                    label="配置方案"
-                    value={profileIDOf(account)}
-                    onChange={event => assign(account, event.target.value)}
-                    disabled={running || busy}
-                    sx={{ mt: 1 }}
-                  >
-                    {profiles.map(profile => (
-                      <MenuItem key={profile.id} value={profile.id}>
-                        {profile.name}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-
-                  <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 1 }}>
-                    <Button
+                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 1 }}>
+                    <TextField
+                      select
                       size="small"
-                      variant="contained"
-                      fullWidth
-                      startIcon={<Dashboard fontSize="small" />}
-                      onClick={() => onOpenDashboard?.(account.index)}
+                      label="配置方案"
+                      value={profileIDOf(account)}
+                      onChange={event => assign(account, event.target.value)}
+                      disabled={running || busy}
+                      sx={{ flexGrow: 1, minWidth: 0 }}
                     >
-                      仪表盘
-                    </Button>
+                      {profiles.map(profile => (
+                        <MenuItem key={profile.id} value={profile.id}>
+                          {profile.name}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                    <IconButton size="small" aria-label="打开仪表盘" onClick={() => onOpenDashboard?.(account.index)}>
+                      <Dashboard fontSize="small" />
+                    </IconButton>
                     <IconButton
                       size="small"
                       aria-label="更多操作"
@@ -704,13 +715,41 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         onClose={() => setReloginIndex(null)}
         fullWidth
         maxWidth="sm"
-        fullScreen={phone}
+        scroll="paper"
+        slotProps={{
+          paper: {
+            sx: phone
+              ? {
+                  position: 'fixed',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  m: 0,
+                  width: '100%',
+                  maxHeight: '92dvh',
+                  borderRadius: '28px 28px 0 0',
+                  pb: 'var(--cd-inset-bottom)',
+                }
+              : { maxWidth: 560 },
+          },
+        }}
       >
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-          <span>更新房间 {reloginIndex !== null ? reloginIndex + 1 : ''} 的登录</span>
-          <IconButton aria-label="关闭" onClick={() => setReloginIndex(null)} size="small">
-            <Close />
-          </IconButton>
+        <DialogTitle
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          {phone && <Box sx={{ width: 32, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto' }} />}
+          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ width: '100%' }}>
+            <span>更新房间 {reloginIndex !== null ? reloginIndex + 1 : ''} 的登录</span>
+            <IconButton aria-label="关闭" onClick={() => setReloginIndex(null)} size="small">
+              <Close />
+            </IconButton>
+          </Stack>
         </DialogTitle>
         <DialogContent>
           {reloginIndex !== null && (
@@ -734,12 +773,46 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         </DialogContent>
       </Dialog>
 
-      <Dialog open={addOpen} onClose={() => setAddOpen(false)} fullWidth maxWidth="sm" fullScreen={phone}>
-        <DialogTitle sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-          <span>登录网易账号</span>
-          <IconButton aria-label="关闭" onClick={() => setAddOpen(false)} size="small">
-            <Close />
-          </IconButton>
+      <Dialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        fullWidth
+        maxWidth="sm"
+        scroll="paper"
+        slotProps={{
+          paper: {
+            sx: phone
+              ? {
+                  position: 'fixed',
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  m: 0,
+                  width: '100%',
+                  maxHeight: '92dvh',
+                  borderRadius: '28px 28px 0 0',
+                  pb: 'var(--cd-inset-bottom)',
+                }
+              : { maxWidth: 560 },
+          },
+        }}
+      >
+        <DialogTitle
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          {phone && <Box sx={{ width: 32, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto' }} />}
+          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ width: '100%' }}>
+            <span>登录网易账号</span>
+            <IconButton aria-label="关闭" onClick={() => setAddOpen(false)} size="small">
+              <Close />
+            </IconButton>
+          </Stack>
         </DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>

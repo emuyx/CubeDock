@@ -15,6 +15,7 @@ import {
   MenuItem,
   Toolbar,
   Tooltip,
+  useMediaQuery,
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
@@ -48,6 +49,7 @@ import SettingsForm from './SettingsForm.jsx';
 import SetupWizard from './SetupWizard.jsx';
 import SidebarNav from './SidebarNav.jsx';
 import MobileAppShell from './MobileAppShell.jsx';
+import MorePanel from './MorePanel.jsx';
 import { isAppMode } from './appMode.js';
 import { ConfigFormProvider } from './configForm.jsx';
 
@@ -59,6 +61,7 @@ const APP_TITLES = {
   diagnostics: '诊断',
   settings: '全局设置',
   faq: '常见问题',
+  more: '更多',
 };
 
 function Brand() {
@@ -102,17 +105,21 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [setupActive, setSetupActive] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [appMenuAnchor, setAppMenuAnchor] = useState(null);
+  const [pageMotion, setPageMotion] = useState(false);
   const appMode = isAppMode();
+  const wideApp = useMediaQuery(theme => theme.breakpoints.up('sm'));
   const isSetup = setupActive;
+
+  useEffect(() => {
+    if (!appMode) return undefined;
+    setPageMotion(true);
+    const timer = setTimeout(() => setPageMotion(false), 260);
+    return () => clearTimeout(timer);
+  }, [page, accountIndex, appMode]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     window.cubedockHandleBack = () => {
-      // The bottom "more" sheet is controlled by MobileAppShell.
-      if (window.cubedockMoreOpen && window.cubedockCloseMore) {
-        window.cubedockCloseMore();
-        return true;
-      }
       // Let MUI close any open dialog or menu. Dispatch on the modal element
       // itself: MUI's synthetic key handler is attached there, not on document.
       const overlay = document.querySelector('.MuiModal-root, .MuiDrawer-root');
@@ -134,7 +141,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         return true;
       }
       if (page !== 'home') {
-        setPage('home');
+        setPage(['profiles', 'diagnostics', 'settings', 'faq'].includes(page) ? 'more' : 'home');
         return true;
       }
       return false;
@@ -251,7 +258,10 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     <Box
       sx={{
         minHeight: '100dvh',
-        pb: appMode && !isSetup ? 'calc(96px + env(safe-area-inset-bottom))' : 0,
+        height: appMode ? '100dvh' : undefined,
+        display: appMode ? 'flex' : 'block',
+        flexDirection: appMode ? 'column' : undefined,
+        overflow: appMode ? 'hidden' : undefined,
       }}
     >
       <AppBar
@@ -261,7 +271,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         sx={
           appMode
             ? {
-                pt: 'env(safe-area-inset-top)',
+                pt: 'calc(var(--cd-inset-top) + 8px)',
                 bgcolor: 'background.paper',
                 backgroundImage: 'none',
                 backdropFilter: 'none',
@@ -274,6 +284,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         <Toolbar
           sx={{
             minHeight: appMode ? 64 : undefined,
+            pt: appMode ? 0.5 : 0,
             gap: { xs: 0.5, sm: 1 },
             px: { xs: 1, sm: 2 },
           }}
@@ -319,14 +330,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                   }}
                 >
                   {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setAppMenuAnchor(null);
-                    toggleBackground();
-                  }}
-                >
-                  {background ? '隐藏星空背景' : '显示星空背景'}
                 </MenuItem>
                 <MenuItem
                   divider
@@ -414,7 +417,19 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         </Toolbar>
       </AppBar>
 
-      <Box sx={{ display: 'flex', alignItems: 'flex-start' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          pl: appMode && wideApp ? '88px' : 0,
+          flexGrow: appMode ? 1 : undefined,
+          minHeight: 0,
+          overflowY: appMode ? 'auto' : 'visible',
+          overscrollBehavior: appMode ? 'contain' : undefined,
+          WebkitOverflowScrolling: 'touch',
+          pb: appMode ? (isSetup ? 'var(--cd-inset-bottom)' : 'calc(96px + var(--cd-inset-bottom))') : 0,
+        }}
+      >
         {!isSetup && !appMode && (
           <Box
             component="aside"
@@ -471,7 +486,11 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                     }}
                   />
                 ) : (
-                  <Stack spacing={2.6}>
+                  <Stack
+                    spacing={2.6}
+                    data-testid="page-content"
+                    className={appMode && pageMotion ? 'cubedock-page-motion' : undefined}
+                  >
                     <Box hidden={page !== 'home'}>
                       <Overview
                         status={status}
@@ -508,6 +527,14 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                     <Box hidden={page !== 'settings'}>
                       <SettingsForm status={status} onChanged={refresh} />
                     </Box>
+                    <Box hidden={page !== 'more'}>
+                      <MorePanel
+                        onSelect={key => {
+                          setAccountIndex(null);
+                          setPage(key);
+                        }}
+                      />
+                    </Box>
                   </Stack>
                 )}
               </ConfigFormProvider>
@@ -533,7 +560,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               sx: {
                 width: { xs: '86vw', sm: 300 },
                 maxWidth: 320,
-                pb: 'env(safe-area-inset-bottom)',
+                pb: 'var(--cd-inset-bottom)',
               },
             },
           }}
