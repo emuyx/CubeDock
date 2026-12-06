@@ -76,6 +76,7 @@ type SocialAPI interface {
 	InviteFriends(ctx context.Context, index int, uids []uint64) (core.InviteResult, error)
 	RemoveRoomWhitelist(ctx context.Context, index int, uids []uint64) error
 	AddFriendFromRoom(ctx context.Context, index int, target string) (core.PlayerStatus, error)
+	AddFriendToRoomMember(ctx context.Context, index int, roomPlayerID uint32) error
 }
 
 // DiagnosticsAPI runs read-only diagnostics.

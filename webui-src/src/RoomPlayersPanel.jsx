@@ -15,6 +15,7 @@ import Stack from './Stack.jsx';
 import { Block, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
 import {
   addFriendFromRoom,
+  addFriendToRoomMember,
   api,
   getFriendList,
   getRoomMembers,
@@ -102,7 +103,7 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
   }, [load, running, autoRefresh]);
 
   useEffect(() => {
-    if (!running || !proxy || roomIndex === null || roomIndex === undefined) {
+    if (!running || roomIndex === null || roomIndex === undefined) {
       return undefined;
     }
     let active = true;
@@ -142,6 +143,25 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
       await addFriendFromRoom(roomIndex, player.id, account);
       setFriendUIDs(current => new Set(current).add(peUID(uid)));
       notify(`已向 ${player.name || uid} 发送好友申请`, 'success');
+    } catch (failure) {
+      notify(failure.message || '发送好友申请失败', 'error');
+    } finally {
+      setFriendBusy('');
+    }
+  };
+
+  const addFriendMember = async member => {
+    const uid = peUID(member.uid || member.room_player_id);
+    if (!uid) {
+      notify('该玩家还没有网易 UID，暂时不能添加好友', 'warning');
+      return;
+    }
+    const key = member.id || `r${member.room_player_id}`;
+    setFriendBusy(key);
+    try {
+      await addFriendToRoomMember(roomIndex, member.room_player_id, account);
+      setFriendUIDs(current => new Set(current).add(peUID(uid)));
+      notify(`已向 ${memberName(member)} 发送好友申请`, 'success');
     } catch (failure) {
       notify(failure.message || '发送好友申请失败', 'error');
     } finally {
@@ -336,15 +356,29 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                     <Typography fontWeight={750} noWrap>{memberName(member)}</Typography>
                     <Typography variant="caption" color="text.secondary">已进入世界</Typography>
                   </Stack>
-                  <Button
-                    size="small"
-                    color="warning"
-                    startIcon={<Block fontSize="small" />}
-                    disabled={busy === `member-${member.id}`}
-                    onClick={() => roomKickMember(member)}
-                  >
-                    房间踢出
-                  </Button>
+                  <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="flex-end">
+                    <Button
+                      size="small"
+                      startIcon={<PersonAdd fontSize="small" />}
+                      disabled={
+                        !member.room_player_id ||
+                        friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                        friendBusy === (member.id || `r${member.room_player_id}`)
+                      }
+                      onClick={() => addFriendMember(member)}
+                    >
+                      {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
+                    </Button>
+                    <Button
+                      size="small"
+                      color="warning"
+                      startIcon={<Block fontSize="small" />}
+                      disabled={busy === `member-${member.id}`}
+                      onClick={() => roomKickMember(member)}
+                    >
+                      房间踢出
+                    </Button>
+                  </Stack>
                 </Stack>
               </Box>
             ))}
@@ -384,15 +418,29 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                         </Typography>
                       )}
                     </Box>
-                    <Button
-                      size="small"
-                      color="warning"
-                      startIcon={<Block fontSize="small" />}
-                      disabled={busy === `member-${member.id}`}
-                      onClick={() => roomKickMember(member)}
-                    >
-                      房间踢出
-                    </Button>
+                    <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap justifyContent="flex-end">
+                      <Button
+                        size="small"
+                        startIcon={<PersonAdd fontSize="small" />}
+                        disabled={
+                          !member.room_player_id ||
+                          friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                          friendBusy === (member.id || `r${member.room_player_id}`)
+                        }
+                        onClick={() => addFriendMember(member)}
+                      >
+                        {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
+                      </Button>
+                      <Button
+                        size="small"
+                        color="warning"
+                        startIcon={<Block fontSize="small" />}
+                        disabled={busy === `member-${member.id}`}
+                        onClick={() => roomKickMember(member)}
+                      >
+                        房间踢出
+                      </Button>
+                    </Stack>
                   </Stack>
                 </Box>
               ))

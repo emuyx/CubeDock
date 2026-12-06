@@ -401,12 +401,49 @@ func (m *Manager) AddFriendFromRoom(ctx context.Context, index int, target strin
 	if err != nil {
 		return PlayerStatus{}, err
 	}
-	if player.tanPlayerID == 0 {
-		return PlayerStatus{}, fmt.Errorf("该玩家还没有网易 UID，暂时不能添加好友")
+	if err := m.addFriendToTanPlayer(ctx, index, player.tanPlayerID, firstNonEmpty(player.name, player.id)); err != nil {
+		return PlayerStatus{}, err
+	}
+	return playerStatus(player, time.Now()), nil
+}
+
+// AddFriendToRoomMember sends a friend request to a TanLobby room member that
+// has not (or not yet) appeared in the relay player registry. TanLobby player
+// IDs are PE UIDs even when the public profile lookup has not completed.
+func (m *Manager) AddFriendToRoomMember(ctx context.Context, index int, roomPlayerID uint32) error {
+	if roomPlayerID == 0 {
+		return fmt.Errorf("房间玩家 ID 无效")
+	}
+	m.mu.Lock()
+	host := m.rooms.hosts[index]
+	m.mu.Unlock()
+	if host == nil {
+		return fmt.Errorf("房间控制连接不可用，请确认房间在线")
+	}
+	found := false
+	for _, member := range host.RoomMembers() {
+		if member.PlayerID == roomPlayerID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("该玩家不在当前网易房间中")
+	}
+	return m.addFriendToTanPlayer(ctx, index, roomPlayerID, fmt.Sprintf("房间玩家 %d", roomPlayerID))
+}
+
+// addFriendToTanPlayer sends the request through the room owner's social
+// session. The friend/account API uses the PC namespace on PC clients, which
+// is the PE UID with bit 31 set; fall back to the raw value for PE-only
+// accounts.
+func (m *Manager) addFriendToTanPlayer(ctx context.Context, index int, tanPlayerID uint32, label string) error {
+	if tanPlayerID == 0 {
+		return fmt.Errorf("该玩家还没有网易 UID，暂时不能添加好友")
 	}
 	social, _, _, err := m.roomSocial(index)
 	if err != nil {
-		return PlayerStatus{}, err
+		return err
 	}
 	m.mu.Lock()
 	account := accountRecord{}
@@ -414,26 +451,25 @@ func (m *Manager) AddFriendFromRoom(ctx context.Context, index int, target strin
 		account = m.accounts[index]
 	}
 	m.mu.Unlock()
-	name := firstNonEmpty(account.Name, account.Label, account.Email, "CubeDock")
-	// TanLobby player IDs are PE UIDs. The friend/account API uses the PC
-	// namespace on PC clients, which is the same value with bit 31 set. Try
-	// the PC form first and fall back to the raw value for PE-only accounts.
-	raw := uint64(player.tanPlayerID)
+	comment := firstNonEmpty(account.Name, account.Label, account.Email, "CubeDock")
+	if label == "" {
+		label = fmt.Sprintf("UID %d", tanPlayerID)
+	}
+	raw := uint64(tanPlayerID)
 	friendUID := raw
 	if raw <= 0x7fffffff {
 		friendUID = raw | 0x80000000
 	}
-	err = social.AddFriend(ctx, friendUID, name)
+	err = social.AddFriend(ctx, friendUID, comment)
 	if err != nil && friendUID != raw {
-		err = social.AddFriend(ctx, raw, name)
+		err = social.AddFriend(ctx, raw, comment)
 	}
 	if err != nil {
-		m.emit("社交", fmt.Sprintf("房间 %d 向玩家 %s 发送好友申请失败：%s", index+1, player.name, err.Error()))
-		return PlayerStatus{}, err
+		m.emit("社交", fmt.Sprintf("房间 %d 向 %s 发送好友申请失败：%s", index+1, label, err.Error()))
+		return err
 	}
-	status := playerStatus(player, time.Now())
-	m.emit("社交", fmt.Sprintf("房间 %d 已向玩家 %s（UID %s）发送好友申请", index+1, player.name, status.UID))
-	return status, nil
+	m.emit("社交", fmt.Sprintf("房间 %d 已向 %s（UID %d）发送好友申请", index+1, label, tanPlayerID))
+	return nil
 }
 
 // RoomKickPlayer asks the NetEase room control node to remove one guest. It

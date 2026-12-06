@@ -91,6 +91,7 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("GET /api/friends/list", h.friendList)
 	mux.HandleFunc("POST /api/friend/accept", h.acceptFriendRequest)
 	mux.HandleFunc("POST /api/room/invite", h.inviteRoomFriends)
+	mux.HandleFunc("POST /api/room/member/add-friend", h.addFriendToRoomMember)
 	mux.HandleFunc("POST /api/room/whitelist/remove", h.removeRoomWhitelist)
 	mux.HandleFunc("GET /api/diagnostics", h.diagnostics)
 	mux.HandleFunc("GET /api/backup", h.backup)

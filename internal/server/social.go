@@ -106,6 +106,32 @@ func (h *consoleHandler) addFriendFromRoom(w http.ResponseWriter, r *http.Reques
 	respond(w, map[string]any{"ok": true, "player": player})
 }
 
+func (h *consoleHandler) addFriendToRoomMember(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index        int    `json:"index"`
+		RoomPlayerID uint32 `json:"room_player_id"`
+		UID          string `json:"uid"`
+		Email        string `json:"email"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	if err := h.socialAPI.AddFriendToRoomMember(ctx, body.Index, body.RoomPlayerID); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]bool{"ok": true})
+}
+
 func (h *consoleHandler) removeRoomWhitelist(w http.ResponseWriter, r *http.Request) {
 	var body roomSocialBody
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))

@@ -31,6 +31,7 @@ import Stack from './Stack.jsx';
 import { Block, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
 import {
   addFriendFromRoom,
+  addFriendToRoomMember,
   api,
   getFriendList,
   getRoomMembers,
@@ -142,7 +143,7 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
   const visible = players.filter(player => roomIndex === null || player.room === roomIndex + 1);
 
   useEffect(() => {
-    if (!open || !proxy || roomIndex === null || roomIndex === undefined) return;
+    if (!open || roomIndex === null || roomIndex === undefined) return;
     getFriendList(roomIndex)
       .then(result => {
         setFriendUIDs(new Set((result.friends || []).map(friend => peUID(friend.pe_uid ?? friend.uid))));
@@ -163,6 +164,25 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
       await addFriendFromRoom(roomIndex, player.id, status?.accounts?.[roomIndex] || null);
       setFriendUIDs(current => new Set(current).add(peUID(uid)));
       notify(`已向 ${player.name || uid} 发送好友申请`, 'success');
+    } catch (failure) {
+      notify(failure.message || '发送好友申请失败', 'error');
+    } finally {
+      setFriendBusy('');
+    }
+  };
+
+  const addFriendMember = async member => {
+    const uid = peUID(member.uid || member.room_player_id);
+    if (!uid) {
+      notify('该玩家还没有网易 UID，暂时不能添加好友', 'warning');
+      return;
+    }
+    const key = member.id || `r${member.room_player_id}`;
+    setFriendBusy(key);
+    try {
+      await addFriendToRoomMember(roomIndex, member.room_player_id, status?.accounts?.[roomIndex] || null);
+      setFriendUIDs(current => new Set(current).add(peUID(uid)));
+      notify(`已向 ${member.name || uid} 发送好友申请`, 'success');
     } catch (failure) {
       notify(failure.message || '发送好友申请失败', 'error');
     } finally {
@@ -584,19 +604,33 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                             </Box>
                             <Chip size="small" color={memberStatus.color} label={memberStatus.label} />
                           </Stack>
-                          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1 }}>
+                          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ mt: 1 }}>
                             <Typography variant="caption" color="text.secondary">
                               加入 {member.joined_at || '—'}
                             </Typography>
-                            <Button
-                              size="small"
-                              color="warning"
-                              startIcon={<Block />}
-                              disabled={memberBusy === member.room_player_id}
-                              onClick={() => kickMember(member)}
-                            >
-                              房间踢出
-                            </Button>
+                            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap justifyContent="flex-end">
+                              <Button
+                                size="small"
+                                startIcon={<PersonAdd />}
+                                disabled={
+                                  !member.room_player_id ||
+                                  friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                                  friendBusy === (member.id || `r${member.room_player_id}`)
+                                }
+                                onClick={() => addFriendMember(member)}
+                              >
+                                {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
+                              </Button>
+                              <Button
+                                size="small"
+                                color="warning"
+                                startIcon={<Block />}
+                                disabled={memberBusy === member.room_player_id}
+                                onClick={() => kickMember(member)}
+                              >
+                                房间踢出
+                              </Button>
+                            </Stack>
                           </Stack>
                         </CardContent>
                       </Card>
@@ -645,6 +679,22 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                             </TableCell>
                             <TableCell>{member.joined_at || '—'}</TableCell>
                             <TableCell align="right">
+                              <Tooltip title={friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '发送好友申请'}>
+                                <span>
+                                  <IconButton
+                                    size="small"
+                                    aria-label="加好友"
+                                    onClick={() => addFriendMember(member)}
+                                    disabled={
+                                      !member.room_player_id ||
+                                      friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                                      friendBusy === (member.id || `r${member.room_player_id}`)
+                                    }
+                                  >
+                                    <PersonAdd fontSize="small" />
+                                  </IconButton>
+                                </span>
+                              </Tooltip>
                               <Tooltip title="从网易房间踢出">
                                 <span>
                                   <IconButton

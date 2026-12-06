@@ -69,6 +69,8 @@ export const refreshPacks = profileId => api('packs/refresh', { profile_id: prof
 export const roomKickPlayer = target => api('player/room-kick', { target });
 export const addFriendFromRoom = (index, target, account) =>
   api('player/add-friend', { index, target, ...accountIdentity(account) });
+export const addFriendToRoomMember = (index, roomPlayerID, account) =>
+  api('room/member/add-friend', { index, room_player_id: roomPlayerID, ...accountIdentity(account) });
 export const getRoomMembers = index =>
   api(`room/members?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const kickRoomMember = (index, playerId) =>

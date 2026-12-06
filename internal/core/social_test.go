@@ -6,6 +6,7 @@ import (
 
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/room"
 )
 
 type fakeSocial struct {
@@ -53,6 +54,30 @@ func TestAddFriendFromRoom(t *testing.T) {
 	}
 	if status.UID != "7" || status.Name != "" {
 		t.Fatalf("status = %+v", status)
+	}
+}
+
+func TestAddFriendToRoomMember(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.cfg.Profiles[0]
+	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}
+	host.members = []room.RoomMember{{PlayerID: 7, NetherNetID: "100"}}
+	social := &fakeSocial{}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+	manager.rooms.friendSessions[0] = friendCredentials{social: social}
+
+	if err := manager.AddFriendToRoomMember(context.Background(), 0, 7); err != nil {
+		t.Fatal(err)
+	}
+	if social.friendUID != 0x80000007 || social.friendNote != "Alice" {
+		t.Fatalf("friend request = %d %q", social.friendUID, social.friendNote)
+	}
+	if err := manager.AddFriendToRoomMember(context.Background(), 0, 99); err == nil {
+		t.Fatal("unknown room member accepted")
 	}
 }
 
