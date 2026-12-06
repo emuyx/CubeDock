@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -24,6 +25,14 @@ func (w emitWriter) Write(p []byte) (int, error) {
 		w.emit(line)
 	}
 	return len(p), nil
+}
+
+// ReloadPacks lets a running in-process limbo pick up a new pack directory.
+func (p *limboProcess) ReloadPacks(dir string) (int, error) {
+	if p == nil || p.reload == nil {
+		return 0, errors.New("当前 limbo 不支持热重载")
+	}
+	return p.reload(dir)
 }
 
 // startLimboEmbedded starts limbo in the current process.
@@ -69,6 +78,7 @@ func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logg
 			return &limboProcess{
 				cleanup: func() { _ = server.Close() },
 				done:    done,
+				reload:  server.ReloadPacks,
 			}, nil
 		}
 		select {

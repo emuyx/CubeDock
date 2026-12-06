@@ -83,6 +83,15 @@ func TestStartLimboEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("startLimboEmbedded: %v", err)
 	}
+	reloader, ok := process.(interface {
+		ReloadPacks(dir string) (int, error)
+	})
+	if !ok {
+		t.Fatal("embedded limbo does not support ReloadPacks")
+	}
+	if count, reloadErr := reloader.ReloadPacks(packs); reloadErr != nil || count != 1 {
+		t.Fatalf("ReloadPacks = %d, %v", count, reloadErr)
+	}
 	process.Stop()
 	select {
 	case <-process.Done():

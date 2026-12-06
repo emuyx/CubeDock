@@ -20,6 +20,7 @@ type limboProcess struct {
 	cleanup func()
 	done    chan struct{}
 	once    sync.Once
+	reload  func(dir string) (int, error)
 }
 
 // limboGroup tracks one profile's limbo process and how many running rooms use
