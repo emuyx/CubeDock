@@ -39,7 +39,12 @@ func (m *Manager) RoomFriends(ctx context.Context, index int) ([]netease.Friend,
 	if err != nil {
 		return nil, err
 	}
-	return social.Friends(ctx)
+	friends, err := social.Friends(ctx)
+	if err != nil {
+		m.emit("社交", fmt.Sprintf("房间 %d 读取好友列表失败：%s", index+1, err.Error()))
+		return nil, err
+	}
+	return friends, nil
 }
 
 // InviteFriends sends the room invite notification. Friends-only rooms also
@@ -67,6 +72,7 @@ func (m *Manager) InviteFriends(ctx context.Context, index int, uids []uint64) (
 		return result, fmt.Errorf("一次最多邀请 50 位好友")
 	}
 	if err := social.SendLobbyInvite(ctx, cleaned, host.RoomID()); err != nil {
+		m.emit("社交", fmt.Sprintf("房间 %d 邀请好友失败：%s", index+1, err.Error()))
 		return result, err
 	}
 	result.Invited = len(cleaned)

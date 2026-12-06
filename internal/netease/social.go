@@ -23,9 +23,10 @@ type Social interface {
 }
 
 type socialEnvelope struct {
-	Code    int             `json:"code"`
-	Message string          `json:"message"`
-	Entity  json.RawMessage `json:"entity"`
+	Code     int             `json:"code"`
+	Message  string          `json:"message"`
+	Entity   json.RawMessage `json:"entity"`
+	Entities json.RawMessage `json:"entities"`
 }
 
 func (c *Client) socialGateway() (string, error) {
@@ -94,25 +95,84 @@ func (c *Client) socialRequest(ctx context.Context, gateway, path string, body [
 	return envelope, nil
 }
 
-// Friends reads and normalizes the account's friend list. The official
-// /user-allfriends-with-detail response is a flat array: key count, key names,
-// then rows of values.
+// Friends reads and normalizes the account's friend list. The chat path uses
+// /user-allfriends ({"entities":[{...}]}); the lobby UI uses the cheaper
+// /user-allfriends-with-detail flat encoding. Try both so one API shape change
+// does not silently produce an empty list.
 func (c *Client) Friends(ctx context.Context) ([]Friend, error) {
 	gateway, err := c.socialGateway()
 	if err != nil {
 		return nil, err
 	}
-	envelope, err := c.socialRequest(ctx, gateway, "/user-allfriends-with-detail", []byte("{}"))
-	if err != nil {
-		return nil, err
+	body := []byte(`{"with_game_state":true,"with_dynamic_head_img":1}`)
+	envelope, firstErr := c.socialRequest(ctx, gateway, "/user-allfriends", body)
+	firstValidEmpty := false
+	if firstErr == nil {
+		if friends, ok, parseErr := parseFriendEntities(envelope.Entities); ok {
+			if len(friends) > 0 {
+				return friends, nil
+			}
+			firstValidEmpty = true
+		} else if parseErr != nil {
+			firstErr = parseErr
+		}
 	}
+
+	detail, detailErr := c.socialRequest(ctx, gateway, "/user-allfriends-with-detail", []byte("{}"))
+	if detailErr != nil {
+		if firstValidEmpty {
+			return []Friend{}, nil
+		}
+		return nil, fmt.Errorf("好友列表读取失败（%v；%v）", firstErr, detailErr)
+	}
+	friends, parseErr := parseFriendFlat(detail.Entity)
+	if parseErr != nil {
+		if firstValidEmpty {
+			return []Friend{}, nil
+		}
+		return nil, fmt.Errorf("好友列表解析失败（%v；%v）", firstErr, parseErr)
+	}
+	return friends, nil
+}
+
+func parseFriendEntities(raw json.RawMessage) ([]Friend, bool, error) {
+	if len(raw) == 0 {
+		return nil, false, fmt.Errorf("好友列表响应缺少 entities")
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		return nil, false, fmt.Errorf("好友列表 entities 不是对象数组: %w", err)
+	}
+	friends := make([]Friend, 0, len(rows))
+	seen := make(map[uint64]bool)
+	for _, record := range rows {
+		uid := asUint64(record["uid"])
+		if uid == 0 {
+			uid = asUint64(record["fid"])
+		}
+		uid &= 0x7fffffff
+		if uid == 0 || seen[uid] {
+			continue
+		}
+		name := firstNonEmpty(
+			socialText(record["nickname"]),
+			socialText(record["name"]),
+			socialText(record["remark"]),
+		)
+		seen[uid] = true
+		friends = append(friends, Friend{UID: uid, Name: strings.TrimSpace(name)})
+	}
+	return friends, true, nil
+}
+
+func parseFriendFlat(raw json.RawMessage) ([]Friend, error) {
 	var flat []any
-	if len(envelope.Entity) == 0 || json.Unmarshal(envelope.Entity, &flat) != nil || len(flat) < 2 {
-		return []Friend{}, nil
+	if len(raw) == 0 || json.Unmarshal(raw, &flat) != nil || len(flat) < 2 {
+		return nil, fmt.Errorf("好友列表 entity 不是扁平数组")
 	}
 	keyCount := int(asUint64(flat[0]))
 	if keyCount <= 0 || keyCount+1 > len(flat) {
-		return nil, fmt.Errorf("好友列表响应格式无效")
+		return nil, fmt.Errorf("好友列表扁平数组 key 数量无效（%d/%d）", keyCount, len(flat))
 	}
 	keys := make([]string, keyCount)
 	for index := 0; index < keyCount; index++ {
