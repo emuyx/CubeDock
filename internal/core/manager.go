@@ -235,6 +235,12 @@ func (m *Manager) Close() {
 			m.cancel()
 		}
 	})
+	// Tests and adapters rely on Close to release every room goroutine and
+	// its final status write; otherwise TempDir cleanup can race with persist.
+	if m.rooms != nil {
+		m.rooms.Stop()
+		m.rooms.Wait()
+	}
 	if m.keepAliveDone != nil {
 		select {
 		case <-m.keepAliveDone:

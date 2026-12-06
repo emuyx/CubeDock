@@ -439,7 +439,9 @@ func (s *roomSupervisor) StopAccount(index int) error {
 		return nil
 	}
 	runtime.state = roomStopping
-	runtime.cancel()
+	if runtime.cancel != nil {
+		runtime.cancel()
+	}
 	if index >= 0 && index < len(s.manager.status.Rooms) {
 		s.manager.status.Rooms[index].Phase = "stopping"
 	}
@@ -452,8 +454,13 @@ func (s *roomSupervisor) StopAccount(index int) error {
 func (s *roomSupervisor) Stop() {
 	s.manager.mu.Lock()
 	for index, runtime := range s.runtimes {
+		if runtime == nil {
+			continue
+		}
 		runtime.state = roomStopping
-		runtime.cancel()
+		if runtime.cancel != nil {
+			runtime.cancel()
+		}
 		if index >= 0 && index < len(s.manager.status.Rooms) {
 			s.manager.status.Rooms[index].Phase = "stopping"
 		}
@@ -477,7 +484,9 @@ func (s *roomSupervisor) RestartAccount(index int) error {
 		return s.startAccount(index)
 	}
 	runtime.state = roomStopping
-	runtime.cancel()
+	if runtime.cancel != nil {
+		runtime.cancel()
+	}
 	if index >= 0 && index < len(s.manager.status.Rooms) {
 		s.manager.status.Rooms[index].Phase = "stopping"
 	}
