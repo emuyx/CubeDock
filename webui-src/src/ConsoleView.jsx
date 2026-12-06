@@ -113,7 +113,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   useEffect(() => {
     if (!appMode) return undefined;
     setPageMotion(true);
-    const timer = setTimeout(() => setPageMotion(false), 260);
+    const timer = setTimeout(() => setPageMotion(false), 600);
     return () => clearTimeout(timer);
   }, [page, accountIndex, appMode]);
 
