@@ -332,6 +332,14 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                   {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
                 </MenuItem>
                 <MenuItem
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    window.CubeDockNative?.openBatterySettings?.();
+                  }}
+                >
+                  电池优化设置
+                </MenuItem>
+                <MenuItem
                   divider
                   onClick={() => {
                     setAppMenuAnchor(null);

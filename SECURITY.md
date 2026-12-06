@@ -25,7 +25,13 @@
   也可能含敏感信息，不要提交或分享；
 - 房间管理接口（房间踢人、标签、准入等级、好友申请）与其他管理 API 一样需要
   管理员会话；房间踢出不会在服务端封禁玩家，玩家仍可能重新加入；
-- 上游服务端的单段链/转发信任配置应限制在 CubeDock 所在地址或可信网络。
+- 上游服务端的单段链/转发信任配置应限制在 CubeDock 所在地址或可信网络；
+- Android Release 密钥只保存在本机 `android/keystore.properties` / `.jks`
+  或 GitHub Actions encrypted secrets（`ANDROID_KEYSTORE_BASE64` 等），不要
+  提交到仓库；APK/AAB 应使用一致证书签名；
+- Android “电池优化设置”会把 CubeDock 加入系统白名单，让前台服务在锁屏/
+  Doze 下继续运行；这是为了长时间开房，不会开放局域网控制台（仍只监听
+  loopback）。
 
 ## 风险提示
 

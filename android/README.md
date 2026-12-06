@@ -53,6 +53,8 @@ android/app/build/outputs/apk/debug/app-x86_64-debug.apk      # emulators
 # Optional: configure a signing key first
 Copy-Item android\keystore.properties.example android\keystore.properties
 # edit storeFile/storePassword/keyAlias/keyPassword
+# storeFile is relative to android/app; the local key usually uses
+# storeFile=../cubedock-release.jks
 
 .\scripts\build_android.ps1 -Release
 ```
@@ -60,13 +62,41 @@ Copy-Item android\keystore.properties.example android\keystore.properties
 Outputs:
 
 ```text
-android/app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk
-android/app/build/outputs/apk/release/app-x86_64-release-unsigned.apk
+android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+android/app/build/outputs/apk/release/app-x86_64-release.apk
 android/app/build/outputs/bundle/release/app-release.aab
 ```
 
-With a valid `keystore.properties`, the APKs are signed and lose the
-`-unsigned` suffix. `keystore.properties` and `*.jks` are ignored by Git.
+Without a valid `keystore.properties`, Gradle emits the `-unsigned` APKs and
+an unsigned AAB. `keystore.properties` and `*.jks` are ignored by Git.
+
+Local signing certificate SHA-256:
+`bd261c9223c8de1f5a030621fd3d2a70687e0d729ada8a0bf0ebc747f27a368b`.
+
+### CI signed artifacts
+
+The GitHub Actions `android` job builds signed artifacts when these repository
+secrets exist:
+
+- `ANDROID_KEYSTORE_BASE64` — base64 of the `.jks`
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+It uploads `CubeDock-android-arm64-release`, `CubeDock-android-x86_64-release`
+and `CubeDock-android-aab`. Debug APKs remain CI-only and are removed before a
+GitHub Release is published.
+
+## Battery optimization / Doze
+
+App menu `⋮` → **电池优化设置** opens the system “allow background” prompt
+(falling back to the battery-optimization list). Whitelisting is recommended
+for long-running rooms; the foreground service also holds partial WakeLock and
+WiFiLock. The loopback engine stays reachable while the screen is locked.
+
+Emulator smoke test (x86_64, whitelisted): background + screen off + forced
+deep idle, `/api/setup/status` stayed `200`, process alive; after unforce/wake
+it still answered `200`.
 
 ## Run
 
@@ -81,7 +111,6 @@ With a valid `keystore.properties`, the APKs are signed and lose the
 
 ## Not done yet
 
-- Real-device verification of Keystore/SAF/lock-screen/Doze behavior
-- Release signing key and store submission
-- Battery-optimization exemption guidance
+- Real arm64-device long Doze/lock-screen soak (emulator smoke passed)
+- Signed-release CI run with repository secrets; store/Play App Signing policy
 - Native UI for high-frequency pages (currently all via WebView)

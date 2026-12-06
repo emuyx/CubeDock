@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.text.Html
 import android.view.View
 import android.view.ViewGroup
@@ -228,6 +229,18 @@ class MainActivity : ComponentActivity() {
             <p><a style="color:#f2a7c3" href="javascript:location.reload()">重试</a></p>
             </body>"""
         webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+    }
+
+    internal fun openBatterySettings() {
+        // Prefer the direct "allow background" prompt; fall back to the system
+        // battery-optimization list on devices that do not expose it.
+        val direct = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:$packageName"),
+        )
+        val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        runCatching { startActivity(direct) }
+            .onFailure { runCatching { startActivity(fallback) } }
     }
 
     internal fun startPackImport(profileId: String) {

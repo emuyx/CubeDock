@@ -25,4 +25,9 @@ class WebAppBridge(private val activity: MainActivity) {
             activity.window.decorView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         }
     }
+
+    @JavascriptInterface
+    fun openBatterySettings() {
+        activity.runOnUiThread { activity.openBatterySettings() }
+    }
 }
