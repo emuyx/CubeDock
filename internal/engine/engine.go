@@ -22,8 +22,11 @@ import (
 // Options are the inputs needed to start an engine instance.
 type Options struct {
 	DataDir string
-	Config  config.Config
-	Tokens  []string
+	// LogDir overrides the default <DataDir>/logs directory. Android hosts can
+	// point it at the app cache directory.
+	LogDir string
+	Config config.Config
+	Tokens []string
 
 	// Secrets defaults to the desktop DPAPI/0600 store when nil.
 	Secrets platform.SecretStore
@@ -58,7 +61,7 @@ func New(opts Options) (*Engine, error) {
 		return nil, fmt.Errorf("engine: invalid config: %w", err)
 	}
 
-	logger, logFile, err := openLog(dir)
+	logger, logFile, err := openLog(dir, opts.LogDir)
 	if err != nil {
 		return nil, err
 	}

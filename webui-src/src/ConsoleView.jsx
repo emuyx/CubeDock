@@ -45,6 +45,8 @@ import ProfilesPanel from './ProfilesPanel.jsx';
 import SettingsForm from './SettingsForm.jsx';
 import SetupWizard from './SetupWizard.jsx';
 import SidebarNav from './SidebarNav.jsx';
+import MobileAppShell from './MobileAppShell.jsx';
+import { isAppMode } from './appMode.js';
 import { ConfigFormProvider } from './configForm.jsx';
 
 function Brand() {
@@ -90,6 +92,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [refreshing, setRefreshing] = useState(false);
   const [setupActive, setSetupActive] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const appMode = isAppMode();
 
   const load = useCallback(async () => {
     try {
@@ -189,10 +192,15 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   };
 
   return (
-    <Box sx={{ minHeight: '100vh' }}>
-      <AppBar position="sticky" color="transparent" elevation={0}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        pb: appMode && !isSetup ? 'calc(64px + env(safe-area-inset-bottom))' : 0,
+      }}
+    >
+      <AppBar position="sticky" color="transparent" elevation={0} sx={{ pt: appMode ? 'env(safe-area-inset-top)' : 0 }}>
         <Toolbar sx={{ gap: { xs: 0.5, sm: 1 }, px: { xs: 1, sm: 2 } }}>
-          {!isSetup && (
+          {!isSetup && !appMode && (
             <IconButton
               onClick={() => setNavOpen(true)}
               aria-label="打开导航"
@@ -260,7 +268,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       </AppBar>
 
       <Box sx={{ display: 'flex', alignItems: 'flex-start' }}>
-        {!isSetup && (
+        {!isSetup && !appMode && (
           <Box
             component="aside"
             sx={{
@@ -367,7 +375,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         </Box>
       </Box>
 
-      {!isSetup && (
+      {!isSetup && !appMode && (
         <Drawer
           open={navOpen}
           onClose={() => setNavOpen(false)}
@@ -398,6 +406,16 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
             status={status}
           />
         </Drawer>
+      )}
+
+      {appMode && !isSetup && (
+        <MobileAppShell
+          page={accountIndex !== null ? 'accounts' : page}
+          onSelect={key => {
+            setAccountIndex(null);
+            setPage(key);
+          }}
+        />
       )}
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />

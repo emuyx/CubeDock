@@ -4,10 +4,14 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
-func openLog(dir string) (*log.Logger, *os.File, error) {
-	logDir := filepath.Join(dir, "logs")
+func openLog(dir, override string) (*log.Logger, *os.File, error) {
+	logDir := strings.TrimSpace(override)
+	if logDir == "" {
+		logDir = filepath.Join(dir, "logs")
+	}
 	if err := os.MkdirAll(logDir, 0700); err != nil {
 		return nil, nil, err
 	}
