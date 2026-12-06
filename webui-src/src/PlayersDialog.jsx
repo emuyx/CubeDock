@@ -28,9 +28,16 @@ import {
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, ContentCopy, ExitToApp, PersonOff, Refresh } from '@mui/icons-material';
-import { api, getRoomMembers, kickRoomMember, roomKickPlayer } from './api.js';
-import { copyText } from './util.js';
+import { Block, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
+import {
+  addFriendFromRoom,
+  api,
+  getFriendList,
+  getRoomMembers,
+  kickRoomMember,
+  roomKickPlayer,
+} from './api.js';
+import { copyText, peUID } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
 
 const STATE = {
@@ -70,6 +77,8 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState('');
   const [memberBusy, setMemberBusy] = useState(null);
+  const [friendUIDs, setFriendUIDs] = useState(() => new Set());
+  const [friendBusy, setFriendBusy] = useState('');
   // Player management is only meaningful in proxy mode. In transfer mode the
   // guest is handed to limbo/the target server and is no longer ours to manage.
   const resolvedMode =
@@ -131,6 +140,35 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
 
   // PlayerStatus.Room is 1-based; roomIndex is the 0-based account index.
   const visible = players.filter(player => roomIndex === null || player.room === roomIndex + 1);
+
+  useEffect(() => {
+    if (!open || !proxy || roomIndex === null || roomIndex === undefined) return;
+    getFriendList(roomIndex)
+      .then(result => {
+        setFriendUIDs(new Set((result.friends || []).map(friend => peUID(friend.pe_uid ?? friend.uid))));
+      })
+      .catch(() => {
+        // Friend lookup needs a live social session; leave the buttons enabled.
+      });
+  }, [open, proxy, roomIndex]);
+
+  const addFriend = async player => {
+    const uid = peUID(player.uid || player.room_player_id);
+    if (!uid) {
+      notify('该玩家还没有网易 UID，暂时不能添加好友', 'warning');
+      return;
+    }
+    setFriendBusy(player.id);
+    try {
+      await addFriendFromRoom(roomIndex, player.id, status?.accounts?.[roomIndex] || null);
+      setFriendUIDs(current => new Set(current).add(peUID(uid)));
+      notify(`已向 ${player.name || uid} 发送好友申请`, 'success');
+    } catch (failure) {
+      notify(failure.message || '发送好友申请失败', 'error');
+    } finally {
+      setFriendBusy('');
+    }
+  };
 
   const kick = async player => {
     const confirmed = await confirm({
@@ -292,6 +330,10 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                   <Card key={player.id} variant="outlined">
                     <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
                       <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                          <Avatar src={player.avatar_url || undefined} sx={{ width: 36, height: 36, fontSize: 14 }}>
+                            {(player.name || '?').slice(0, 1)}
+                          </Avatar>
                         <Box sx={{ minWidth: 0 }}>
                           <Stack direction="row" spacing={0.5} alignItems="center">
                             <Typography fontWeight={750} noWrap>
@@ -307,9 +349,11 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                             </IconButton>
                           </Stack>
                           <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                            {player.uid ? `UID ${player.uid} · ` : ''}
                             {player.account || '未知账号'}
                           </Typography>
                         </Box>
+                        </Stack>
                         <Chip size="small" color={meta.color} label={meta.label} />
                       </Stack>
                       <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
@@ -339,6 +383,14 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                             转服
                           </Button>
                         )}
+                        <Button
+                          size="small"
+                          startIcon={<PersonAdd />}
+                          disabled={!player.uid || friendUIDs.has(peUID(player.uid || player.room_player_id)) || friendBusy === player.id}
+                          onClick={() => addFriend(player)}
+                        >
+                          {friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '加好友'}
+                        </Button>
                         <Button
                           size="small"
                           color="warning"
@@ -382,17 +434,23 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                     return (
                       <TableRow key={player.id} hover>
                         <TableCell>
-                          <Stack direction="row" spacing={0.5} alignItems="center">
-                            <Typography variant="body2" fontWeight={700}>
-                              {player.name || player.id}
-                            </Typography>
-                            <Tooltip title="复制玩家 ID">
-                              <IconButton size="small" aria-label="复制玩家 ID" onClick={() => copy(player.id)}>
-                                <ContentCopy fontSize="inherit" />
-                              </IconButton>
-                            </Tooltip>
+                          <Stack direction="row" spacing={0.8} alignItems="center">
+                            <Avatar src={player.avatar_url || undefined} sx={{ width: 28, height: 28, fontSize: 12 }}>
+                              {(player.name || '?').slice(0, 1)}
+                            </Avatar>
+                            <Stack direction="row" spacing={0.5} alignItems="center">
+                              <Typography variant="body2" fontWeight={700}>
+                                {player.name || player.id}
+                              </Typography>
+                              <Tooltip title="复制玩家 ID">
+                                <IconButton size="small" aria-label="复制玩家 ID" onClick={() => copy(player.id)}>
+                                  <ContentCopy fontSize="inherit" />
+                                </IconButton>
+                              </Tooltip>
+                            </Stack>
                           </Stack>
                           <Typography variant="caption" color="text.secondary">
+                            {player.uid ? `UID ${player.uid} · ` : ''}
                             {player.account || '未知账号'}
                           </Typography>
                         </TableCell>
@@ -414,6 +472,18 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                           </Typography>
                         </TableCell>
                         <TableCell align="right">
+                          <Tooltip title={friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '发送好友申请'}>
+                            <span>
+                              <IconButton
+                                size="small"
+                                aria-label="加好友"
+                                onClick={() => addFriend(player)}
+                                disabled={!player.uid || friendUIDs.has(peUID(player.uid || player.room_player_id)) || friendBusy === player.id}
+                              >
+                                <PersonAdd fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
                           {proxy && player.state === 'joined' && (
                             <Tooltip title="转服到其他服务器（实验）">
                               <span>

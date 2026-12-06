@@ -39,6 +39,11 @@ type RoomInfo struct {
 
 	// Social exposes the friend list and room invite APIs for this account.
 	Social netease.Social
+
+	// ChatStarter opens the account's chat/presence connection. The official
+	// client renders room invites as private chat cards, and the connection
+	// also keeps the account online for friends.
+	ChatStarter func(ctx context.Context, logf func(string)) (*netease.ChatClient, error)
 }
 
 // Profile is the NetEase game identity behind a stored session.
@@ -98,6 +103,7 @@ func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtoco
 		LookupUsers:      client.LookupUsers,
 		Credentials:      client,
 		Social:           client,
+		ChatStarter:      client.StartChat,
 	}
 	if info.ProtocolID == 0 {
 		info.ProtocolID = 43

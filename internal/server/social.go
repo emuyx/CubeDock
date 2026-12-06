@@ -24,11 +24,37 @@ func (h *consoleHandler) friendList(w http.ResponseWriter, r *http.Request) {
 	respond(w, map[string]any{"friends": friends})
 }
 
+// uidList accepts friend UIDs as JSON numbers or strings. The WebUI renders
+// Friend.UID as a string (uint64 JSON), so sending string entries must work.
+type uidList []uint64
+
+func (l *uidList) UnmarshalJSON(data []byte) error {
+	var numbers []uint64
+	if err := json.Unmarshal(data, &numbers); err == nil {
+		*l = numbers
+		return nil
+	}
+	var texts []string
+	if err := json.Unmarshal(data, &texts); err != nil {
+		return err
+	}
+	parsed := make([]uint64, 0, len(texts))
+	for _, text := range texts {
+		value, err := strconv.ParseUint(text, 10, 64)
+		if err != nil {
+			return err
+		}
+		parsed = append(parsed, value)
+	}
+	*l = parsed
+	return nil
+}
+
 type roomSocialBody struct {
-	Index int      `json:"index"`
-	UID   string   `json:"uid"`
-	Email string   `json:"email"`
-	UIDs  []uint64 `json:"uids"`
+	Index int     `json:"index"`
+	UID   string  `json:"uid"`
+	Email string  `json:"email"`
+	UIDs  uidList `json:"uids"`
 }
 
 func (h *consoleHandler) inviteRoomFriends(w http.ResponseWriter, r *http.Request) {
@@ -45,12 +71,39 @@ func (h *consoleHandler) inviteRoomFriends(w http.ResponseWriter, r *http.Reques
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	result, err := h.socialAPI.InviteFriends(ctx, body.Index, body.UIDs)
+	result, err := h.socialAPI.InviteFriends(ctx, body.Index, []uint64(body.UIDs))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	respond(w, result)
+}
+
+func (h *consoleHandler) addFriendFromRoom(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index  int    `json:"index"`
+		Target string `json:"target"`
+		UID    string `json:"uid"`
+		Email  string `json:"email"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	player, err := h.socialAPI.AddFriendFromRoom(ctx, body.Index, body.Target)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"ok": true, "player": player})
 }
 
 func (h *consoleHandler) removeRoomWhitelist(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +120,7 @@ func (h *consoleHandler) removeRoomWhitelist(w http.ResponseWriter, r *http.Requ
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	if err := h.socialAPI.RemoveRoomWhitelist(ctx, body.Index, body.UIDs); err != nil {
+	if err := h.socialAPI.RemoveRoomWhitelist(ctx, body.Index, []uint64(body.UIDs)); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

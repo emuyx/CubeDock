@@ -82,27 +82,27 @@ func (t *RoomTags) UnmarshalJSON(data []byte) error {
 
 // Profile is one named set of upstream, limbo and room settings.
 type Profile struct {
-	ID                 string  `json:"id"`
-	Name               string  `json:"name"`
-	ConnectionMode     string  `json:"connection_mode"`
-	Upstream           string  `json:"upstream"`
-	LimboUpstream      string  `json:"limbo_upstream"`
-	LimboPacksDir      string  `json:"limbo_packs_dir,omitempty"`
-	LimboAutoPullPacks bool    `json:"limbo_auto_pull_packs"`
-	LimboFormTitle     string  `json:"limbo_form_title,omitempty"`
-	LimboFormContent   string  `json:"limbo_form_content,omitempty"`
-	LimboFormButton    string  `json:"limbo_form_button,omitempty"`
-	LobbyProtocolID    uint8   `json:"lobby_protocol_id"`
-	RoomName           string  `json:"room_name"`
-	RoomGameVersion    string  `json:"room_game_version"`
-	RoomPassword       string  `json:"room_password"`
+	ID                 string   `json:"id"`
+	Name               string   `json:"name"`
+	ConnectionMode     string   `json:"connection_mode"`
+	Upstream           string   `json:"upstream"`
+	LimboUpstream      string   `json:"limbo_upstream"`
+	LimboPacksDir      string   `json:"limbo_packs_dir,omitempty"`
+	LimboAutoPullPacks bool     `json:"limbo_auto_pull_packs"`
+	LimboFormTitle     string   `json:"limbo_form_title,omitempty"`
+	LimboFormContent   string   `json:"limbo_form_content,omitempty"`
+	LimboFormButton    string   `json:"limbo_form_button,omitempty"`
+	LobbyProtocolID    uint8    `json:"lobby_protocol_id"`
+	RoomName           string   `json:"room_name"`
+	RoomGameVersion    string   `json:"room_game_version"`
+	RoomPassword       string   `json:"room_password"`
 	RoomTags           RoomTags `json:"room_tags,omitempty"`
-	MinLevel           uint32  `json:"min_level"`
-	MaxPlayers         int     `json:"max_players"`
-	FriendsOnly        bool    `json:"friends_only"`
-	AutoAcceptFriends  bool    `json:"auto_accept_friends"`
-	AllowPvP           bool    `json:"allow_pvp"`
-	RetrySeconds       int     `json:"retry_seconds"`
+	MinLevel           uint32   `json:"min_level"`
+	MaxPlayers         int      `json:"max_players"`
+	FriendsOnly        bool     `json:"friends_only"`
+	AutoAcceptFriends  bool     `json:"auto_accept_friends"`
+	AllowPvP           bool     `json:"allow_pvp"`
+	RetrySeconds       int      `json:"retry_seconds"`
 }
 
 // Config is the persisted non-secret configuration. Account credentials and
@@ -115,7 +115,18 @@ type Config struct {
 	Debug            bool      `json:"debug"`
 	KeepAlive        bool      `json:"keep_alive"`
 	KeepAliveMinutes int       `json:"keep_alive_minutes,omitempty"`
+	// KeepOnline keeps the account's chat/presence connection alive while a
+	// room is running. Nil means enabled, so older configs stay online.
+	KeepOnline *bool `json:"keep_online,omitempty"`
 }
+
+// KeepOnlineEnabled reports whether the chat/presence connection should stay
+// up. A missing value defaults to true.
+func (c Config) KeepOnlineEnabled() bool {
+	return c.KeepOnline == nil || *c.KeepOnline
+}
+
+func boolPointer(value bool) *bool { return &value }
 
 // DefaultProfile returns the profile used by a fresh installation.
 func DefaultProfile() Profile {
@@ -146,6 +157,7 @@ func Defaults() Config {
 		WebPort:          18321,
 		KeepAlive:        true,
 		KeepAliveMinutes: 30,
+		KeepOnline:       boolPointer(true),
 	}
 }
 

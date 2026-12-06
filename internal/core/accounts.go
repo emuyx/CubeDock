@@ -25,6 +25,7 @@ type AccountStatus struct {
 	ProfileID      string `json:"profile_id,omitempty"`
 	ProfileName    string `json:"profile_name,omitempty"`
 	ConnectionMode string `json:"connection_mode,omitempty"`
+	KeepOnline     bool   `json:"keep_online"`
 }
 
 type accountRecord struct {
@@ -40,6 +41,7 @@ type accountRecord struct {
 	ProfileError string `json:"profile_error,omitempty"`
 	VerifiedAt   string `json:"verified_at,omitempty"`
 	ProfileID    string `json:"profile_id,omitempty"`
+	KeepOnline   *bool  `json:"keep_online,omitempty"`
 }
 
 // AccountMeta is supplied when a session is added or replaced.
@@ -68,7 +70,7 @@ func (m *Manager) accountStatusesLocked() []AccountStatus {
 			Platform:  record.Platform, AuthMethod: record.AuthMethod,
 			ExpiresAt:    record.ExpiresAt,
 			ProfileError: record.ProfileError, VerifiedAt: record.VerifiedAt,
-			ProfileID: record.ProfileID,
+			ProfileID: record.ProfileID, KeepOnline: m.accountKeepOnlineLocked(index),
 		}
 		if status.ProfileID == "" {
 			status.ProfileID = m.cfg.DefaultProfileID()
@@ -102,6 +104,40 @@ func AccountProfiles(dir string, cfg config.Config, tokenCount int, secrets plat
 		profiles[index] = profile
 	}
 	return profiles, nil
+}
+
+func (m *Manager) accountKeepOnlineLocked(index int) bool {
+	if index >= 0 && index < len(m.accounts) && m.accounts[index].KeepOnline != nil {
+		return *m.accounts[index].KeepOnline
+	}
+	return m.cfg.KeepOnlineEnabled()
+}
+
+// AccountKeepOnline reports whether the account's chat/presence connection
+// should stay up.
+func (m *Manager) AccountKeepOnline(index int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.accountKeepOnlineLocked(index)
+}
+
+// SetAccountKeepOnline toggles the account's chat/presence connection. It is
+// allowed while rooms are running; the room's chat loop picks it up within a
+// couple of seconds.
+func (m *Manager) SetAccountKeepOnline(index int, enabled bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if index < 0 || index >= len(m.accounts) {
+		return fmt.Errorf("账号序号无效")
+	}
+	next := append([]accountRecord(nil), m.accounts...)
+	toggle := enabled
+	next[index].KeepOnline = &toggle
+	if err := m.store.SaveAccounts(next); err != nil {
+		return err
+	}
+	m.accounts = next
+	return nil
 }
 
 // Accounts returns a copy of the console-visible account list.

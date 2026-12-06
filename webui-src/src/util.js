@@ -143,3 +143,10 @@ export function timestamp() {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
 }
 
+
+// PE/TanLobby UID: friend-list UIDs may carry the PC high bit (bit 31).
+export function peUID(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return 0;
+  return number <= 0xffffffff ? number & 0x7fffffff : number;
+}

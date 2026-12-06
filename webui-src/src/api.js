@@ -51,6 +51,8 @@ export const updateRoomSettings = (index, settings, account) =>
   api('room/settings', { index, settings, ...accountIdentity(account) });
 export const assignProfile = (index, profileId, account) =>
   api('account/assign-profile', { index, profile_id: profileId, ...accountIdentity(account) });
+export const setAccountKeepOnline = (index, enabled, account) =>
+  api('account/keep-online', { index, enabled, ...accountIdentity(account) });
 export const refreshProfile = (index, account) =>
   api('account/profile', { index, ...accountIdentity(account) });
 export const removeAccount = (index, account) =>
@@ -65,6 +67,8 @@ export const checkPacks = profileId =>
 export const refreshPacks = profileId => api('packs/refresh', { profile_id: profileId });
 
 export const roomKickPlayer = target => api('player/room-kick', { target });
+export const addFriendFromRoom = (index, target, account) =>
+  api('player/add-friend', { index, target, ...accountIdentity(account) });
 export const getRoomMembers = index =>
   api(`room/members?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const kickRoomMember = (index, playerId) =>

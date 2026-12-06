@@ -25,6 +25,7 @@ type AccountAPI interface {
 	RemoveAccount(index int) error
 	UpdateAccountProfile(index int, name, uid string, level int, avatarURL, profileErr string) error
 	AssignAccountProfile(index int, profileID string) error
+	SetAccountKeepOnline(index int, enabled bool) error
 	AccountPassword(index int) (string, bool, error)
 	SaveAccountPassword(index int, password string) error
 }
@@ -74,6 +75,7 @@ type SocialAPI interface {
 	RoomFriends(ctx context.Context, index int) ([]netease.Friend, error)
 	InviteFriends(ctx context.Context, index int, uids []uint64) (core.InviteResult, error)
 	RemoveRoomWhitelist(ctx context.Context, index int, uids []uint64) error
+	AddFriendFromRoom(ctx context.Context, index int, target string) (core.PlayerStatus, error)
 }
 
 // DiagnosticsAPI runs read-only diagnostics.

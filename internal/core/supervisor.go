@@ -787,6 +787,78 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	}()
 	defer func() { cancel(); <-sessionRefreshDone }()
 
+	// The chat connection carries room invite cards and keeps the account
+	// online for friends. It follows the per-account keep-online switch and
+	// can be turned on/off while the room is running. Failure is non-fatal.
+	chatDone := make(chan struct{})
+	go func() {
+		defer close(chatDone)
+		if info.ChatStarter == nil {
+			return
+		}
+		logf := func(line string) { rl.debug("聊天：" + line) }
+		var chat *netease.ChatClient
+		var chatCancel context.CancelFunc
+		clearChat := func(message string) {
+			if chatCancel != nil {
+				chatCancel()
+			}
+			if chat != nil {
+				_ = chat.Close()
+			}
+			chat = nil
+			chatCancel = nil
+			s.manager.mu.Lock()
+			if current, ok := s.friendSessions[index]; ok {
+				current.chat = nil
+				s.friendSessions[index] = current
+			}
+			s.manager.mu.Unlock()
+			if message != "" {
+				rl.event(message)
+			}
+		}
+		defer clearChat("")
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		var nextAttempt time.Time
+		for {
+			enabled := s.manager.AccountKeepOnline(index)
+			switch {
+			case enabled && chat == nil && (nextAttempt.IsZero() || time.Now().After(nextAttempt)):
+				chatCtx, chatCancelFunc := context.WithCancel(sessionCtx)
+				client, err := info.ChatStarter(chatCtx, logf)
+				if err != nil {
+					chatCancelFunc()
+					nextAttempt = time.Now().Add(30 * time.Second)
+					if sessionCtx.Err() == nil {
+						rl.event("聊天/在线状态连接失败：" + err.Error())
+					}
+				} else {
+					chat = client
+					chatCancel = chatCancelFunc
+					nextAttempt = time.Time{}
+					s.manager.mu.Lock()
+					if current, ok := s.friendSessions[index]; ok {
+						current.chat = client
+						s.friendSessions[index] = current
+					}
+					s.manager.mu.Unlock()
+					rl.event("聊天/在线状态连接已建立")
+				}
+			case !enabled && chat != nil:
+				nextAttempt = time.Time{}
+				clearChat("账户在线保活已关闭")
+			}
+			select {
+			case <-sessionCtx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	defer func() { cancel(); <-chatDone }()
+
 	var bridges sync.WaitGroup
 	acceptDone := make(chan struct{})
 	defer func() {

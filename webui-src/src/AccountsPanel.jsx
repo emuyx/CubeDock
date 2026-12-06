@@ -38,7 +38,7 @@ import {
   Search,
   UploadFile,
 } from '@mui/icons-material';
-import { api, assignProfile, removeAccount } from './api.js';
+import { api, assignProfile, removeAccount, setAccountKeepOnline } from './api.js';
 import { copyText } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
@@ -616,6 +616,27 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
           }}
         >
           管理玩家
+        </MenuItem>
+        <MenuItem
+          disabled={busy}
+          onClick={async () => {
+            const index = menu.index;
+            const target = accounts[index];
+            const enabled = !target?.keep_online;
+            setMenu(null);
+            setBusy(true);
+            try {
+              await setAccountKeepOnline(index, enabled, target);
+              notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
+              onChanged?.();
+            } catch (failure) {
+              notify(failure.message || '切换在线保活失败', 'error');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {menu && accounts[menu.index]?.keep_online ? '关闭在线保活' : '开启在线保活'}
         </MenuItem>
         <MenuItem
           disabled={running || busy}

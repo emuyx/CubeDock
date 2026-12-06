@@ -21,4 +21,5 @@ type friendCredentials struct {
 	key    []byte
 	creds  netease.CredentialSource
 	social netease.Social
+	chat   *netease.ChatClient
 }

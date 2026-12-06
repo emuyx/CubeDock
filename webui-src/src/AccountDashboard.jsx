@@ -43,6 +43,7 @@ import {
   refreshPacks,
   refreshProfile,
   restartRoom,
+  setAccountKeepOnline,
   startRoom,
   stopRoom,
 } from './api.js';
@@ -122,6 +123,7 @@ export default function AccountDashboard({
   const [shareOpen, setShareOpen] = useState(false);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState('');
@@ -561,6 +563,32 @@ export default function AccountDashboard({
               <Alert severity="error" sx={{ mt: 1.6 }}>{room.last_error}</Alert>
             )}
             <Divider sx={{ my: 2 }} />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={!!account?.keep_online}
+                  disabled={keepOnlineBusy}
+                  onChange={async event => {
+                    const enabled = event.target.checked;
+                    setKeepOnlineBusy(true);
+                    try {
+                      await setAccountKeepOnline(accountIndex, enabled, account);
+                      notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
+                      onChanged?.();
+                    } catch (failure) {
+                      notify(failure.message || '切换在线保活失败', 'error');
+                    } finally {
+                      setKeepOnlineBusy(false);
+                    }
+                  }}
+                />
+              }
+              label="保持账号在线（聊天/Presence）"
+            />
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
+              通过聊天连接让好友看到账号在线，并用于发送房间邀请卡片；房间运行中也可随时开关。
+            </Typography>
+            <Divider sx={{ my: 2 }} />
             <Stack spacing={1}>
               <TextField
                 select
@@ -776,7 +804,7 @@ export default function AccountDashboard({
         </Card>
       </Box>
 
-      <RoomPlayersPanel roomIndex={accountIndex} proxy={proxy} phase={phase} autoRefresh={autoRefresh} />
+      <RoomPlayersPanel roomIndex={accountIndex} proxy={proxy} phase={phase} autoRefresh={autoRefresh} account={account} />
 
       <Card>
         <CardContent>
@@ -879,7 +907,10 @@ export default function AccountDashboard({
         friendsOnly={!!effectiveRoom?.friends_only}
         onClose={() => setInviteOpen(false)}
         onInvited={result => {
-          notify(`已邀请 ${result.invited || 0} 位好友${result.whitelisted ? `，白名单 ${result.whitelisted} 位` : ''}`, 'success');
+          const parts = [`后端通知 ${result.invited || 0} 位`, `聊天邀请卡 ${result.cards || 0} 位`];
+          if (result.whitelisted) parts.push(`白名单 ${result.whitelisted} 位`);
+          if (result.warnings?.length) parts.push(result.warnings.join('；'));
+          notify(parts.join('，'), result.warnings?.length ? 'warning' : 'success');
           onChanged?.();
         }}
       />

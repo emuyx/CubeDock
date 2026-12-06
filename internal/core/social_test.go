@@ -9,8 +9,10 @@ import (
 )
 
 type fakeSocial struct {
-	invited []uint64
-	roomID  uint32
+	invited    []uint64
+	roomID     uint32
+	friendUID  uint64
+	friendNote string
 }
 
 func (f *fakeSocial) Friends(context.Context) ([]netease.Friend, error) {
@@ -21,6 +23,37 @@ func (f *fakeSocial) SendLobbyInvite(_ context.Context, uids []uint64, roomID ui
 	f.invited = append([]uint64(nil), uids...)
 	f.roomID = roomID
 	return nil
+}
+
+func (f *fakeSocial) AddFriend(_ context.Context, uid uint64, comment string) error {
+	f.friendUID = uid
+	f.friendNote = comment
+	return nil
+}
+
+func TestAddFriendFromRoom(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.cfg.Profiles[0]
+	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}
+	social := &fakeSocial{}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+	manager.rooms.friendSessions[0] = friendCredentials{social: social}
+	player := manager.players.register(0, 1, "account", func() {}, 7)
+
+	status, err := manager.AddFriendFromRoom(context.Background(), 0, player.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if social.friendUID != 0x80000007 || social.friendNote != "Alice" {
+		t.Fatalf("friend request = %d %q", social.friendUID, social.friendNote)
+	}
+	if status.UID != "7" || status.Name != "" {
+		t.Fatalf("status = %+v", status)
+	}
 }
 
 type inviteHost struct {

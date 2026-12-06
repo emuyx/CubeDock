@@ -3,14 +3,19 @@ package core
 import (
 	"context"
 	"fmt"
+	"time"
 
+	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/netease"
 )
 
-// InviteResult summarizes one room invite batch.
+// InviteResult summarizes one room invite batch. Invited counts backend
+// notices; Cards counts the private chat cards the official client renders.
 type InviteResult struct {
-	Invited     int `json:"invited"`
-	Whitelisted int `json:"whitelisted"`
+	Invited     int      `json:"invited"`
+	Whitelisted int      `json:"whitelisted"`
+	Cards       int      `json:"cards"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 type roomWhitelistHost interface {
@@ -79,8 +84,59 @@ func (m *Manager) InviteFriends(ctx context.Context, index int, uids []uint64) (
 
 	m.mu.Lock()
 	runtime := m.rooms.runtimes[index]
+	session := m.rooms.friendSessions[index]
 	friendsOnly := runtime != nil && runtime.profile.FriendsOnly
+	profile := config.Profile{}
+	if runtime != nil {
+		profile = runtime.profile
+	}
+	account := accountRecord{}
+	if index >= 0 && index < len(m.accounts) {
+		account = m.accounts[index]
+	}
+	players := 0
+	if index >= 0 && index < len(m.status.Rooms) {
+		players = m.status.Rooms[index].Players
+	}
 	m.mu.Unlock()
+
+	ownerName := firstNonEmpty(account.Name, account.Label, account.Email, "CubeDock")
+	card := netease.InviteCard{
+		RoomID:      host.RoomID(),
+		RoomName:    profile.RoomName,
+		Slogan:      profile.RoomName,
+		OwnerID:     session.uid,
+		OwnerName:   ownerName,
+		OwnerLevel:  account.Level,
+		MaxPlayers:  profile.MaxPlayers,
+		PlayerCount: players,
+		LevelID:     "CubeDock",
+		PrivacyType: 0,
+	}
+	if friendsOnly {
+		card.PrivacyType = 1
+	}
+	if session.chat == nil {
+		result.Warnings = append(result.Warnings,
+			"聊天连接未建立，已发送后端通知；官方客户端可能看不到邀请卡片")
+	} else {
+		var cardErrors int
+		for _, uid := range cleaned {
+			if err := session.chat.SendRoomInvite(ctx, uid, card); err != nil {
+				cardErrors++
+				continue
+			}
+			result.Cards++
+			select {
+			case <-ctx.Done():
+			case <-time.After(60 * time.Millisecond):
+			}
+		}
+		if cardErrors > 0 {
+			result.Warnings = append(result.Warnings,
+				fmt.Sprintf("%d 位好友的聊天邀请卡片发送失败", cardErrors))
+		}
+	}
 	if !friendsOnly {
 		return result, nil
 	}

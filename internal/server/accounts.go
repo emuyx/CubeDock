@@ -42,6 +42,30 @@ func (h *consoleHandler) validateAccount(index int, uid, email string) error {
 	return nil
 }
 
+func (h *consoleHandler) setAccountKeepOnline(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index   int    `json:"index"`
+		Enabled *bool  `json:"enabled"`
+		UID     string `json:"uid"`
+		Email   string `json:"email"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || body.Enabled == nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	if err := h.accounts.SetAccountKeepOnline(body.Index, *body.Enabled); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]bool{"ok": true})
+}
+
 func (h *consoleHandler) accountError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errAccountChanged) {
 		http.Error(w, err.Error(), http.StatusConflict)

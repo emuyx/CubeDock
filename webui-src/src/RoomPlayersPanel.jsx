@@ -12,9 +12,17 @@ import {
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, PersonOff, Refresh } from '@mui/icons-material';
-import { api, getRoomMembers, kickRoomMember, roomKickPlayer } from './api.js';
+import { Block, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
+import {
+  addFriendFromRoom,
+  api,
+  getFriendList,
+  getRoomMembers,
+  kickRoomMember,
+  roomKickPlayer,
+} from './api.js';
 import { useConfirm, useToast } from './App.jsx';
+import { peUID } from './util.js';
 import LiveDuration from './LiveDuration.jsx';
 import { StatusDot } from './StatusDot.jsx';
 
@@ -43,7 +51,7 @@ function memberName(member) {
   return member.name || `房间玩家 ${member.room_player_id || member.id}`;
 }
 
-export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', autoRefresh = true }) {
+export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', autoRefresh = true, account = null }) {
   const notify = useToast();
   const confirm = useConfirm();
   const [players, setPlayers] = useState([]);
@@ -51,6 +59,8 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [friendUIDs, setFriendUIDs] = useState(() => new Set());
+  const [friendBusy, setFriendBusy] = useState('');
   const running = phase !== 'stopped';
 
   const load = useCallback(async () => {
@@ -82,6 +92,7 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
       setPlayers([]);
       setMembers([]);
       setError('');
+      setFriendUIDs(new Set());
       return undefined;
     }
     load();
@@ -90,6 +101,28 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
     return () => clearInterval(timer);
   }, [load, running, autoRefresh]);
 
+  useEffect(() => {
+    if (!running || !proxy || roomIndex === null || roomIndex === undefined) {
+      return undefined;
+    }
+    let active = true;
+    const refreshFriends = () => {
+      getFriendList(roomIndex)
+        .then(result => {
+          if (active) setFriendUIDs(new Set((result.friends || []).map(friend => peUID(friend.pe_uid ?? friend.uid))));
+        })
+        .catch(() => {
+          // Friend lookup needs a live social session; ignore failures here.
+        });
+    };
+    refreshFriends();
+    const timer = setInterval(refreshFriends, 60_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [running, proxy, roomIndex]);
+
   const worldIDs = new Set(players.map(player => player.room_player_id).filter(Boolean));
   const waiting = members.filter(member => !member.in_world && !worldIDs.has(member.room_player_id));
   const worldFromMembers = members.filter(
@@ -97,6 +130,24 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
   );
   const worldCount = players.length + worldFromMembers.length;
   const roomCount = members.length;
+
+  const addFriend = async player => {
+    const uid = peUID(player.uid || player.room_player_id);
+    if (!uid) {
+      notify('该玩家还没有网易 UID，暂时不能添加好友', 'warning');
+      return;
+    }
+    setFriendBusy(player.id);
+    try {
+      await addFriendFromRoom(roomIndex, player.id, account);
+      setFriendUIDs(current => new Set(current).add(peUID(uid)));
+      notify(`已向 ${player.name || uid} 发送好友申请`, 'success');
+    } catch (failure) {
+      notify(failure.message || '发送好友申请失败', 'error');
+    } finally {
+      setFriendBusy('');
+    }
+  };
 
   const kick = async player => {
     const confirmed = await confirm({
@@ -228,18 +279,32 @@ export default function RoomPlayersPanel({ roomIndex, proxy, phase = 'online', a
                     justifyContent="space-between"
                     alignItems={{ xs: 'stretch', sm: 'center' }}
                   >
-                    <Box sx={{ minWidth: 0 }}>
-                      <Stack direction="row" spacing={0.8} alignItems="center">
-                        <StatusDot color={meta.color} />
-                        <Typography fontWeight={750} noWrap>{player.name || player.id}</Typography>
-                        <Typography variant="caption" color="text.secondary">{meta.label}</Typography>
-                      </Stack>
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
-                        在线 {player.joined_at ? <LiveDuration since={player.joined_at} /> : formatUptime(player.uptime_seconds)}
-                        {' · '}上行 {player.up_packets ?? 0} 包 / 下行 {player.down_packets ?? 0} 包
-                      </Typography>
-                    </Box>
+                    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                      <Avatar src={player.avatar_url || undefined} sx={{ width: 36, height: 36, fontSize: 14 }}>
+                        {(player.name || '?').slice(0, 1)}
+                      </Avatar>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Stack direction="row" spacing={0.8} alignItems="center">
+                          <StatusDot color={meta.color} />
+                          <Typography fontWeight={750} noWrap>{player.name || player.id}</Typography>
+                          <Typography variant="caption" color="text.secondary">{meta.label}</Typography>
+                        </Stack>
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.2 }}>
+                          {player.uid ? `UID ${player.uid} · ` : ''}
+                          在线 {player.joined_at ? <LiveDuration since={player.joined_at} /> : formatUptime(player.uptime_seconds)}
+                          {' · '}上行 {player.up_packets ?? 0} 包 / 下行 {player.down_packets ?? 0} 包
+                        </Typography>
+                      </Box>
+                    </Stack>
                     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ flexShrink: 0 }}>
+                      <Button
+                        size="small"
+                        startIcon={<PersonAdd fontSize="small" />}
+                        disabled={!player.uid || friendUIDs.has(peUID(player.uid || player.room_player_id)) || friendBusy === player.id}
+                        onClick={() => addFriend(player)}
+                      >
+                        {friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '加好友'}
+                      </Button>
                       <Button
                         size="small"
                         color="warning"

@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
+  Avatar,
+  Box,
   Button,
   Checkbox,
+  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -15,6 +18,7 @@ import {
 } from '@mui/material';
 import Stack from './Stack.jsx';
 import { getFriendList, inviteRoomFriends } from './api.js';
+import { peUID } from './util.js';
 
 export default function InviteFriendsDialog({ open, index, account, friendsOnly, onClose, onInvited }) {
   const [friends, setFriends] = useState([]);
@@ -33,7 +37,15 @@ export default function InviteFriendsDialog({ open, index, account, friendsOnly,
     setLoading(true);
     getFriendList(index)
       .then(result => {
-        if (active) setFriends(result.friends || []);
+        if (!active) return;
+        // Friend.UID is serialized as a string (uint64); normalize for the
+        // checkbox set and numeric invite payload.
+        setFriends((result.friends || []).map(friend => ({
+          ...friend,
+          uid: peUID(friend.pe_uid ?? friend.uid),
+          online: !!friend.online,
+          avatar_url: friend.avatar_url || '',
+        })));
       })
       .catch(failure => {
         if (active) setError(failure.message || '读取好友列表失败');
@@ -48,6 +60,7 @@ export default function InviteFriendsDialog({ open, index, account, friendsOnly,
 
   const allSelected = friends.length > 0 && selected.size === friends.length;
   const selectedUIDs = useMemo(() => [...selected], [selected]);
+  const onlineCount = friends.filter(friend => friend.online).length;
 
   const toggle = uid => {
     setSelected(current => {
@@ -66,8 +79,9 @@ export default function InviteFriendsDialog({ open, index, account, friendsOnly,
     try {
       const result = await inviteRoomFriends(index, selectedUIDs, account);
       const invited = result.invited || selectedUIDs.length;
+      const cards = result.cards || 0;
       const whitelisted = result.whitelisted || 0;
-      setNotice(`已邀请 ${invited} 位好友${whitelisted ? `，并加入白名单 ${whitelisted} 位` : ''}。`);
+      setNotice(`后端通知 ${invited} 位好友，聊天邀请卡 ${cards} 位${whitelisted ? `，白名单 ${whitelisted} 位` : ''}。`);
       onInvited?.(result);
       onClose?.();
     } catch (failure) {
@@ -79,7 +93,14 @@ export default function InviteFriendsDialog({ open, index, account, friendsOnly,
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>邀请好友进房</DialogTitle>
+      <DialogTitle>
+        邀请好友进房
+        {friends.length > 0 && (
+          <Box component="span" sx={{ ml: 1, fontSize: 13, fontWeight: 500, color: 'text.secondary' }}>
+            在线 {onlineCount}/{friends.length}
+          </Box>
+        )}
+      </DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ pt: 1 }}>
           <Alert severity="info">
@@ -106,13 +127,25 @@ export default function InviteFriendsDialog({ open, index, account, friendsOnly,
                 }
                 label={`全选（${friends.length}）`}
               />
-              <List dense sx={{ maxHeight: 320, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 2 }}>
+              <List dense sx={{ maxHeight: 320, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 0 }}>
                 {friends.map(friend => (
-                  <ListItemButton key={friend.uid} onClick={() => toggle(friend.uid)}>
+                  <ListItemButton key={friend.uid} onClick={() => toggle(friend.uid)} sx={{ borderRadius: 0 }}>
                     <Checkbox edge="start" checked={selected.has(friend.uid)} tabIndex={-1} disableRipple />
+                    <Avatar
+                      src={friend.avatar_url || undefined}
+                      sx={{ width: 32, height: 32, mr: 1.2, fontSize: 14 }}
+                    >
+                      {(friend.name || '?').slice(0, 1)}
+                    </Avatar>
                     <ListItemText
                       primary={friend.name || `UID ${friend.uid}`}
                       secondary={`UID ${friend.uid}`}
+                    />
+                    <Chip
+                      size="small"
+                      label={friend.online ? '在线' : '离线'}
+                      color={friend.online ? 'success' : 'default'}
+                      variant={friend.online ? 'filled' : 'outlined'}
                     />
                   </ListItemButton>
                 ))}

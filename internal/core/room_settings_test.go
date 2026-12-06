@@ -86,6 +86,31 @@ func TestUpdateRoomSettingsAppliesTemporarily(t *testing.T) {
 	}
 }
 
+func TestSetAccountKeepOnline(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if !manager.Accounts()[0].KeepOnline {
+		t.Fatal("default keep-online should be enabled")
+	}
+	if err := manager.SetAccountKeepOnline(0, false); err != nil {
+		t.Fatal(err)
+	}
+	if manager.Accounts()[0].KeepOnline || manager.AccountKeepOnline(0) {
+		t.Fatal("keep-online was not disabled")
+	}
+	if err := manager.SetAccountKeepOnline(0, true); err != nil {
+		t.Fatal(err)
+	}
+	if !manager.Accounts()[0].KeepOnline || !manager.AccountKeepOnline(0) {
+		t.Fatal("keep-online was not re-enabled")
+	}
+	if err := manager.SetAccountKeepOnline(9, true); err == nil {
+		t.Fatal("invalid account accepted")
+	}
+}
+
 func TestUpdateRoomSettingsRequiresRunningRoom(t *testing.T) {
 	manager := newTestManager(t)
 	if _, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{

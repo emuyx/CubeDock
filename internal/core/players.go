@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/relay"
 )
 
@@ -32,6 +34,8 @@ type PlayerStatus struct {
 	RoomID        uint32      `json:"room_id,omitempty"`
 	Account       string      `json:"account,omitempty"`
 	RoomPlayerID  uint32      `json:"room_player_id,omitempty"`
+	UID           string      `json:"uid,omitempty"`
+	AvatarURL     string      `json:"avatar_url,omitempty"`
 	State         PlayerState `json:"state"`
 	StartedAt     string      `json:"started_at"`
 	JoinedAt      string      `json:"joined_at,omitempty"`
@@ -186,6 +190,9 @@ func playerStatus(player *livePlayer, now time.Time) PlayerStatus {
 		State:        player.state,
 		StartedAt:    player.startedAt.Format(time.RFC3339),
 	}
+	if player.tanPlayerID != 0 {
+		status.UID = strconv.FormatUint(uint64(player.tanPlayerID), 10)
+	}
 	if !player.joinedAt.IsZero() {
 		status.JoinedAt = player.joinedAt.Format(time.RFC3339)
 	}
@@ -242,6 +249,21 @@ func (r *playerRegistry) resolveLocked(target string) (*livePlayer, error) {
 
 // kick resolves target by canonical ID or exact case-insensitive name. The
 // returned cancel func must be invoked after the registry lock is released.
+// addFriendTarget resolves a player by ID or name and verifies it belongs to
+// the requested room.
+func (r *playerRegistry) addFriendTarget(index int, target string) (*livePlayer, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	player, err := r.resolveLocked(target)
+	if err != nil {
+		return nil, err
+	}
+	if player.roomIndex != index {
+		return nil, fmt.Errorf("该玩家不属于当前房间")
+	}
+	return player, nil
+}
+
 func (r *playerRegistry) kick(target string) (PlayerStatus, context.CancelFunc, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -336,7 +358,82 @@ func isPlayerID(target string) bool {
 
 // ListPlayers returns a snapshot of guests relayed by every room.
 func (m *Manager) ListPlayers() []PlayerStatus {
-	return m.players.list()
+	players := m.players.list()
+	byRoom := make(map[int][]uint32)
+	for _, player := range players {
+		if player.RoomPlayerID != 0 {
+			index := player.Room - 1
+			byRoom[index] = append(byRoom[index], player.RoomPlayerID)
+		}
+	}
+	cached := make(map[int]map[uint32]netease.PublicProfile, len(byRoom))
+	for index, ids := range byRoom {
+		profiles, missing, lookup, seq := m.members.Snapshot(index, ids)
+		cached[index] = profiles
+		if len(missing) > 0 && lookup != nil {
+			go m.members.Fetch(index, seq, lookup, missing, func(message string) {
+				m.trace("玩家资料", message)
+			})
+		}
+	}
+	for position := range players {
+		profile, ok := cached[players[position].Room-1][players[position].RoomPlayerID]
+		if !ok {
+			continue
+		}
+		if players[position].Name == "" && profile.Name != "" {
+			players[position].Name = profile.Name
+		}
+		if profile.UID != "" {
+			players[position].UID = profile.UID
+		}
+		if profile.AvatarURL != "" {
+			players[position].AvatarURL = profile.AvatarURL
+		}
+	}
+	return players
+}
+
+// AddFriendFromRoom sends a NetEase friend request from the room owner to one
+// player currently registered in that room.
+func (m *Manager) AddFriendFromRoom(ctx context.Context, index int, target string) (PlayerStatus, error) {
+	player, err := m.players.addFriendTarget(index, target)
+	if err != nil {
+		return PlayerStatus{}, err
+	}
+	if player.tanPlayerID == 0 {
+		return PlayerStatus{}, fmt.Errorf("该玩家还没有网易 UID，暂时不能添加好友")
+	}
+	social, _, _, err := m.roomSocial(index)
+	if err != nil {
+		return PlayerStatus{}, err
+	}
+	m.mu.Lock()
+	account := accountRecord{}
+	if index >= 0 && index < len(m.accounts) {
+		account = m.accounts[index]
+	}
+	m.mu.Unlock()
+	name := firstNonEmpty(account.Name, account.Label, account.Email, "CubeDock")
+	// TanLobby player IDs are PE UIDs. The friend/account API uses the PC
+	// namespace on PC clients, which is the same value with bit 31 set. Try
+	// the PC form first and fall back to the raw value for PE-only accounts.
+	raw := uint64(player.tanPlayerID)
+	friendUID := raw
+	if raw <= 0x7fffffff {
+		friendUID = raw | 0x80000000
+	}
+	err = social.AddFriend(ctx, friendUID, name)
+	if err != nil && friendUID != raw {
+		err = social.AddFriend(ctx, raw, name)
+	}
+	if err != nil {
+		m.emit("社交", fmt.Sprintf("房间 %d 向玩家 %s 发送好友申请失败：%s", index+1, player.name, err.Error()))
+		return PlayerStatus{}, err
+	}
+	status := playerStatus(player, time.Now())
+	m.emit("社交", fmt.Sprintf("房间 %d 已向玩家 %s（UID %s）发送好友申请", index+1, player.name, status.UID))
+	return status, nil
 }
 
 // RoomKickPlayer asks the NetEase room control node to remove one guest. It
