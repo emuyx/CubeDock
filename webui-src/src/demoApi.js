@@ -71,6 +71,16 @@ const state = {
     { uid: '9007199254740993', name: '想一起玩的小林', apply_time: '1710000000' },
     { uid: '9002', name: '建筑爱好者', apply_time: '1710000500' },
   ],
+  socialGroups: [
+    { id: 1, name: '好友' },
+    { id: 2, name: '同学' },
+  ],
+  socialFriends: [
+    { uid: '10011', pe_uid: '10011', name: '红石阿岚', mark: '', group_id: 1, avatar_url: '', online: true },
+    { uid: '10012', pe_uid: '10012', name: '矿工阿明', mark: '夜班', group_id: 1, avatar_url: '', online: false },
+    { uid: '10013', pe_uid: '10013', name: '建筑大师', mark: '', group_id: 2, avatar_url: '', online: true },
+    { uid: '10014', pe_uid: '10014', name: '想一起玩的小林', mark: '', group_id: 0, avatar_url: '', online: false },
+  ],
   events: [
     { time: '09:12:01', source: '系统', level: 'info', message: '演示数据已载入；所有操作只在当前页面生效。' },
     { time: '09:12:03', source: '系统', level: 'info', message: '两个账号使用「默认配置」（代理），一个账号使用「创造服」（转服）。' },
@@ -610,6 +620,97 @@ export function installDemoApi() {
           const password = state.savedPasswords[index] || '';
           return json({ saved: !!password, password });
         }
+        case 'GET social/profile': {
+          const index = Number(parsed.searchParams.get('index'));
+          const account = state.accounts[index];
+          if (!account) return failure('账号序号无效');
+          return json({
+            profile: {
+              name: account.name,
+              uid: account.uid,
+              level: account.level,
+              signature: index === 0 ? '今晚继续挖矿 (｡•ᴗ•｡)' : '',
+              head_image: '',
+              frame_id: index === 0 ? '1001' : '',
+              data_visible: { 10: true },
+            },
+          });
+        }
+        case 'GET social/friends': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index)) return failure('账号序号无效');
+          return json({ friends: state.socialFriends });
+        }
+        case 'GET social/groups': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index)) return failure('账号序号无效');
+          return json({ groups: state.socialGroups });
+        }
+        case 'GET social/friend/search': {
+          const q = String(parsed.searchParams.get('q') || '').trim().toLowerCase();
+          const role = String(parsed.searchParams.get('role_id') || '').trim();
+          if (!q && !role) return failure('请输入玩家名称或角色 ID');
+          const results = state.socialFriends.filter(friend =>
+            (!q || `${friend.name} ${friend.uid}`.toLowerCase().includes(q)) && (!role || friend.uid === role),
+          );
+          return json({ friends: results });
+        }
+        case 'POST social/friend/add': {
+          const uid = String(body.friend_uid || '');
+          if (!uid) return failure('好友 UID 无效');
+          if (!state.socialFriends.some(friend => friend.uid === uid)) {
+            state.socialFriends.push({ uid, pe_uid: uid, name: `玩家 ${uid}`, mark: '', group_id: 0, avatar_url: '', online: false });
+          }
+          append('社交', `演示：已向 UID ${uid} 发送好友申请`);
+          return json({ ok: true });
+        }
+        case 'POST social/friend/delete': {
+          const uid = String(body.friend_uid || '');
+          state.socialFriends = state.socialFriends.filter(friend => friend.uid !== uid);
+          append('社交', `演示：已删除好友 UID ${uid}`);
+          return json({ ok: true });
+        }
+        case 'POST social/friend/mark': {
+          const uid = String(body.friend_uid || '');
+          const friend = state.socialFriends.find(item => item.uid === uid);
+          if (!friend) return failure('未找到好友');
+          friend.mark = String(body.mark || '');
+          return json({ ok: true });
+        }
+        case 'POST social/group/add': {
+          const name = String(body.name || '').trim();
+          if (!name) return failure('请输入分组名称');
+          const id = Math.max(0, ...state.socialGroups.map(group => group.id)) + 1;
+          state.socialGroups.push({ id, name });
+          return json({ ok: true, group_id: id });
+        }
+        case 'POST social/group/edit': {
+          const id = Number(body.group_id);
+          const group = state.socialGroups.find(item => item.id === id);
+          if (!group) return failure('未找到分组');
+          group.name = String(body.name || group.name);
+          const add = (body.add_uids || []).map(String);
+          const remove = (body.remove_uids || []).map(String);
+          for (const friend of state.socialFriends) {
+            if (add.includes(friend.uid)) friend.group_id = id;
+            if (remove.includes(friend.uid)) friend.group_id = 0;
+          }
+          return json({ ok: true });
+        }
+        case 'POST social/group/delete': {
+          const id = Number(body.group_id);
+          state.socialGroups = state.socialGroups.filter(group => group.id !== id);
+          for (const friend of state.socialFriends) {
+            if (friend.group_id === id) friend.group_id = 0;
+          }
+          return json({ ok: true });
+        }
+        case 'POST social/profile/signature':
+        case 'POST social/profile/avatar':
+        case 'POST social/profile/head-frame':
+        case 'POST social/profile/visible':
+          append('社交', '演示：资料修改已提交');
+          return json({ ok: true });
         case 'GET friends': {
           const index = Number(parsed.searchParams.get('index'));
           if (!Number.isInteger(index)) return failure('账号序号无效');

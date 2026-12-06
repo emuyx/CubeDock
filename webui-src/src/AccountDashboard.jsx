@@ -6,6 +6,9 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Divider,
   FormControlLabel,
   IconButton,
@@ -14,7 +17,9 @@ import {
   Switch,
   TextField,
   Tooltip,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -24,6 +29,7 @@ import {
   ContentCopy,
   Download,
   Edit,
+  Group,
   MonitorHeart,
   PersonAdd,
   PlayArrow,
@@ -55,6 +61,7 @@ import AccountAvatar from './AccountAvatar.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
 import RoomSettingsDialog from './RoomSettingsDialog.jsx';
 import InviteFriendsDialog from './InviteFriendsDialog.jsx';
+import SocialPanel from './SocialPanel.jsx';
 import PhaseDot, { StatusDot } from './StatusDot.jsx';
 import RoomPlayersPanel from './RoomPlayersPanel.jsx';
 import roomCover from './assets/background.webp';
@@ -100,6 +107,8 @@ export default function AccountDashboard({
   onOpenProfiles,
 }) {
   const notify = useToast();
+  const theme = useTheme();
+  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const account = status.accounts?.[accountIndex];
   const room = status.rooms?.[accountIndex] || { phase: 'stopped' };
   const profiles = status.config?.profiles || [];
@@ -123,6 +132,7 @@ export default function AccountDashboard({
   const [shareOpen, setShareOpen] = useState(false);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [socialOpen, setSocialOpen] = useState(false);
   const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
@@ -337,19 +347,24 @@ export default function AccountDashboard({
               </Typography>
             )}
           </Stack>
-          {onAutoRefreshChange && (
-            <FormControlLabel
-              control={
-                <Switch
-                  size="small"
-                  checked={autoRefresh}
-                  onChange={event => onAutoRefreshChange(event.target.checked)}
-                />
-              }
-              label={<Typography variant="caption" color="text.secondary">自动刷新</Typography>}
-              sx={{ m: 0 }}
-            />
-          )}
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+            {onAutoRefreshChange && (
+              <FormControlLabel
+                control={
+                  <Switch
+                    size="small"
+                    checked={autoRefresh}
+                    onChange={event => onAutoRefreshChange(event.target.checked)}
+                  />
+                }
+                label={<Typography variant="caption" color="text.secondary">自动刷新</Typography>}
+                sx={{ m: 0 }}
+              />
+            )}
+            <Button size="small" variant="outlined" startIcon={<Group />} onClick={() => setSocialOpen(true)}>
+              账号社交
+            </Button>
+          </Stack>
         </Stack>
       </Stack>
 
@@ -914,6 +929,13 @@ export default function AccountDashboard({
           onChanged?.();
         }}
       />
+
+      <Dialog open={socialOpen} onClose={() => setSocialOpen(false)} fullWidth maxWidth="lg" fullScreen={fullScreen}>
+        <DialogTitle>账号社交</DialogTitle>
+        <DialogContent>
+          <SocialPanel status={status} active={socialOpen} fixedAccountIndex={accountIndex} />
+        </DialogContent>
+      </Dialog>
 
     </Stack>
   );

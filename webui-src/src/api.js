@@ -83,6 +83,46 @@ export const getFriendList = index =>
 export const inviteRoomFriends = (index, uids, account) =>
   api('room/invite', { index, uids, ...accountIdentity(account) });
 
+export const getSocialProfile = index =>
+  api(`social/profile?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getSocialFriends = index =>
+  api(`social/friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const searchSocialFriends = (index, q, roleID = '') =>
+  api(
+    `social/friend/search?index=${encodeURIComponent(index)}&q=${encodeURIComponent(q)}&role_id=${encodeURIComponent(roleID)}`,
+    undefined,
+    'GET',
+  );
+export const addSocialFriend = (index, friendUID, comment, account) =>
+  api('social/friend/add', { index, friend_uid: String(friendUID), comment, ...accountIdentity(account) });
+export const deleteSocialFriend = (index, friendUID, account) =>
+  api('social/friend/delete', { index, friend_uid: String(friendUID), ...accountIdentity(account) });
+export const markSocialFriend = (index, friendUID, mark, account) =>
+  api('social/friend/mark', { index, friend_uid: String(friendUID), mark, ...accountIdentity(account) });
+export const getSocialGroups = index =>
+  api(`social/groups?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const addSocialGroup = (index, name, account) =>
+  api('social/group/add', { index, name, ...accountIdentity(account) });
+export const editSocialGroup = (index, groupID, name, addUIDs, removeUIDs, account) =>
+  api('social/group/edit', {
+    index,
+    group_id: groupID,
+    name,
+    add_uids: addUIDs.map(String),
+    remove_uids: removeUIDs.map(String),
+    ...accountIdentity(account),
+  });
+export const deleteSocialGroup = (index, groupID, account) =>
+  api('social/group/delete', { index, group_id: groupID, ...accountIdentity(account) });
+export const setSocialSignature = (index, signature, account) =>
+  api('social/profile/signature', { index, signature, ...accountIdentity(account) });
+export const setSocialAvatar = (index, headImage, account) =>
+  api('social/profile/avatar', { index, head_image: headImage, ...accountIdentity(account) });
+export const setSocialHeadFrame = (index, frameID, account) =>
+  api('social/profile/head-frame', { index, frame_id: frameID, ...accountIdentity(account) });
+export const setSocialVisible = (index, dataType, visible, account) =>
+  api('social/profile/visible', { index, data_type: dataType, visible, ...accountIdentity(account) });
+
 export const runConsole = command => api('console', { command });
 
 export async function login(username, password) {

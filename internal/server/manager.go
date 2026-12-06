@@ -77,6 +77,21 @@ type SocialAPI interface {
 	RemoveRoomWhitelist(ctx context.Context, index int, uids []uint64) error
 	AddFriendFromRoom(ctx context.Context, index int, target string) (core.PlayerStatus, error)
 	AddFriendToRoomMember(ctx context.Context, index int, roomPlayerID uint32) error
+
+	SocialProfile(ctx context.Context, index int) (netease.SocialProfile, error)
+	SocialFriends(ctx context.Context, index int) ([]netease.Friend, error)
+	SocialSearchFriends(ctx context.Context, index int, text, roleID string) ([]netease.Friend, error)
+	SocialAddFriend(ctx context.Context, index int, uid uint64, comment string) error
+	SocialDeleteFriend(ctx context.Context, index int, uid uint64) error
+	SocialMarkFriend(ctx context.Context, index int, uid uint64, mark string) error
+	SocialFriendGroups(ctx context.Context, index int) ([]netease.FriendGroup, error)
+	SocialAddFriendGroup(ctx context.Context, index int, name string) (uint64, error)
+	SocialEditFriendGroup(ctx context.Context, index int, groupID uint64, name string, addUIDs, removeUIDs []uint64) error
+	SocialDeleteFriendGroup(ctx context.Context, index int, groupID uint64) error
+	SocialSetSignature(ctx context.Context, index int, signature string) error
+	SocialSetAvatar(ctx context.Context, index int, headImage string) error
+	SocialSetHeadFrame(ctx context.Context, index int, frameID string) error
+	SocialSetDataVisible(ctx context.Context, index, dataType int, visible bool) error
 }
 
 // DiagnosticsAPI runs read-only diagnostics.

@@ -162,3 +162,62 @@ func TestRemoveRoomWhitelist(t *testing.T) {
 		t.Fatalf("shrunk = %+v", host.shrunk)
 	}
 }
+
+type fakeSocialAdmin struct {
+	fakeSocial
+	online map[uint64]bool
+	groups []netease.FriendGroup
+}
+
+func (f *fakeSocialAdmin) SocialProfile(context.Context) (netease.SocialProfile, error) {
+	return netease.SocialProfile{Name: "Alice", UID: "7", Level: 12}, nil
+}
+func (f *fakeSocialAdmin) FriendsDetailed(ctx context.Context) ([]netease.Friend, error) {
+	return f.Friends(ctx)
+}
+func (f *fakeSocialAdmin) OnlineStatus(context.Context, []uint64) (map[uint64]bool, error) {
+	return f.online, nil
+}
+func (f *fakeSocialAdmin) DeleteFriend(context.Context, uint64) error       { return nil }
+func (f *fakeSocialAdmin) MarkFriend(context.Context, uint64, string) error { return nil }
+func (f *fakeSocialAdmin) SearchFriends(context.Context, string, string) ([]netease.Friend, error) {
+	return nil, nil
+}
+func (f *fakeSocialAdmin) FriendGroups(context.Context) ([]netease.FriendGroup, error) {
+	return f.groups, nil
+}
+func (f *fakeSocialAdmin) AddFriendGroup(context.Context, string) (uint64, error) { return 1, nil }
+func (f *fakeSocialAdmin) EditFriendGroup(context.Context, uint64, string, []uint64, []uint64) error {
+	return nil
+}
+func (f *fakeSocialAdmin) DeleteFriendGroup(context.Context, uint64) error { return nil }
+func (f *fakeSocialAdmin) SetSignature(context.Context, string) error      { return nil }
+func (f *fakeSocialAdmin) SetAvatar(context.Context, string) error         { return nil }
+func (f *fakeSocialAdmin) SetHeadFrame(context.Context, string) error      { return nil }
+func (f *fakeSocialAdmin) SetDataVisible(context.Context, int, bool) error { return nil }
+
+func TestSocialFriendsMergesOnlineStatus(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	admin := &fakeSocialAdmin{
+		online: map[uint64]bool{7: true},
+		groups: []netease.FriendGroup{{ID: 1, Name: "好友"}},
+	}
+	manager.rooms.friendSessions[0] = friendCredentials{social: admin}
+	friends, err := manager.SocialFriends(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(friends) != 1 || friends[0].UID != 7 || !friends[0].Online {
+		t.Fatalf("friends = %+v", friends)
+	}
+	groups, err := manager.SocialFriendGroups(context.Background(), 0)
+	if err != nil || len(groups) != 1 || groups[0].Name != "好友" {
+		t.Fatalf("groups = %+v, %v", groups, err)
+	}
+	if err := manager.SocialDeleteFriend(context.Background(), 0, 7); err != nil {
+		t.Fatal(err)
+	}
+}

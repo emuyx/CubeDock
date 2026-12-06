@@ -19,8 +19,16 @@ type Friend struct {
 	// whitelists and chat targets.
 	PEUID     uint64 `json:"pe_uid,string"`
 	Name      string `json:"name"`
+	Mark      string `json:"mark,omitempty"`
+	GroupID   uint64 `json:"group_id,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`
 	Online    bool   `json:"online"`
+}
+
+// FriendGroup is one account friend group.
+type FriendGroup struct {
+	ID   uint64 `json:"id"`
+	Name string `json:"name"`
 }
 
 // Social is the account-level social surface used by the room console.
@@ -28,6 +36,38 @@ type Social interface {
 	Friends(ctx context.Context) ([]Friend, error)
 	SendLobbyInvite(ctx context.Context, inviteUIDs []uint64, roomID uint32) error
 	AddFriend(ctx context.Context, uid uint64, comment string) error
+}
+
+// SocialProfile is the editable/readable part of the account profile.
+type SocialProfile struct {
+	Name        string          `json:"name"`
+	UID         string          `json:"uid"`
+	Level       int             `json:"level"`
+	Signature   string          `json:"signature"`
+	AvatarURL   string          `json:"avatar_url,omitempty"`
+	HeadImage   string          `json:"head_image,omitempty"`
+	FrameID     string          `json:"frame_id,omitempty"`
+	DataVisible map[string]bool `json:"data_visible,omitempty"`
+}
+
+// SocialAdmin is the fuller account-level friend/profile surface. *Client
+// implements it; room sessions expose it through their Social value.
+type SocialAdmin interface {
+	Social
+	SocialProfile(ctx context.Context) (SocialProfile, error)
+	FriendsDetailed(ctx context.Context) ([]Friend, error)
+	OnlineStatus(ctx context.Context, uids []uint64) (map[uint64]bool, error)
+	DeleteFriend(ctx context.Context, uid uint64) error
+	MarkFriend(ctx context.Context, uid uint64, mark string) error
+	SearchFriends(ctx context.Context, text, roleID string) ([]Friend, error)
+	FriendGroups(ctx context.Context) ([]FriendGroup, error)
+	AddFriendGroup(ctx context.Context, name string) (uint64, error)
+	EditFriendGroup(ctx context.Context, groupID uint64, name string, addUIDs, removeUIDs []uint64) error
+	DeleteFriendGroup(ctx context.Context, groupID uint64) error
+	SetSignature(ctx context.Context, signature string) error
+	SetAvatar(ctx context.Context, headImage string) error
+	SetHeadFrame(ctx context.Context, frameID string) error
+	SetDataVisible(ctx context.Context, dataType int, visible bool) error
 }
 
 type socialEnvelope struct {
@@ -143,6 +183,23 @@ func (c *Client) Friends(ctx context.Context) ([]Friend, error) {
 	return friends, nil
 }
 
+// FriendsDetailed prefers the full flat friend list used by the official
+// console. It carries mark and group_id, which the chat-oriented entities
+// encoding may omit.
+func (c *Client) FriendsDetailed(ctx context.Context) ([]Friend, error) {
+	gateway, err := c.socialGateway()
+	if err != nil {
+		return nil, err
+	}
+	detail, err := c.socialRequest(ctx, gateway, "/user-allfriends-with-detail", []byte("{}"))
+	if err == nil {
+		if friends, parseErr := parseFriendFlat(detail.Entity); parseErr == nil {
+			return friends, nil
+		}
+	}
+	return c.Friends(ctx)
+}
+
 func parseFriendEntities(raw json.RawMessage) ([]Friend, bool, error) {
 	if len(raw) == 0 {
 		return nil, false, fmt.Errorf("好友列表响应缺少 entities")
@@ -223,6 +280,8 @@ func friendFromRecord(record map[string]any) (Friend, bool) {
 		UID:       uid,
 		PEUID:     peUID,
 		Name:      strings.TrimSpace(name),
+		Mark:      strings.TrimSpace(socialText(record["mark"])),
+		GroupID:   asUint64(record["group_id"]),
 		AvatarURL: strings.TrimSpace(avatar),
 		Online:    online,
 	}, true
@@ -325,5 +384,272 @@ func (c *Client) SendLobbyInvite(ctx context.Context, inviteUIDs []uint64, roomI
 		return err
 	}
 	_, err = c.socialRequest(ctx, gateway, "/send-lobby-invite-notice", body)
+	return err
+}
+
+// socialPost posts one JSON body to an API-gateway social endpoint. The
+// existing socialRequest handles code 10/22 refresh and error messages.
+func (c *Client) socialPost(ctx context.Context, path string, body any) (socialEnvelope, error) {
+	gateway, err := c.socialGateway()
+	if err != nil {
+		return socialEnvelope{}, err
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return socialEnvelope{}, err
+	}
+	return c.socialRequest(ctx, gateway, path, encoded)
+}
+
+// OnlineStatus returns the current online flag for each UID.
+func (c *Client) OnlineStatus(ctx context.Context, uids []uint64) (map[uint64]bool, error) {
+	result := make(map[uint64]bool, len(uids))
+	if len(uids) == 0 {
+		return result, nil
+	}
+	envelope, err := c.socialPost(ctx, "/user-online-status", map[string]any{"uids": uids})
+	if err != nil {
+		return result, err
+	}
+	var rows []map[string]any
+	if len(envelope.Entities) > 0 {
+		if err := json.Unmarshal(envelope.Entities, &rows); err != nil {
+			return result, fmt.Errorf("解析好友在线状态失败: %w", err)
+		}
+	}
+	for _, row := range rows {
+		uid := asUint64(row["uid"])
+		if uid == 0 {
+			continue
+		}
+		result[uid] = asUint64(row["online_pcpe"]) != 0
+	}
+	return result, nil
+}
+
+// DeleteFriend removes one friend by raw friend-list UID.
+func (c *Client) DeleteFriend(ctx context.Context, uid uint64) error {
+	if uid == 0 {
+		return fmt.Errorf("请指定好友 UID")
+	}
+	_, err := c.socialPost(ctx, "/user-del-friend/", map[string]any{"fid": uid})
+	return err
+}
+
+// MarkFriend sets the local remark for one friend.
+func (c *Client) MarkFriend(ctx context.Context, uid uint64, mark string) error {
+	if uid == 0 {
+		return fmt.Errorf("请指定好友 UID")
+	}
+	_, err := c.socialPost(ctx, "/user-change-friend-mark", map[string]any{
+		"uid": uid, "mark": strings.TrimSpace(mark),
+	})
+	return err
+}
+
+// SearchFriends searches players by name/email or role ID.
+func (c *Client) SearchFriends(ctx context.Context, text, roleID string) ([]Friend, error) {
+	body := map[string]any{}
+	if text = strings.TrimSpace(text); text != "" {
+		body["name_or_mail"] = text
+	}
+	if roleID = strings.TrimSpace(roleID); roleID != "" {
+		body["role_id"] = roleID
+	}
+	if len(body) == 0 {
+		return nil, fmt.Errorf("请输入玩家名称或角色 ID")
+	}
+	envelope, err := c.socialPost(ctx, "/user-search-friend/", body)
+	if err != nil {
+		return nil, err
+	}
+	if len(envelope.Entity) == 0 || string(envelope.Entity) == "null" {
+		return []Friend{}, nil
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(envelope.Entity, &rows); err != nil {
+		return nil, fmt.Errorf("解析好友搜索结果失败: %w", err)
+	}
+	friends := make([]Friend, 0, len(rows))
+	for _, row := range rows {
+		friend, ok := friendFromRecord(row)
+		if ok {
+			friends = append(friends, friend)
+		}
+	}
+	sortFriends(friends)
+	return friends, nil
+}
+
+// FriendGroups returns the account's friend groups.
+func (c *Client) FriendGroups(ctx context.Context) ([]FriendGroup, error) {
+	envelope, err := c.socialPost(ctx, "/friend-group/get_group", struct{}{})
+	if err != nil {
+		return nil, err
+	}
+	if len(envelope.Entity) == 0 || string(envelope.Entity) == "null" {
+		return []FriendGroup{}, nil
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(envelope.Entity, &rows); err != nil {
+		return nil, fmt.Errorf("解析好友分组失败: %w", err)
+	}
+	groups := make([]FriendGroup, 0, len(rows))
+	for _, row := range rows {
+		id := asUint64(row["_id"])
+		if id == 0 {
+			id = asUint64(row["id"])
+		}
+		name := firstNonEmpty(socialText(row["group_name"]), socialText(row["name"]))
+		// ID 0 is the implicit "ungrouped" bucket and cannot be edited.
+		if id == 0 {
+			continue
+		}
+		groups = append(groups, FriendGroup{ID: id, Name: name})
+	}
+	return groups, nil
+}
+
+// AddFriendGroup creates a group and returns its ID.
+func (c *Client) AddFriendGroup(ctx context.Context, name string) (uint64, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return 0, fmt.Errorf("请输入分组名称")
+	}
+	envelope, err := c.socialPost(ctx, "/friend-group/add_group", map[string]any{"name": name})
+	if err != nil {
+		return 0, err
+	}
+	var value any
+	if len(envelope.Entity) > 0 && json.Unmarshal(envelope.Entity, &value) == nil {
+		if id := asUint64(value); id != 0 {
+			return id, nil
+		}
+		if obj, ok := value.(map[string]any); ok {
+			id := asUint64(obj["group_id"])
+			if id == 0 {
+				id = asUint64(obj["_id"])
+			}
+			if id == 0 {
+				id = asUint64(obj["id"])
+			}
+			return id, nil
+		}
+	}
+	return 0, nil
+}
+
+// EditFriendGroup renames a group and adds/removes friend UIDs.
+func (c *Client) EditFriendGroup(ctx context.Context, groupID uint64, name string, addUIDs, removeUIDs []uint64) error {
+	if groupID == 0 {
+		return fmt.Errorf("请指定分组")
+	}
+	body := map[string]any{
+		"id":          groupID,
+		"name":        strings.TrimSpace(name),
+		"add_fids":    addUIDs,
+		"remove_fids": removeUIDs,
+	}
+	_, err := c.socialPost(ctx, "/friend-group/edit_group", body)
+	return err
+}
+
+// DeleteFriendGroup removes one friend group.
+func (c *Client) DeleteFriendGroup(ctx context.Context, groupID uint64) error {
+	if groupID == 0 {
+		return fmt.Errorf("请指定分组")
+	}
+	_, err := c.socialPost(ctx, "/friend-group/del_group", map[string]any{"group_id": groupID})
+	return err
+}
+
+// SocialProfile reads the account's own profile, including fields the room
+// profile cache does not keep (signature, head frame, visibility).
+func (c *Client) SocialProfile(ctx context.Context) (SocialProfile, error) {
+	c.mu.RLock()
+	creds := c.creds
+	c.mu.RUnlock()
+	if creds.Token == "" || creds.UserID == "" {
+		return SocialProfile{}, fmt.Errorf("账号尚未完成 PE 认证")
+	}
+	result, err := c.fetchUserDetail(ctx, creds, false)
+	if err != nil {
+		return SocialProfile{}, err
+	}
+	if result.Code == 22 {
+		result, err = c.fetchUserDetail(ctx, creds, true)
+		if err != nil {
+			return SocialProfile{}, err
+		}
+	}
+	if result.Code != 0 {
+		return SocialProfile{}, fmt.Errorf("读取网易资料失败 (code %d): %s", result.Code, result.Message)
+	}
+	avatar := strings.TrimSpace(result.Entity.AvatarImageURL)
+	if avatar == "" {
+		avatar = strings.TrimSpace(result.Entity.HeadImage)
+	}
+	level := int(result.Entity.PEGrowth.Level)
+	if level == 0 {
+		level = result.Entity.Level
+	}
+	visible := make(map[string]bool, len(result.Entity.DataVisible))
+	for key, value := range result.Entity.DataVisible {
+		visible[key] = asUint64(value) != 0
+	}
+	return SocialProfile{
+		Name:        strings.TrimSpace(result.Entity.Name),
+		UID:         creds.UserID,
+		Level:       level,
+		Signature:   strings.TrimSpace(result.Entity.Signature),
+		AvatarURL:   avatar,
+		HeadImage:   strings.TrimSpace(result.Entity.HeadImage),
+		FrameID:     strings.TrimSpace(result.Entity.FrameID),
+		DataVisible: visible,
+	}, nil
+}
+
+// SetSignature updates the account's personal signature.
+func (c *Client) SetSignature(ctx context.Context, signature string) error {
+	_, err := c.socialPost(ctx, "/personal-info/update-info", map[string]any{
+		"signature": strings.TrimSpace(signature),
+	})
+	return err
+}
+
+// SetAvatar selects a head image (the official client normally passes an
+// uploaded head_image ID; a URL is accepted by some older clients).
+func (c *Client) SetAvatar(ctx context.Context, headImage string) error {
+	headImage = strings.TrimSpace(headImage)
+	if headImage == "" {
+		return fmt.Errorf("请输入头像 ID 或图片地址")
+	}
+	_, err := c.socialPost(ctx, "/set-user-head/", map[string]any{"head_image": headImage})
+	return err
+}
+
+// SetHeadFrame selects a head-frame ID for the account.
+func (c *Client) SetHeadFrame(ctx context.Context, frameID string) error {
+	frameID = strings.TrimSpace(frameID)
+	if frameID == "" {
+		return fmt.Errorf("请输入头像框 ID")
+	}
+	_, err := c.socialPost(ctx, "/user-head-frame", map[string]any{"frame_id": frameID})
+	return err
+}
+
+// SetDataVisible toggles one profile visibility field (data_type is a
+// NetEase-defined number, e.g. 10 for mod details).
+func (c *Client) SetDataVisible(ctx context.Context, dataType int, visible bool) error {
+	if dataType <= 0 {
+		return fmt.Errorf("数据可见性类型无效")
+	}
+	value := 0
+	if visible {
+		value = 1
+	}
+	_, err := c.socialPost(ctx, "/user-stat/set-data-visible", map[string]any{
+		"data_type": dataType, "visible": value,
+	})
 	return err
 }

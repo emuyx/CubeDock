@@ -27,11 +27,18 @@ type userDetailResponse struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Entity  struct {
-		EntityID       string `json:"entity_id"`
-		Name           string `json:"name"`
-		Level          int    `json:"level"`
-		AvatarImageURL string `json:"avatar_image_url"`
-		HeadImage      string `json:"head_image"`
+		EntityID       string         `json:"entity_id"`
+		Name           string         `json:"name"`
+		Level          int            `json:"level"`
+		AvatarImageURL string         `json:"avatar_image_url"`
+		HeadImage      string         `json:"head_image"`
+		HeadImageCD    flexibleInt    `json:"head_image_cd"`
+		FrameID        string         `json:"frame_id"`
+		Signature      string         `json:"signature"`
+		DataVisible    map[string]any `json:"data_visible"`
+		PEGrowth       struct {
+			Level flexibleInt `json:"lv"`
+		} `json:"pe_growth"`
 	} `json:"entity"`
 }
 
@@ -59,7 +66,11 @@ func (c *Client) fetchProfile(ctx context.Context) (Profile, error) {
 	if avatar == "" {
 		avatar = strings.TrimSpace(result.Entity.HeadImage)
 	}
-	identity := Profile{Name: result.Entity.Name, UID: creds.UserID, Level: result.Entity.Level, AvatarURL: avatar}
+	level := int(result.Entity.PEGrowth.Level)
+	if level == 0 {
+		level = result.Entity.Level
+	}
+	identity := Profile{Name: result.Entity.Name, UID: creds.UserID, Level: level, AvatarURL: avatar}
 	if identity.Name == "" {
 		return identity, &ProfileNameMissingError{Profile: identity}
 	}

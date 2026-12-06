@@ -5,7 +5,9 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   CircularProgress,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   TextField,
@@ -24,13 +26,37 @@ import {
   Wallpaper,
 } from '@mui/icons-material';
 import { completeSetup, getSetupStatus, login } from './api.js';
-import { removeStored } from './util.js';
+import { getStored, removeStored, setStored } from './util.js';
+
+const ADMIN_REMEMBER_KEY = 'cubedock-admin-remember';
+
+function readRememberedAdmin() {
+  try {
+    const raw = getStored(ADMIN_REMEMBER_KEY, '');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.username !== 'string' || typeof parsed.password !== 'string') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function saveRememberedAdmin(enabled, username, password) {
+  if (enabled) {
+    setStored(ADMIN_REMEMBER_KEY, JSON.stringify({ username, password }));
+  } else {
+    removeStored(ADMIN_REMEMBER_KEY);
+  }
+}
 
 export default function LoginView({ mode, toggleMode, background, toggleBackground }) {
   const [setup, setSetup] = useState(null);
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('');
-  const [setupUsername, setSetupUsername] = useState('admin');
+  const [remembered] = useState(() => readRememberedAdmin());
+  const [username, setUsername] = useState(remembered?.username || 'admin');
+  const [password, setPassword] = useState(remembered?.password || '');
+  const [remember, setRemember] = useState(!!remembered);
+  const [setupUsername, setSetupUsername] = useState(remembered?.username || 'admin');
   const [setupPassword, setSetupPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [show, setShow] = useState(false);
@@ -48,7 +74,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
         const status = await getSetupStatus();
         setSetup(status);
         if (status.username) {
-          setUsername(status.username);
+          if (!remembered?.username) setUsername(status.username);
           setSetupUsername(status.username);
         }
         return;
@@ -60,7 +86,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
         await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
       }
     }
-  }, []);
+  }, [remembered]);
 
   useEffect(() => {
     loadStatus();
@@ -74,6 +100,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
     setError('');
     try {
       await login(username.trim(), password);
+      saveRememberedAdmin(remember, username.trim(), password);
       setPassword('');
       window.location.replace('/');
     } catch (failure) {
@@ -96,6 +123,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
     setBusy(true);
     try {
       await completeSetup(setupUsername.trim(), setupPassword, confirm);
+      saveRememberedAdmin(remember, setupUsername.trim(), setupPassword);
       // A freshly created administrator should see the room setup wizard even
       // if this browser previously dismissed it for another install.
       removeStored('cubedock-setup-done');
@@ -228,7 +256,12 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                   />
                   {passwordField('设置密码', setupPassword, setSetupPassword, 'new-password')}
                   {passwordField('确认密码', confirm, setConfirm, 'new-password')}
+                  <FormControlLabel
+                    control={<Checkbox checked={remember} onChange={event => setRemember(event.target.checked)} />}
+                    label="记住管理员密码"
+                  />
                   <Typography variant="caption" color="text.secondary">
+                    勾选后，账号和密码会保存在此浏览器；共用电脑请勿勾选。
                     密码为 8–72 字节。请妥善保存，忘记后只能在本机删除管理员凭据并重新初始化。
                   </Typography>
                   {!setup.local && (
@@ -279,6 +312,10 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                         ),
                       },
                     }}
+                  />
+                  <FormControlLabel
+                    control={<Checkbox checked={remember} onChange={event => setRemember(event.target.checked)} />}
+                    label="记住密码（仅保存在此浏览器）"
                   />
                   {error && <Alert severity="error">{error}</Alert>}
                   <Button type="submit" variant="contained" size="large" disabled={busy} endIcon={<ArrowForward />}>

@@ -119,6 +119,11 @@ type Manager struct {
 
 	members *memberDirectory
 
+	// socialMu guards the lazily-authenticated account social clients. They are
+	// keyed by account index and token; a token change re-authenticates.
+	socialMu      sync.Mutex
+	socialClients map[int]socialAccountClient
+
 	players playerRegistry
 
 	ctx           context.Context
@@ -158,6 +163,7 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		preparedPacks: make(map[string]bool),
 		packCheckedAt: make(map[string]time.Time),
 		members:       newMemberDirectory(),
+		socialClients: make(map[int]socialAccountClient),
 		ctx:           ctx,
 		cancel:        cancel,
 		keepAliveDone: make(chan struct{}),
