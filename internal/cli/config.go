@@ -73,6 +73,38 @@ func runConfig(c *client, opts options, stdin io.Reader, out io.Writer) error {
 			return err
 		}
 		return printResponse(out, response)
+	case "get":
+		if len(opts.positionals) != 2 {
+			return errors.New("用法: cubedock config get FIELD")
+		}
+		cfg, _, err := fetchConfig(c)
+		if err != nil {
+			return err
+		}
+		value, err := getConfigField(cfg, opts.positionals[1])
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(out, value)
+		return err
+	case "set":
+		if len(opts.positionals) != 3 {
+			return errors.New("用法: cubedock config set FIELD VALUE")
+		}
+		cfg, revision, err := fetchConfig(c)
+		if err != nil {
+			return err
+		}
+		path, value := opts.positionals[1], opts.positionals[2]
+		if err := setConfigField(&cfg, path, value); err != nil {
+			return err
+		}
+		body := map[string]any{"config": cfg, "revision": revision}
+		response, err := c.do(http.MethodPost, "/api/config", body)
+		if err != nil {
+			return err
+		}
+		return printResponse(out, response)
 	default:
 		return fmt.Errorf("未知配置操作: %s", opts.positionals[0])
 	}

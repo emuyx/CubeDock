@@ -32,9 +32,9 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   cubedock status [--json] [--url URL] [--data-dir DIR]
   cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
   cubedock accounts [import|login|remove] ... [选项]
-  cubedock config [export|apply] [选项]
+  cubedock config [export|apply|get|set] ... [选项]
   cubedock diagnostics [--json] [选项]
-  cubedock logs [-f] [--room N] [--limit N] [--json] [选项]
+  cubedock logs [-f] [--room N] [--limit N] [--json] [--log-file FILE|auto] [选项]
   cubedock backup [--out FILE] [选项]
   cubedock help
 
@@ -44,23 +44,40 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   --username NAME       管理员账号（默认 admin 或 CUBEDOCK_ADMIN_USERNAME）
   --password-stdin      从标准输入读取管理员密码
   --json                输出原始 JSON
-  --follow, -f          持续跟随日志事件
-  --room N             只显示房间 N 的事件（1 起始）
-  --limit N            显示最近 N 条事件（默认 100，最大 300）
+  --follow, -f          持续跟随日志
+  --room N             只显示房间 N 的事件（1 起始；日志文件模式不筛选）
+  --limit N            显示最近 N 条事件/日志行（事件默认 100、最大 300）
+  --log-file FILE       直接 tail 日志文件；auto 表示从 --data-dir 或
+                        /api/diagnostics 的 data_dir 推导 logs/cubedock.log
   --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）
+  --captcha-id ID       4399 图形验证码 ID（与 --captcha 一起使用）
+  --captcha CODE        4399 图形验证码
+  --captcha-out FILE    保存 4399 验证码图片的路径（默认当前目录 PNG）
 
 配置命令：
   config                            输出当前配置 JSON
   config export [--out FILE]        导出当前配置（默认输出到 stdout）
   config apply --file FILE          从 JSON 应用完整配置（携带 revision CAS）
+  config get FIELD                  读取单个字段
+  config set FIELD VALUE            修改单个字段（携带 revision CAS）
+
+字段路径：全局字段如 web_port / debug / auto_start / keep_alive /
+keep_online / transfer_status_filter；方案字段使用
+profiles.<方案ID>.<字段>，例如 profiles.default.room_name。
+bool 接受 true/false/1/0/yes/no；room_tags 用逗号分隔，如 1,3。
+配置保存要求房间全部停止；控制台端口改动仍需重启程序。
 
 账号命令：
   accounts                                    列出账号
   accounts import --file FILE [--method interop|mobile_netease|mobile_4399]
                   [--email E] [--label L] [--profile ID] [--replace N]
-  accounts login --method interop|mobile_netease --email E
+  accounts login --method interop|mobile_netease|mobile_4399 --email E
                  [--label L] [--profile ID] [--replace N] [--account-password-stdin]
+                 [--captcha-id ID --captcha CODE] [--captcha-out FILE]
   accounts remove <序号|邮箱|名称>
+
+4399 登录需要图形验证码：首次执行会保存 PNG 并提示，识别后用
+--captcha-id/--captcha 重试。--email 在 4399 登录中表示 4399 账号。
 
 导入的 sauth 文件用 - 表示标准输入。账号密码用
 --account-password-stdin、CUBEDOCK_ACCOUNT_PASSWORD 或终端提示提供；
@@ -86,6 +103,10 @@ type options struct {
 	profile       string
 	replace       int
 	accountStdin  bool
+	captchaID     string
+	captcha       string
+	captchaOut    string
+	logFile       string
 	positionals   []string
 }
 
@@ -290,6 +311,30 @@ func parseOptions(args []string) (options, error) {
 			}
 		case "--account-password-stdin":
 			opts.accountStdin = true
+		case "--captcha-id":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.captchaID = value
+		case "--captcha":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.captcha = value
+		case "--captcha-out":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.captchaOut = value
+		case "--log-file":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.logFile = value
 		case "-h", "--help":
 			opts.help = true
 		default:
@@ -500,6 +545,9 @@ func runRooms(c *client, opts options, out io.Writer) error {
 func runLogs(c *client, opts options, out, stderr io.Writer) error {
 	if len(opts.positionals) != 0 {
 		return errors.New("logs 不接受额外参数")
+	}
+	if strings.TrimSpace(opts.logFile) != "" {
+		return runLogFile(c, opts, out, stderr)
 	}
 	limit := opts.limit
 	if limit == 0 {

@@ -1,0 +1,295 @@
+package cli
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/emuyx/cubedock/internal/config"
+)
+
+// getConfigField reads one supported configuration field. Profile fields use
+// profiles.<id>.<field>; global fields are plain names.
+func getConfigField(cfg config.Config, path string) (string, error) {
+	if id, field, ok := splitProfileField(path); ok {
+		profile, found := cfg.Profile(id)
+		if !found {
+			return "", fmt.Errorf("找不到配置方案: %s", id)
+		}
+		return getProfileField(profile, field)
+	}
+	switch path {
+	case "web_port":
+		return strconv.Itoa(cfg.WebPort), nil
+	case "debug":
+		return strconv.FormatBool(cfg.Debug), nil
+	case "auto_start":
+		return strconv.FormatBool(cfg.AutoStart), nil
+	case "keep_alive":
+		return strconv.FormatBool(cfg.KeepAlive), nil
+	case "keep_alive_minutes":
+		return strconv.Itoa(cfg.KeepAliveMinutes), nil
+	case "keep_online":
+		return strconv.FormatBool(cfg.KeepOnlineEnabled()), nil
+	case "transfer_status_filter":
+		return strconv.FormatBool(cfg.TransferStatusFilter), nil
+	case "limbo_path":
+		return cfg.LimboPath, nil
+	default:
+		return "", fmt.Errorf("未知配置字段: %s", path)
+	}
+}
+
+func getProfileField(profile config.Profile, field string) (string, error) {
+	switch field {
+	case "name":
+		return profile.Name, nil
+	case "connection_mode":
+		return profile.ConnectionMode, nil
+	case "upstream":
+		return profile.Upstream, nil
+	case "limbo_upstream":
+		return profile.LimboUpstream, nil
+	case "limbo_packs_dir":
+		return profile.LimboPacksDir, nil
+	case "limbo_auto_pull_packs":
+		return strconv.FormatBool(profile.LimboAutoPullPacks), nil
+	case "limbo_form_title":
+		return profile.LimboFormTitle, nil
+	case "limbo_form_content":
+		return profile.LimboFormContent, nil
+	case "limbo_form_button":
+		return profile.LimboFormButton, nil
+	case "lobby_protocol_id":
+		return strconv.Itoa(int(profile.LobbyProtocolID)), nil
+	case "room_name":
+		return profile.RoomName, nil
+	case "room_game_version":
+		return profile.RoomGameVersion, nil
+	case "room_password":
+		return profile.RoomPassword, nil
+	case "room_tags":
+		parts := make([]string, len(profile.RoomTags))
+		for index, tag := range profile.RoomTags {
+			parts[index] = strconv.Itoa(int(tag))
+		}
+		return strings.Join(parts, ","), nil
+	case "min_level":
+		return strconv.FormatUint(uint64(profile.MinLevel), 10), nil
+	case "max_players":
+		return strconv.Itoa(profile.MaxPlayers), nil
+	case "friends_only":
+		return strconv.FormatBool(profile.FriendsOnly), nil
+	case "auto_accept_friends":
+		return strconv.FormatBool(profile.AutoAcceptFriends), nil
+	case "allow_pvp":
+		return strconv.FormatBool(profile.AllowPvP), nil
+	case "retry_seconds":
+		return strconv.Itoa(profile.RetrySeconds), nil
+	default:
+		return "", fmt.Errorf("未知配置方案字段: %s", field)
+	}
+}
+
+// setConfigField validates and applies one field. The server still validates
+// the complete configuration (room must be stopped, ports/limits, etc.).
+func setConfigField(cfg *config.Config, path, value string) error {
+	if id, field, ok := splitProfileField(path); ok {
+		profile := (*config.Profile)(nil)
+		for index := range cfg.Profiles {
+			if cfg.Profiles[index].ID == id {
+				profile = &cfg.Profiles[index]
+				break
+			}
+		}
+		if profile == nil {
+			return fmt.Errorf("找不到配置方案: %s", id)
+		}
+		return setProfileField(profile, field, value)
+	}
+	switch path {
+	case "web_port":
+		port, err := strconv.Atoi(strings.TrimSpace(value))
+		if err != nil || port < 1024 || port > 65535 {
+			return fmt.Errorf("web_port 必须是 1024–65535 的整数")
+		}
+		if port != cfg.WebPort {
+			return fmt.Errorf("控制台端口需关闭程序后在 config.json 修改")
+		}
+	case "debug":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("debug: %w", err)
+		}
+		cfg.Debug = parsed
+	case "auto_start":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("auto_start: %w", err)
+		}
+		cfg.AutoStart = parsed
+	case "keep_alive":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("keep_alive: %w", err)
+		}
+		cfg.KeepAlive = parsed
+	case "keep_alive_minutes":
+		minutes, err := parseConfigInt(value, 5, 1440)
+		if err != nil {
+			return fmt.Errorf("keep_alive_minutes: %w", err)
+		}
+		cfg.KeepAliveMinutes = minutes
+	case "keep_online":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("keep_online: %w", err)
+		}
+		cfg.KeepOnline = &parsed
+	case "transfer_status_filter":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("transfer_status_filter: %w", err)
+		}
+		cfg.TransferStatusFilter = parsed
+	case "limbo_path":
+		cfg.LimboPath = value
+	default:
+		return fmt.Errorf("未知配置字段: %s", path)
+	}
+	return nil
+}
+
+func setProfileField(profile *config.Profile, field, value string) error {
+	switch field {
+	case "id":
+		return fmt.Errorf("配置方案 ID 不可修改")
+	case "name":
+		profile.Name = value
+	case "connection_mode":
+		profile.ConnectionMode = strings.TrimSpace(value)
+	case "upstream":
+		profile.Upstream = strings.TrimSpace(value)
+	case "limbo_upstream":
+		profile.LimboUpstream = strings.TrimSpace(value)
+	case "limbo_packs_dir":
+		profile.LimboPacksDir = value
+	case "limbo_auto_pull_packs":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("limbo_auto_pull_packs: %w", err)
+		}
+		profile.LimboAutoPullPacks = parsed
+	case "limbo_form_title":
+		profile.LimboFormTitle = value
+	case "limbo_form_content":
+		profile.LimboFormContent = value
+	case "limbo_form_button":
+		profile.LimboFormButton = value
+	case "lobby_protocol_id":
+		protocol, err := parseConfigInt(value, 1, 255)
+		if err != nil {
+			return fmt.Errorf("lobby_protocol_id: %w", err)
+		}
+		profile.LobbyProtocolID = uint8(protocol)
+	case "room_name":
+		profile.RoomName = value
+	case "room_game_version":
+		profile.RoomGameVersion = strings.TrimSpace(value)
+	case "room_password":
+		profile.RoomPassword = value
+	case "room_tags":
+		tags, err := parseConfigTags(value)
+		if err != nil {
+			return err
+		}
+		profile.RoomTags = tags
+	case "min_level":
+		level, err := parseConfigInt(value, 0, 1000)
+		if err != nil {
+			return fmt.Errorf("min_level: %w", err)
+		}
+		profile.MinLevel = uint32(level)
+	case "max_players":
+		players, err := parseConfigInt(value, 2, 10)
+		if err != nil {
+			return fmt.Errorf("max_players: %w", err)
+		}
+		profile.MaxPlayers = players
+	case "friends_only":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("friends_only: %w", err)
+		}
+		profile.FriendsOnly = parsed
+	case "auto_accept_friends":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("auto_accept_friends: %w", err)
+		}
+		profile.AutoAcceptFriends = parsed
+	case "allow_pvp":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("allow_pvp: %w", err)
+		}
+		profile.AllowPvP = parsed
+	case "retry_seconds":
+		seconds, err := parseConfigInt(value, 5, 300)
+		if err != nil {
+			return fmt.Errorf("retry_seconds: %w", err)
+		}
+		profile.RetrySeconds = seconds
+	default:
+		return fmt.Errorf("未知配置方案字段: %s", field)
+	}
+	return nil
+}
+
+func splitProfileField(path string) (string, string, bool) {
+	parts := strings.Split(path, ".")
+	if len(parts) < 3 || parts[0] != "profiles" {
+		return "", "", false
+	}
+	return parts[1], strings.Join(parts[2:], "."), true
+}
+
+func parseConfigBool(value string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "1", "yes", "on":
+		return true, nil
+	case "false", "0", "no", "off":
+		return false, nil
+	default:
+		return false, fmt.Errorf("需要布尔值（true/false/1/0/yes/no）")
+	}
+}
+
+func parseConfigInt(value string, minimum, maximum int) (int, error) {
+	parsed, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		return 0, fmt.Errorf("需要整数")
+	}
+	if parsed < minimum || parsed > maximum {
+		return 0, fmt.Errorf("必须在 %d–%d 之间", minimum, maximum)
+	}
+	return parsed, nil
+}
+
+func parseConfigTags(value string) (config.RoomTags, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || strings.EqualFold(trimmed, "none") || trimmed == "[]" {
+		return nil, nil
+	}
+	trimmed = strings.NewReplacer(",", " ", ";", " ").Replace(trimmed)
+	fields := strings.Fields(trimmed)
+	tags := make(config.RoomTags, 0, len(fields))
+	for _, field := range fields {
+		parsed, err := strconv.Atoi(field)
+		if err != nil || parsed < 0 || parsed > 255 {
+			return nil, fmt.Errorf("房间标签必须是 0–255 的整数: %s", field)
+		}
+		tags = append(tags, uint8(parsed))
+	}
+	return tags, nil
+}

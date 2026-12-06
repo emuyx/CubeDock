@@ -34,7 +34,7 @@
 3. 浏览器打开控制台（一般会自动打开，默认 `http://127.0.0.1:18321/`），第一次会让你创建管理员密码。
 4. 按页面向导填服务器地址、登录网易账号、启动房间。手机在网易版 Minecraft 的「本地联机」里搜索房间号就能进。
 
-> v0.4.5 稳定版在交互式终端里提供字符版控制台（TUI）；`main` 开发版已移除 TUI，改用非交互式 CLI（`cubedock status`、`rooms`、`logs` 等）。浏览器控制台始终可用；v0.4.5 的 TUI 与浏览器操作同一套房间。稳定的 TUI 说明见[使用文档的终端控制台部分](https://emuyx.github.io/CubeDock/docs.html#tui)。
+> v0.4.5 稳定版在交互式终端里提供字符版控制台（TUI）；`main` 开发版已移除 TUI，改用非交互式 CLI（`cubedock status`、`rooms`、`logs`、`accounts`、`config`、`diagnostics`、`backup` 等）。浏览器控制台始终可用；v0.4.5 的 TUI 与浏览器操作同一套房间。稳定的 TUI 说明见[使用文档的终端控制台部分](https://emuyx.github.io/CubeDock/docs.html#tui)。
 
 更细的步骤在 [使用文档](https://emuyx.github.io/CubeDock/docs.html)。第一次用不用着急，慢慢来 (｡•ᴗ•｡)
 

@@ -27,11 +27,12 @@ func TestHandled(t *testing.T) {
 }
 
 type testState struct {
-	startBody  map[string]any
-	importBody map[string]any
-	loginBody  map[string]any
-	removeBody map[string]any
-	configBody map[string]any
+	startBody     map[string]any
+	importBody    map[string]any
+	loginBody     map[string]any
+	login4399Body map[string]any
+	removeBody    map[string]any
+	configBody    map[string]any
 }
 
 func testServer(t *testing.T, state *testState) *httptest.Server {
@@ -66,7 +67,10 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 			Phase:          "online",
 			Players:        2,
 			ConfigRevision: 7,
-			Config:         config.Config{WebPort: 18321},
+			Config: config.Config{
+				WebPort:  18321,
+				Profiles: []config.Profile{config.DefaultProfile()},
+			},
 			Accounts: []core.AccountStatus{{
 				Index: 0, Email: "player@example.com", Name: "Player", UID: "42",
 			}},
@@ -123,6 +127,22 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 		state.loginBody = body
 		if body["password"] == "verify" {
 			_, _ = w.Write([]byte(`{"status":"need_verify","message":"请完成验证","verify_url":"https://verify.example/"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("POST /api/session/4399-login", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		state.login4399Body = body
+		if body["captcha"] != "1234" {
+			_, _ = w.Write([]byte(`{"status":"need_captcha","message":"请输入图形验证码","captcha_id":"cap-1","captcha_image":"iVBORw0KGgo=","captcha_image_type":"image/png"}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"ok":true}`))
@@ -386,5 +406,172 @@ func TestRoomsStartUsesIdentity(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "已启动账号 Player") {
 		t.Fatalf("unexpected output: %s", out.String())
+	}
+}
+
+func TestAccountsLogin4399Captcha(t *testing.T) {
+	t.Setenv("CUBEDOCK_ADMIN_PASSWORD", "secret")
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	captchaPath := filepath.Join(t.TempDir(), "captcha.png")
+	var out strings.Builder
+	err := Run(
+		[]string{"accounts", "login", "--method", "mobile_4399", "--email", "4399user",
+			"--account-password-stdin", "--captcha-out", captchaPath, "--url", srv.URL},
+		strings.NewReader("pw\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(out.String(), "验证码已保存") || !strings.Contains(out.String(), "cap-1") {
+		t.Fatalf("unexpected output:\n%s", out.String())
+	}
+	image, err := os.ReadFile(captchaPath)
+	if err != nil {
+		t.Fatalf("read captcha: %v", err)
+	}
+	if string(image) != "\x89PNG\r\n\x1a\n" {
+		t.Fatalf("unexpected captcha bytes: %q", image)
+	}
+	if state.login4399Body["username"] != "4399user" || state.login4399Body["password"] != "pw" {
+		t.Fatalf("unexpected first login body: %#v", state.login4399Body)
+	}
+
+	out.Reset()
+	err = Run(
+		[]string{"accounts", "login", "--method", "mobile_4399", "--email", "4399user",
+			"--account-password-stdin", "--captcha-id", "cap-1", "--captcha", "1234",
+			"--url", srv.URL},
+		strings.NewReader("pw\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run with captcha: %v", err)
+	}
+	if state.login4399Body["captcha_id"] != "cap-1" || state.login4399Body["captcha"] != "1234" {
+		t.Fatalf("unexpected captcha body: %#v", state.login4399Body)
+	}
+}
+
+func TestLogsFileTail(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	path := filepath.Join(t.TempDir(), "cubedock.log")
+	if err := os.WriteFile(path, []byte("one\ntwo\nthree\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err := Run(
+		[]string{"logs", "--log-file", path, "--limit", "2", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if out.String() != "two\nthree\n" {
+		t.Fatalf("unexpected tail:\n%s", out.String())
+	}
+}
+
+func TestLogsFileAutoFromDataDir(t *testing.T) {
+	srv := testServer(t, nil)
+	defer srv.Close()
+
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "logs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "logs", "cubedock.log"), []byte("auto-line\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	err := Run(
+		[]string{"logs", "--log-file", "auto", "--data-dir", dir, "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !strings.Contains(out.String(), "auto-line") {
+		t.Fatalf("unexpected output:\n%s", out.String())
+	}
+}
+
+func TestConfigGetSetField(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	var out strings.Builder
+	run := func(args ...string) {
+		t.Helper()
+		out.Reset()
+		full := append(append([]string{}, args...), "--url", srv.URL, "--password-stdin")
+		if err := Run(full, strings.NewReader("secret\n"), &out, io.Discard); err != nil {
+			t.Fatalf("Run %v: %v", args, err)
+		}
+	}
+
+	run("config", "get", "web_port")
+	if strings.TrimSpace(out.String()) != "18321" {
+		t.Fatalf("unexpected web_port: %q", out.String())
+	}
+	run("config", "get", "profiles.default.room_name")
+	if strings.TrimSpace(out.String()) != "来和我一起玩吧！" {
+		t.Fatalf("unexpected room_name: %q", out.String())
+	}
+
+	run("config", "set", "profiles.default.max_players", "8")
+	if state.configBody == nil {
+		t.Fatal("config body missing")
+	}
+	if state.configBody["revision"].(float64) != 7 {
+		t.Fatalf("unexpected revision: %#v", state.configBody)
+	}
+	cfg := state.configBody["config"].(map[string]any)
+	profiles := cfg["profiles"].([]any)
+	profile := profiles[0].(map[string]any)
+	if profile["max_players"].(float64) != 8 {
+		t.Fatalf("unexpected profile: %#v", profile)
+	}
+
+	run("config", "set", "keep_alive", "false")
+	cfg = state.configBody["config"].(map[string]any)
+	if cfg["keep_alive"] != false {
+		t.Fatalf("unexpected keep_alive: %#v", cfg["keep_alive"])
+	}
+
+	run("config", "set", "profiles.default.room_tags", "1,3")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	tags := profile["room_tags"].([]any)
+	if len(tags) != 2 || tags[0].(float64) != 1 || tags[1].(float64) != 3 {
+		t.Fatalf("unexpected tags: %#v", tags)
+	}
+}
+
+func TestConfigSetValidation(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	cases := [][]string{
+		{"config", "set", "web_port", "19000"},
+		{"config", "set", "nope", "1"},
+		{"config", "set", "profiles.default.max_players", "99"},
+		{"config", "set", "profiles.missing.room_name", "x"},
+	}
+	for _, args := range cases {
+		full := append(append([]string{}, args...), "--url", srv.URL, "--password-stdin")
+		err := Run(full, strings.NewReader("secret\n"), io.Discard, io.Discard)
+		if err == nil {
+			t.Fatalf("%v: expected an error", args)
+		}
+	}
+	if state.configBody != nil {
+		t.Fatalf("invalid settings must not be saved: %#v", state.configBody)
 	}
 }
