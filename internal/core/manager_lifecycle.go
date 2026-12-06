@@ -40,11 +40,12 @@ func (m *Manager) resolveAccountLocked(index int) (config.Profile, string, netea
 		return config.Profile{}, "", netease.AuthInterop, fmt.Errorf("账号序号无效")
 	}
 	record := m.accounts[index]
+	cfg := m.config.Config()
 	profileID := record.ProfileID
 	if profileID == "" {
-		profileID = m.cfg.DefaultProfileID()
+		profileID = cfg.DefaultProfileID()
 	}
-	profile, ok := m.cfg.Profile(profileID)
+	profile, ok := cfg.Profile(profileID)
 	if !ok {
 		return config.Profile{}, "", netease.AuthInterop, fmt.Errorf("房间 %d 选择的配置方案 %q 不存在", index+1, profileID)
 	}
@@ -64,7 +65,7 @@ func (m *Manager) resolveAccountLocked(index int) (config.Profile, string, netea
 func (m *Manager) packIdentity(profileID string) (string, string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	fallback := m.cfg.DefaultProfileID()
+	fallback := m.config.Config().DefaultProfileID()
 	for _, record := range m.accounts {
 		id := record.ProfileID
 		if id == "" {

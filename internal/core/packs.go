@@ -140,10 +140,11 @@ func packKey(id, version string) string {
 func (m *Manager) resolveProfile(profileID string) (config.Profile, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	cfg := m.config.Config()
 	if strings.TrimSpace(profileID) == "" {
-		profileID = m.cfg.DefaultProfileID()
+		profileID = cfg.DefaultProfileID()
 	}
-	profile, ok := m.cfg.Profile(profileID)
+	profile, ok := cfg.Profile(profileID)
 	if !ok {
 		return config.Profile{}, fmt.Errorf("配置方案不存在")
 	}

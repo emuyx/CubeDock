@@ -42,7 +42,7 @@ func diagnostic(id, category, label, status, detail, hint string) DiagnosticChec
 func (m *Manager) HasProfile(profileID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, ok := m.cfg.Profile(profileID)
+	_, ok := m.config.Config().Profile(profileID)
 	return ok
 }
 
@@ -52,7 +52,7 @@ func (m *Manager) HasProfile(profileID string) bool {
 // included, while account, lock and environment checks stay global.
 func (m *Manager) Diagnose(ctx context.Context, profileID string) []DiagnosticCheck {
 	m.mu.Lock()
-	cfg := m.cfg.Clone()
+	cfg := m.config.Config()
 	tokens := append([]string(nil), m.tokens...)
 	running := m.rooms.anyRunningLocked()
 	accounts := m.accountStatusesLocked()

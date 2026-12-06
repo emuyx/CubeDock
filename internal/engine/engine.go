@@ -42,7 +42,6 @@ type Options struct {
 // Android adapters share the same domain API without a second delegation layer.
 type Engine struct {
 	dir     string
-	cfg     config.Config
 	logger  *log.Logger
 	logFile *os.File
 	*core.Manager
@@ -89,7 +88,6 @@ func New(opts Options) (*Engine, error) {
 	}
 	return &Engine{
 		dir:     dir,
-		cfg:     cfg,
 		logger:  logger,
 		logFile: logFile,
 		Manager: manager,
@@ -99,8 +97,8 @@ func New(opts Options) (*Engine, error) {
 // Dir returns the data directory.
 func (e *Engine) Dir() string { return e.dir }
 
-// Config returns the engine's configuration snapshot.
-func (e *Engine) Config() config.Config { return e.cfg.Clone() }
+// Config returns the engine's current configuration snapshot.
+func (e *Engine) Config() config.Config { return e.Manager.Config() }
 
 // Logger returns the engine logger.
 func (e *Engine) Logger() *log.Logger { return e.logger }

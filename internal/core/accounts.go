@@ -61,6 +61,8 @@ type AccountMeta struct {
 }
 
 func (m *Manager) accountStatusesLocked() []AccountStatus {
+	cfg := m.config.Config()
+	keepOnlineDefault := cfg.KeepOnlineEnabled()
 	out := make([]AccountStatus, len(m.accounts))
 	for index, record := range m.accounts {
 		status := AccountStatus{
@@ -70,12 +72,13 @@ func (m *Manager) accountStatusesLocked() []AccountStatus {
 			Platform:  record.Platform, AuthMethod: record.AuthMethod,
 			ExpiresAt:    record.ExpiresAt,
 			ProfileError: record.ProfileError, VerifiedAt: record.VerifiedAt,
-			ProfileID: record.ProfileID, KeepOnline: m.accountKeepOnlineLocked(index),
+			ProfileID:  record.ProfileID,
+			KeepOnline: m.accountKeepOnlineWithDefaultLocked(index, keepOnlineDefault),
 		}
 		if status.ProfileID == "" {
-			status.ProfileID = m.cfg.DefaultProfileID()
+			status.ProfileID = cfg.DefaultProfileID()
 		}
-		if profile, ok := m.cfg.Profile(status.ProfileID); ok {
+		if profile, ok := cfg.Profile(status.ProfileID); ok {
 			status.ProfileName = profile.Name
 			status.ConnectionMode = profile.ConnectionMode
 		}
@@ -107,10 +110,14 @@ func AccountProfiles(dir string, cfg config.Config, tokenCount int, secrets plat
 }
 
 func (m *Manager) accountKeepOnlineLocked(index int) bool {
+	return m.accountKeepOnlineWithDefaultLocked(index, m.config.Config().KeepOnlineEnabled())
+}
+
+func (m *Manager) accountKeepOnlineWithDefaultLocked(index int, fallback bool) bool {
 	if index >= 0 && index < len(m.accounts) && m.accounts[index].KeepOnline != nil {
 		return *m.accounts[index].KeepOnline
 	}
-	return m.cfg.KeepOnlineEnabled()
+	return fallback
 }
 
 // AccountKeepOnline reports whether the account's chat/presence connection

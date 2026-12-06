@@ -638,7 +638,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 
 			var info auth.RoomInfo
 			s.manager.mu.Lock()
-			statusFilter := s.manager.cfg.TransferStatusFilter
+			statusFilter := s.manager.config.Config().TransferStatusFilter
 			s.manager.mu.Unlock()
 			authCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
 			info, err = s.manager.deps.Auth.PrepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token, statusFilter)

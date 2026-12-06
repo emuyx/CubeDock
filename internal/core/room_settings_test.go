@@ -28,14 +28,14 @@ func TestUpdateRoomSettingsAppliesTemporarily(t *testing.T) {
 	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
 		t.Fatal(err)
 	}
-	profile := manager.cfg.Profiles[0]
+	profile := manager.config.Config().Profiles[0]
 	host := &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)}
 	runtime := &roomRuntime{index: 0, profile: profile}
 	manager.rooms.runtimes[0] = runtime
 	manager.rooms.hosts[0] = host
 
 	beforeRevision := manager.ConfigRevision()
-	beforeProfile := manager.cfg.Profiles[0]
+	beforeProfile := manager.config.Config().Profiles[0]
 	revision, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
 		RoomName:     "新的房间",
 		RoomPassword: "123456",
@@ -65,7 +65,7 @@ func TestUpdateRoomSettingsAppliesTemporarily(t *testing.T) {
 		t.Fatalf("tags = %v", host.tags[0])
 	}
 	// The configured profile must not change.
-	if stored := manager.cfg.Profiles[0]; stored.RoomName != beforeProfile.RoomName ||
+	if stored := manager.config.Config().Profiles[0]; stored.RoomName != beforeProfile.RoomName ||
 		stored.RoomPassword != beforeProfile.RoomPassword ||
 		stored.MinLevel != beforeProfile.MinLevel || stored.MaxPlayers != beforeProfile.MaxPlayers ||
 		stored.FriendsOnly != beforeProfile.FriendsOnly ||

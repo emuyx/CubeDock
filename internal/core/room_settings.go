@@ -29,9 +29,7 @@ type RoomSettings struct {
 
 // ConfigRevision returns the current configuration revision.
 func (m *Manager) ConfigRevision() uint64 {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.configRevision
+	return m.config.Revision()
 }
 
 type roomSettingsHost interface {
@@ -65,7 +63,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	roomHost := host.hosts[index]
 	if runtime == nil || roomHost == nil {
 		m.mu.Unlock()
-		return m.configRevision, fmt.Errorf("房间未运行，无法在线修改")
+		return m.config.Revision(), fmt.Errorf("房间未运行，无法在线修改")
 	}
 	currentPassword := runtime.profile.RoomPassword
 	m.mu.Unlock()
@@ -115,7 +113,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		stored.RoomTags = append([]uint8(nil), tags...)
 		m.status.Rooms[index].Settings = &stored
 	}
-	revision := m.configRevision
+	revision := m.config.Revision()
 	m.mu.Unlock()
 	m.persist()
 

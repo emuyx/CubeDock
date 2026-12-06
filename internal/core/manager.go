@@ -100,20 +100,20 @@ type Manager struct {
 	store  *accountStore
 	deps   Dependencies
 
-	// mu guards the manager's config/account/status state and, for now, the
-	// room supervisor's maps. Supervisor domain locks are acquired before mu,
-	// never after. mu is never held across host calls, network I/O, limbo
-	// start/stop or waits; take a reference under mu, release it, then call the
-	// host/network method.
-	mu             sync.Mutex
-	cfg            config.Config
-	configRevision uint64
-	tokens         []string
-	accounts       []accountRecord
-	status         Status
-	events         *eventLog
-	preparedPacks  map[string]bool
-	packCheckedAt  map[string]time.Time
+	// mu guards the manager's account/status state and, for now, the room
+	// supervisor's maps. Supervisor domain locks are acquired before mu, never
+	// after. mu is never held across host calls, network I/O, limbo start/stop
+	// or waits; take a reference under mu, release it, then call the
+	// host/network method. configStore is a leaf lock: mu may be held while
+	// reading or committing it, and it never calls back into the Manager.
+	mu            sync.Mutex
+	config        *configStore
+	tokens        []string
+	accounts      []accountRecord
+	status        Status
+	events        *eventLog
+	preparedPacks map[string]bool
+	packCheckedAt map[string]time.Time
 
 	rooms *roomSupervisor
 
@@ -155,7 +155,7 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		logger:        logger,
 		store:         store,
 		deps:          deps,
-		cfg:           cfg.Clone(),
+		config:        newConfigStore(dir, cfg),
 		tokens:        append([]string(nil), tokens...),
 		accounts:      accounts,
 		status:        Status{Phase: "stopped"},
@@ -210,6 +210,9 @@ func (m *Manager) pullPacks(ctx context.Context, profile config.Profile, name, u
 // Dir returns the data directory.
 func (m *Manager) Dir() string { return m.dir }
 
+// Config returns a defensive copy of the active configuration.
+func (m *Manager) Config() config.Config { return m.config.Config() }
+
 // SecretStore returns the host-provided credential store.
 func (m *Manager) SecretStore() platform.SecretStore { return m.store.Secrets() }
 
@@ -252,8 +255,7 @@ func (m *Manager) Snapshot() Status {
 	m.mu.Lock()
 	m.syncRoomsLocked()
 	s := m.status
-	s.Config = m.cfg.Clone()
-	s.ConfigRevision = m.configRevision
+	s.Config, s.ConfigRevision = m.config.Snapshot()
 	s.TokenSet = len(m.tokens) > 0
 	s.TokenCount = len(m.tokens)
 	s.Events = m.events.Snapshot()
@@ -339,6 +341,7 @@ func (m *Manager) anyRunningLocked() bool {
 
 // syncRoomsLocked keeps the room status slice aligned with the account list.
 func (m *Manager) syncRoomsLocked() {
+	cfg := m.config.Config()
 	count := len(m.accounts)
 	if len(m.status.Rooms) < count {
 		for len(m.status.Rooms) < count {
@@ -355,10 +358,10 @@ func (m *Manager) syncRoomsLocked() {
 		record := m.accounts[index]
 		id := record.ProfileID
 		if id == "" {
-			id = m.cfg.DefaultProfileID()
+			id = cfg.DefaultProfileID()
 		}
 		status.ProfileID = id
-		if profile, ok := m.cfg.Profile(id); ok {
+		if profile, ok := cfg.Profile(id); ok {
 			status.ProfileName = profile.Name
 			status.ConnectionMode = profile.ConnectionMode
 		} else {
@@ -442,24 +445,23 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if expected != nil && *expected != m.configRevision {
+	cfg, revision := m.config.Snapshot()
+	if expected != nil && *expected != revision {
 		return ErrConfigChanged
 	}
 	if m.anyRunningLocked() {
 		return fmt.Errorf("请先停止所有房间，再修改配置")
 	}
-	if next.WebPort != m.cfg.WebPort {
+	if next.WebPort != cfg.WebPort {
 		return fmt.Errorf("控制台端口需关闭程序后在 config.json 修改")
 	}
 	if err := m.profilesAssignedLocked(next); err != nil {
 		return err
 	}
-	if err := config.Save(filepath.Join(m.dir, "config.json"), next); err != nil {
+	if err := m.config.Set(next, expected); err != nil {
 		return err
 	}
-	m.cfg = next.Clone()
-	m.events.SetDebug(m.cfg.Debug)
-	m.configRevision++
+	m.events.SetDebug(next.Debug)
 	m.preparedPacks = make(map[string]bool)
 	m.packCheckedAt = make(map[string]time.Time)
 	m.syncRoomsLocked()
@@ -485,13 +487,14 @@ func (m *Manager) configureForRestore(next config.Config, expected *uint64) ([]s
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if expected != nil && *expected != m.configRevision {
+	cfg, revision := m.config.Snapshot()
+	if expected != nil && *expected != revision {
 		return nil, ErrConfigChanged
 	}
 	if m.anyRunningLocked() {
 		return nil, fmt.Errorf("请先停止所有房间，再恢复配置")
 	}
-	if next.WebPort != m.cfg.WebPort {
+	if next.WebPort != cfg.WebPort {
 		return nil, fmt.Errorf("控制台端口需关闭程序后在 config.json 修改")
 	}
 	fallback := next.DefaultProfileID()
@@ -511,13 +514,11 @@ func (m *Manager) configureForRestore(next config.Config, expected *uint64) ([]s
 	if err := m.store.SaveAccounts(nextAccounts); err != nil {
 		return nil, err
 	}
-	if err := config.Save(filepath.Join(m.dir, "config.json"), next); err != nil {
+	if err := m.config.Set(next, expected); err != nil {
 		_ = m.store.SaveAccounts(m.accounts)
 		return nil, err
 	}
-	m.cfg = next.Clone()
 	m.accounts = nextAccounts
-	m.configRevision++
 	m.preparedPacks = make(map[string]bool)
 	m.packCheckedAt = make(map[string]time.Time)
 	m.syncRoomsLocked()
@@ -544,15 +545,13 @@ func (m *Manager) profilesAssignedLocked(next config.Config) error {
 // SetDebug toggles detailed logging and persists the choice.
 func (m *Manager) SetDebug(enabled bool) error {
 	m.mu.Lock()
-	next := m.cfg.Clone()
-	next.Debug = enabled
-	if err := config.Save(filepath.Join(m.dir, "config.json"), next); err != nil {
+	if err := m.config.Update(func(next *config.Config) {
+		next.Debug = enabled
+	}, nil); err != nil {
 		m.mu.Unlock()
 		return err
 	}
-	m.cfg = next
 	m.events.SetDebug(enabled)
-	m.configRevision++
 	m.mu.Unlock()
 	if enabled {
 		m.emit("系统", "Debug 模式已开启")

@@ -31,10 +31,11 @@ func (m *Manager) AddAccount(token string, meta AccountMeta) (int, error) {
 	if m.anyRunningLocked() {
 		return -1, fmt.Errorf("请先停止房间，再添加账号")
 	}
+	cfg := m.config.Config()
 	if meta.ProfileID == "" {
-		meta.ProfileID = m.cfg.DefaultProfileID()
+		meta.ProfileID = cfg.DefaultProfileID()
 	}
-	if _, ok := m.cfg.Profile(meta.ProfileID); !ok {
+	if _, ok := cfg.Profile(meta.ProfileID); !ok {
 		return -1, fmt.Errorf("选择的配置方案不存在")
 	}
 	for _, existing := range m.tokens {
@@ -69,10 +70,11 @@ func (m *Manager) ReplaceAccount(index int, token string, meta AccountMeta) erro
 	if meta.ProfileID == "" {
 		meta.ProfileID = m.accounts[index].ProfileID
 	}
+	cfg := m.config.Config()
 	if meta.ProfileID == "" {
-		meta.ProfileID = m.cfg.DefaultProfileID()
+		meta.ProfileID = cfg.DefaultProfileID()
 	}
-	if _, ok := m.cfg.Profile(meta.ProfileID); !ok {
+	if _, ok := cfg.Profile(meta.ProfileID); !ok {
 		return fmt.Errorf("选择的配置方案不存在")
 	}
 	for i, existing := range m.tokens {
@@ -169,7 +171,7 @@ func (m *Manager) AssignAccountProfile(index int, profileID string) error {
 	if index < 0 || index >= len(m.accounts) {
 		return fmt.Errorf("账号序号无效")
 	}
-	if _, ok := m.cfg.Profile(profileID); !ok {
+	if _, ok := m.config.Config().Profile(profileID); !ok {
 		return fmt.Errorf("选择的配置方案不存在")
 	}
 	next := append([]accountRecord(nil), m.accounts...)

@@ -37,7 +37,7 @@ func TestAddFriendFromRoom(t *testing.T) {
 	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
 		t.Fatal(err)
 	}
-	profile := manager.cfg.Profiles[0]
+	profile := manager.config.Config().Profiles[0]
 	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}
 	social := &fakeSocial{}
 	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
@@ -62,7 +62,7 @@ func TestAddFriendToRoomMember(t *testing.T) {
 	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
 		t.Fatal(err)
 	}
-	profile := manager.cfg.Profiles[0]
+	profile := manager.config.Config().Profiles[0]
 	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}
 	host.members = []room.RoomMember{{PlayerID: 7, NetherNetID: "100"}}
 	social := &fakeSocial{}
@@ -102,7 +102,7 @@ func TestInviteFriendsSendsNoticeAndWhitelists(t *testing.T) {
 	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
 		t.Fatal(err)
 	}
-	profile := manager.cfg.Profiles[0]
+	profile := manager.config.Config().Profiles[0]
 	profile.FriendsOnly = true
 	social := &fakeSocial{}
 	host := &inviteHost{fakeRoomHost: newFakeRoomHost(4321)}
@@ -130,7 +130,7 @@ func TestInviteFriendsPublicRoomSkipsWhitelist(t *testing.T) {
 	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	profile := manager.cfg.Profiles[0]
+	profile := manager.config.Config().Profiles[0]
 	profile.FriendsOnly = false
 	social := &fakeSocial{}
 	host := &inviteHost{fakeRoomHost: newFakeRoomHost(1)}

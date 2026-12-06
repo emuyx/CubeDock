@@ -27,7 +27,7 @@ func (m *Manager) keepAliveLoop() {
 			return
 		case now := <-ticker.C:
 			m.mu.Lock()
-			cfg := m.cfg
+			cfg := m.config.Config()
 			busy := m.rooms.anyRunningLocked()
 			m.mu.Unlock()
 			if busy || !cfg.KeepAlive {
@@ -54,7 +54,8 @@ type keepAliveTarget struct {
 
 func (m *Manager) keepAliveIdleAccounts() {
 	m.mu.Lock()
-	if m.rooms.anyRunningLocked() || !m.cfg.KeepAlive {
+	cfg := m.config.Config()
+	if m.rooms.anyRunningLocked() || !cfg.KeepAlive {
 		m.mu.Unlock()
 		return
 	}
