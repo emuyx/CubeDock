@@ -14,8 +14,8 @@
 
 [项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [界面演示](https://emuyx.github.io/CubeDock/demo.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
 
-> 当前稳定版是 **v0.4.5**，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
-> `main` 是开发版 **v0.5.5-dev**，包含尚未正式发布的新改动，偶尔也可能不太稳定。
+> 当前稳定版是 **v0.5.6**，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
+> `main` 是开发版 **v0.6.0-dev**，包含尚未正式发布的新改动，偶尔也可能不太稳定。
 > 想尝鲜的话，普通用户也可以直接去 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) 下载 artifacts，解压方式和稳定版一样；只是不保证稳定，长期用还是推荐 Releases。
 
 ## 它适合谁
@@ -117,7 +117,7 @@ Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.h
 | 多账号 / 多房间并发 | ✅ 多个真实 4399 账号同时开房 45 秒，0 掉线 |
 | 互通版 / 网易手游 / 4399 手游登录 | ✅ 真机验证登录、开房、进服 |
 | 配置方案 + 账号仪表盘 + 房间管理 | ✅ 实机验证 |
-| 平台 | ✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名构建已就绪） |
+| 平台 | ✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名 APK/AAB 随 v0.5.6 提供） |
 | 命令行 | ✅ `main` 提供非交互式 CLI；旧版 TUI 已移除 |
 | 房间玩家区分 / 自动刷新 / 头像 / 二维码 / 保活 / 本地密码 | ✅ 本地测试与 demo 验证 |
 | 加密 / 动态资源包 | 🚧 暂不支持 |
@@ -132,7 +132,7 @@ Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.h
 
 CubeDock 原创代码（含 `internal/netease` 认证链）使用 MIT，`Copyright (c) 2026 emuyx`。
 `vendor-src/nemc-tan-lobby-solver` 和 `limbo/third_party/gophertunnel` 仍是 MIT，各自保留 LICENSE。
-v0.4.5 稳定版随包提供 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/`；`main`/v0.5.x 起的发布包改为一份合并的 `THIRD_PARTY_NOTICES.txt`。完整归属见 [NOTICE](NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [LICENSE](LICENSE)。
+v0.5.6 起的发布包只带程序 + 一份合并的 `THIRD_PARTY_NOTICES.txt`；v0.4.5 及更早的稳定版还包含 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md` 和 `licenses/`。完整归属见 [NOTICE](NOTICE)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 和 [LICENSE](LICENSE)。
 
 > CubeDock 是独立项目，与 Mojang、Microsoft、网易无隶属关系；不附带游戏客户端或官方资源。
 > 使用网易账号与本地联机功能可能受网易服务条款约束，风险由使用者承担。
