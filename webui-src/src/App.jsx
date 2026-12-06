@@ -14,7 +14,14 @@ const ConfirmContext = createContext(async () => false);
 export const useConfirm = () => useContext(ConfirmContext);
 
 export default function App() {
-  const [mode, setMode] = useState(() => getStored('cubedock-theme', 'dark'));
+  const [mode, setMode] = useState(() =>
+    getStored(
+      'cubedock-theme',
+      isAppMode() && typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: light)').matches
+        ? 'light'
+        : 'dark',
+    ),
+  );
   const [background, setBackground] = useState(() => getStored('cubedock-background', '1') !== '0');
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
   const [confirmRequest, setConfirmRequest] = useState(null);
@@ -34,6 +41,12 @@ export default function App() {
   }, [background]);
 
   const theme = useMemo(() => buildTheme(mode, background, appMode), [mode, background, appMode]);
+
+  useEffect(() => {
+    // Android host: keep status/navigation bars and the window background in
+    // sync with the WebUI theme. No-op in browsers.
+    window.CubeDockNative?.setTheme?.(theme.palette.background.default, mode === 'light');
+  }, [mode, theme]);
   const notify = (message, severity = 'info') => setToast({ open: true, message, severity });
   const closeToast = () => setToast(current => ({ ...current, open: false }));
   const toggleMode = () => setMode(current => (current === 'dark' ? 'light' : 'dark'));

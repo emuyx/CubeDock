@@ -1,4 +1,5 @@
 import React from 'react';
+import { isAppMode } from './appMode.js';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Card, CardContent, Chip } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
@@ -185,33 +186,36 @@ const FAQ = [
 ];
 
 export default function FaqPanel() {
+  const appMode = isAppMode();
   return (
     <Stack spacing={2.4}>
-      <Card>
-        <CardContent sx={{ p: { xs: 2.4, sm: 3.4 } }}>
-          <Stack direction="row" spacing={1.6} alignItems="center">
-            <Box
-              sx={{
-                width: 46,
-                height: 46,
-                borderRadius: 2,
-                display: 'grid',
-                placeItems: 'center',
-                bgcolor: 'action.hover',
-              }}
-            >
-              <Help color="primary" />
-            </Box>
-            <Box sx={{ flexGrow: 1 }}>
-              <Typography variant="h4">常见问题</Typography>
-              <Typography color="text.secondary" sx={{ mt: 0.4 }}>
-                开房、进服、网易验证、资源包、备份和常见报错。
-              </Typography>
-            </Box>
-            <Chip size="small" variant="outlined" label={`${FAQ.length} 条`} />
-          </Stack>
-        </CardContent>
-      </Card>
+      {!appMode && (
+        <Card>
+          <CardContent sx={{ p: { xs: 2.4, sm: 3.4 } }}>
+            <Stack direction="row" spacing={1.6} alignItems="center">
+              <Box
+                sx={{
+                  width: 46,
+                  height: 46,
+                  borderRadius: 2,
+                  display: 'grid',
+                  placeItems: 'center',
+                  bgcolor: 'action.hover',
+                }}
+              >
+                <Help color="primary" />
+              </Box>
+              <Box sx={{ flexGrow: 1 }}>
+                <Typography variant="h4">常见问题</Typography>
+                <Typography color="text.secondary" sx={{ mt: 0.4 }}>
+                  开房、进服、网易验证、资源包、备份和常见报错。
+                </Typography>
+              </Box>
+              <Chip size="small" variant="outlined" label={`${FAQ.length} 条`} />
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>

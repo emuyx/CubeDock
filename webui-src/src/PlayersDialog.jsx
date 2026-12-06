@@ -28,7 +28,7 @@ import {
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
+import { Block, Close, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
 import {
   addFriendFromRoom,
   addFriendToRoomMember,
@@ -280,13 +280,30 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" fullScreen={fullScreen}>
-      <DialogTitle>
-        {roomIndex === null ? '在线玩家' : `房间 ${roomIndex + 1} 的玩家`}
-        {proxy && (
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-            {visible.length} 人
-          </Typography>
-        )}
+      <DialogTitle
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          position: 'sticky',
+          top: 0,
+          zIndex: 1,
+          bgcolor: 'background.paper',
+          borderBottom: 1,
+          borderColor: 'divider',
+        }}
+      >
+        <Box component="span" sx={{ flexGrow: 1 }}>
+          {roomIndex === null ? '在线玩家' : `房间 ${roomIndex + 1} 的玩家`}
+          {proxy && (
+            <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+              {visible.length} 人
+            </Typography>
+          )}
+        </Box>
+        <IconButton aria-label="关闭" onClick={onClose} size="small">
+          <Close />
+        </IconButton>
       </DialogTitle>
       <DialogContent>
         <Stack spacing={1.6}>

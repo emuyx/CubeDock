@@ -22,9 +22,11 @@ import {
 import { useTheme } from '@mui/material/styles';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
+import { isAppMode } from './appMode.js';
 import {
   ArrowBack,
   Check,
+  Close,
   CloudDownload,
   ContentCopy,
   Download,
@@ -108,6 +110,7 @@ export default function AccountDashboard({
 }) {
   const notify = useToast();
   const theme = useTheme();
+  const appMode = isAppMode();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const account = status.accounts?.[accountIndex];
   const room = status.rooms?.[accountIndex] || { phase: 'stopped' };
@@ -305,27 +308,29 @@ export default function AccountDashboard({
   return (
     <Stack spacing={2.2}>
       <Stack spacing={1}>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <IconButton
-            size="small"
-            aria-label="返回"
-            onClick={onBack}
-            sx={{ display: { xs: 'inline-flex', sm: 'none' }, ml: -0.8 }}
-          >
-            <ArrowBack />
-          </IconButton>
-          <Button
-            startIcon={<ArrowBack />}
-            onClick={onBack}
-            color="inherit"
-            sx={{ display: { xs: 'none', sm: 'inline-flex' }, flexShrink: 0 }}
-          >
-            返回
-          </Button>
-          <Typography variant="h5" fontWeight={850} sx={{ minWidth: 0, flexGrow: 1 }} noWrap>
-            {account?.name || account?.label || `房间 ${accountIndex + 1}`} 的仪表盘
-          </Typography>
-        </Stack>
+        {!appMode && (
+          <Stack direction="row" spacing={1} alignItems="center">
+            <IconButton
+              size="small"
+              aria-label="返回"
+              onClick={onBack}
+              sx={{ display: { xs: 'inline-flex', sm: 'none' }, ml: -0.8 }}
+            >
+              <ArrowBack />
+            </IconButton>
+            <Button
+              startIcon={<ArrowBack />}
+              onClick={onBack}
+              color="inherit"
+              sx={{ display: { xs: 'none', sm: 'inline-flex' }, flexShrink: 0 }}
+            >
+              返回
+            </Button>
+            <Typography variant="h5" fontWeight={850} sx={{ minWidth: 0, flexGrow: 1 }} noWrap>
+              {account?.name || account?.label || `房间 ${accountIndex + 1}`} 的仪表盘
+            </Typography>
+          </Stack>
+        )}
         <Stack
           direction="row"
           spacing={1.4}
@@ -975,7 +980,26 @@ export default function AccountDashboard({
       />
 
       <Dialog open={socialOpen} onClose={() => setSocialOpen(false)} fullWidth maxWidth="lg" fullScreen={fullScreen}>
-        <DialogTitle>账号社交</DialogTitle>
+        <DialogTitle
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            position: 'sticky',
+            top: 0,
+            zIndex: 1,
+            bgcolor: 'background.paper',
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          <Box component="span" sx={{ flexGrow: 1 }}>
+            账号社交
+          </Box>
+          <IconButton aria-label="关闭" onClick={() => setSocialOpen(false)} size="small">
+            <Close />
+          </IconButton>
+        </DialogTitle>
         <DialogContent>
           <SocialPanel status={status} active={socialOpen} fixedAccountIndex={accountIndex} />
         </DialogContent>

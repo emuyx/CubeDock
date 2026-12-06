@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { isAppMode } from './appMode.js';
 import {
   Alert,
   Autocomplete,
@@ -63,6 +64,7 @@ function splitLimbo(value) {
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
 export default function ProfilesPanel({ status, active }) {
+  const appMode = isAppMode();
   const notify = useToast();
   const confirm = useConfirm();
   const {
@@ -247,15 +249,17 @@ export default function ProfilesPanel({ status, active }) {
           justifyContent="space-between"
           alignItems={{ xs: 'stretch', sm: 'center' }}
         >
-          <Box>
-            <Stack direction="row" spacing={1} alignItems="center">
-              <Tune color="primary" />
-              <Typography variant="h5">配置方案</Typography>
-            </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
-              {profiles.length} 个方案 · 每个网易账号选择一个，同一方案可被多个账号共享。
-            </Typography>
-          </Box>
+          {!appMode && (
+            <Box>
+              <Stack direction="row" spacing={1} alignItems="center">
+                <Tune color="primary" />
+                <Typography variant="h5">配置方案</Typography>
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
+                {profiles.length} 个方案 · 每个网易账号选择一个，同一方案可被多个账号共享。
+              </Typography>
+            </Box>
+          )}
           <Stack
             direction="row"
             spacing={1}

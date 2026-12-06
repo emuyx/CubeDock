@@ -398,8 +398,9 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
                       <Box sx={{ minWidth: 0 }}>
                         <Stack direction="row" spacing={0.7} alignItems="center">
                           <Typography fontWeight={750} noWrap>
-                            {friendName(friend)}
+                            {friend.name || friend.mark || `UID ${friend.uid}`}
                           </Typography>
+                          {friend.mark && friend.name && <Chip size="small" variant="outlined" label={friend.mark} />}
                           <Chip
                             size="small"
                             color={friend.online ? 'success' : 'default'}
@@ -407,7 +408,7 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
                           />
                         </Stack>
                         <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                          {friend.name && friend.mark ? `${friend.name} · ` : ''}UID {friend.uid}
+                          UID {friend.uid}
                           {friend.group_id ? ` · ${groupNames.get(friend.group_id) || `分组 ${friend.group_id}`}` : ''}
                         </Typography>
                       </Box>

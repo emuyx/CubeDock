@@ -80,15 +80,37 @@ test('mobile shell shows bottom navigation and more drawer', async ({ page }) =>
   await page.goto('/demo.html?app=1');
 
   await expect(page.getByRole('navigation')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '主页' })).toBeVisible();
   await expect(page.getByText('首页', { exact: true })).toBeVisible();
   await expect(page.getByText('日志', { exact: true })).toBeVisible();
+  await expect(page.getByText('CubeDock 方块码头 · 网易本地联机 → 你的服务器')).toHaveCount(0);
 
-  await page.getByText('更多', { exact: true }).click();
+  await page.getByRole('button', { name: '更多', exact: true }).click();
   const drawer = page.locator('.MuiDrawer-root');
   await expect(drawer.getByText('配置方案', { exact: true })).toBeVisible();
   await expect(drawer.getByText('全局设置', { exact: true })).toBeVisible();
 
+  await drawer.getByText('配置方案', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: '配置方案' })).toHaveCount(1);
+
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
+  expect(errors).toEqual([]);
+});
+
+test('mobile account dashboard uses the app bar title', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo.html?app=1');
+
+  await page.getByRole('navigation').getByRole('button', { name: '账号', exact: true }).click();
+  await page.getByText('方块小助手').first().click();
+
+  await expect(page.getByRole('heading', { name: '方块小助手' })).toBeVisible();
+  await expect(page.getByText('方块小助手 的仪表盘')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '返回' })).toBeVisible();
+
+  await page.getByRole('button', { name: '返回' }).click();
+  await expect(page.getByRole('heading', { name: '账号' })).toBeVisible();
   expect(errors).toEqual([]);
 });

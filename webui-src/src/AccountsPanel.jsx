@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { isAppMode } from './appMode.js';
 import {
   Alert,
   Box,
@@ -49,6 +50,7 @@ import NameAccountDialog from './NameAccountDialog.jsx';
 import PlayersDialog from './PlayersDialog.jsx';
 
 export default function AccountsPanel({ status, onChanged, onOpenDashboard, active = false }) {
+  const appMode = isAppMode();
   const notify = useToast();
   const confirm = useConfirm();
   const theme = useTheme();
@@ -193,12 +195,14 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
           alignItems={{ xs: 'stretch', md: 'center' }}
           spacing={1.5}
         >
-          <Box>
-            <Typography variant="h6">网易账号与房间</Typography>
-            <Typography variant="body2" color="text.secondary">
-              一个账号对应一个房间；同一账号同时开两个房间会互相挤下线。
-            </Typography>
-          </Box>
+          {!appMode && (
+            <Box>
+              <Typography variant="h6">网易账号与房间</Typography>
+              <Typography variant="body2" color="text.secondary">
+                一个账号对应一个房间；同一账号同时开两个房间会互相挤下线。
+              </Typography>
+            </Box>
+          )}
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             <Button variant="outlined" startIcon={<UploadFile />} disabled={!canAdd} onClick={() => setBulkOpen(true)}>
               批量导入

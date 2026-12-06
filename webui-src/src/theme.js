@@ -140,15 +140,6 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
           'body.cubedock-app ::-webkit-scrollbar': { display: 'none' },
           'body.cubedock-app *': { scrollbarWidth: 'none' },
           'body.cubedock-app .MuiButtonBase-root': { touchAction: 'manipulation' },
-          // Full-screen dialogs should not cover the in-app top bar or bottom
-          // navigation; they fill the content area between them instead.
-          'body.cubedock-app .MuiDialog-root:has(.MuiDialog-paperFullScreen)': {
-            top: 'calc(57px + env(safe-area-inset-top))',
-            bottom: '86px',
-          },
-          'body.cubedock-app .MuiDialog-root:has(.MuiDialog-paperFullScreen) .MuiDialog-container': {
-            height: '100%',
-          },
           '::selection': { background: alpha(c.primary, 0.32) },
           '*': { scrollbarWidth: 'thin', scrollbarColor: `${c.scrollbar} transparent` },
           '*::-webkit-scrollbar': { width: 10, height: 10 },
@@ -189,7 +180,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
             borderRadius: 999,
             paddingInline: 18,
             fontWeight: 750,
-            ...(appMode ? { minHeight: 44, paddingInline: 20 } : {}),
+            ...(appMode ? { minHeight: 48, paddingInline: 20 } : {}),
             '&.Mui-focusVisible': {
               outline: `2px solid ${alpha(c.primary, 0.55)}`,
               outlineOffset: 2,
@@ -208,7 +199,7 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
         styleOverrides: {
           root: {
             borderRadius: 999,
-            ...(appMode ? { minWidth: 44, minHeight: 44 } : {}),
+            ...(appMode ? { minWidth: 48, minHeight: 48 } : {}),
           },
         },
       },
@@ -270,14 +261,14 @@ export function buildTheme(mode, showBackground = false, appMode = false) {
       MuiDialog: {
         styleOverrides: {
           paper: {
-            borderRadius: 24,
+            borderRadius: 28,
             border: softBorder,
             backgroundImage: 'none',
             ...(appMode
               ? {
-                  margin: 12,
-                  width: 'calc(100% - 24px)',
-                  maxHeight: 'calc(100dvh - 24px)',
+                  margin: 24,
+                  width: 'calc(100% - 48px)',
+                  maxHeight: 'calc(100dvh - 48px)',
                 }
               : {}),
             '&.MuiDialog-paperFullScreen': {

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { isAppMode } from './appMode.js';
 import {
   Alert,
   Box,
@@ -23,6 +24,7 @@ import { FieldHint } from './HelpTip.jsx';
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
 export default function SettingsForm({ status, onChanged }) {
+  const appMode = isAppMode();
   const notify = useToast();
   const confirm = useConfirm();
   const { form, update, save, busy, error, externalChanged, reload, discard } = useConfigForm();
@@ -85,12 +87,14 @@ export default function SettingsForm({ status, onChanged }) {
   return (
     <Box component="form" onSubmit={save}>
       <Stack spacing={2.4}>
-        <Box>
-          <Typography variant="h5">全局设置</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
-            服务器、房间、资源包和提示页面在「配置方案」中按方案编辑。
-          </Typography>
-        </Box>
+        {!appMode && (
+          <Box>
+            <Typography variant="h5">全局设置</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
+              服务器、房间、资源包和提示页面在「配置方案」中按方案编辑。
+            </Typography>
+          </Box>
+        )}
         {running && <Alert severity="info">有房间运行中，全局设置暂时不可修改。</Alert>}
         {externalChanged && (
           <Alert

@@ -21,6 +21,7 @@ import Stack from './Stack.jsx';
 import { useTheme } from '@mui/material/styles';
 import {
   AccountCircle,
+  ArrowBack,
   DarkMode,
   HideImage,
   Key,
@@ -49,6 +50,16 @@ import SidebarNav from './SidebarNav.jsx';
 import MobileAppShell from './MobileAppShell.jsx';
 import { isAppMode } from './appMode.js';
 import { ConfigFormProvider } from './configForm.jsx';
+
+const APP_TITLES = {
+  home: '主页',
+  accounts: '账号',
+  profiles: '配置方案',
+  console: '日志',
+  diagnostics: '诊断',
+  settings: '全局设置',
+  faq: '常见问题',
+};
 
 function Brand() {
   const theme = useTheme();
@@ -229,6 +240,13 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     setSetupActive(false);
   };
 
+  const account = accountIndex !== null ? status.accounts?.[accountIndex] : null;
+  const appTitle = isSetup
+    ? '初始设置'
+    : accountIndex !== null
+      ? account?.name || account?.label || `房间 ${accountIndex + 1}`
+      : APP_TITLES[page] || 'CubeDock';
+
   return (
     <Box
       sx={{
@@ -236,33 +254,46 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         pb: appMode && !isSetup ? 'calc(96px + env(safe-area-inset-bottom))' : 0,
       }}
     >
-      <AppBar position="sticky" color="transparent" elevation={0} sx={{ pt: appMode ? 'env(safe-area-inset-top)' : 0 }}>
-        <Toolbar sx={{ gap: { xs: 0.5, sm: 1 }, px: { xs: 1, sm: 2 } }}>
-          {!isSetup && !appMode && (
-            <IconButton
-              onClick={() => setNavOpen(true)}
-              aria-label="打开导航"
-              sx={{ display: { xs: 'inline-flex', md: 'none' }, ml: -0.5 }}
-            >
-              <MenuIcon />
-            </IconButton>
-          )}
-          <Brand />
-          <Box sx={{ flexGrow: 1 }} />
-          <PhaseDot phase={status.phase} sx={{ mr: { xs: 0, sm: 1 } }} />
-          {window.__CUBEDOCK_DEMO__ && (
-            <Tooltip title="演示模式：数据只保存在当前页面，不会连接真实服务">
-              <Chip
-                size="small"
-                color="warning"
-                variant="outlined"
-                label="演示模式"
-                sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
-              />
-            </Tooltip>
-          )}
+      <AppBar
+        position="sticky"
+        color="transparent"
+        elevation={0}
+        sx={
+          appMode
+            ? {
+                pt: 'env(safe-area-inset-top)',
+                bgcolor: 'background.paper',
+                backgroundImage: 'none',
+                backdropFilter: 'none',
+                borderBottom: 1,
+                borderColor: 'divider',
+              }
+            : undefined
+        }
+      >
+        <Toolbar
+          sx={{
+            minHeight: appMode ? 64 : undefined,
+            gap: { xs: 0.5, sm: 1 },
+            px: { xs: 1, sm: 2 },
+          }}
+        >
           {appMode ? (
             <>
+              {accountIndex !== null && (
+                <IconButton edge="start" aria-label="返回" onClick={() => setAccountIndex(null)} sx={{ ml: -0.5 }}>
+                  <ArrowBack />
+                </IconButton>
+              )}
+              <Typography
+                variant="h6"
+                component="h1"
+                noWrap
+                sx={{ flexGrow: 1, fontWeight: 750, fontSize: 22, letterSpacing: 0 }}
+              >
+                {appTitle}
+              </Typography>
+              <PhaseDot phase={status.phase} />
               <IconButton aria-label="更多操作" onClick={event => setAppMenuAnchor(event.currentTarget)}>
                 <MoreVert />
               </IconButton>
@@ -318,6 +349,29 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
             </>
           ) : (
             <>
+              {!isSetup && (
+                <IconButton
+                  onClick={() => setNavOpen(true)}
+                  aria-label="打开导航"
+                  sx={{ display: { xs: 'inline-flex', md: 'none' }, ml: -0.5 }}
+                >
+                  <MenuIcon />
+                </IconButton>
+              )}
+              <Brand />
+              <Box sx={{ flexGrow: 1 }} />
+              <PhaseDot phase={status.phase} sx={{ mr: { xs: 0, sm: 1 } }} />
+              {window.__CUBEDOCK_DEMO__ && (
+                <Tooltip title="演示模式：数据只保存在当前页面，不会连接真实服务">
+                  <Chip
+                    size="small"
+                    color="warning"
+                    variant="outlined"
+                    label="演示模式"
+                    sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                  />
+                </Tooltip>
+              )}
               <Tooltip title="刷新">
                 <IconButton onClick={refresh} disabled={refreshing} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
                   <Refresh />
@@ -460,11 +514,13 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
             )}
           </Container>
 
-          <Box component="footer" sx={{ py: 3, textAlign: 'center' }}>
-            <Typography variant="caption" color="text.secondary">
-              CubeDock 方块码头 · 网易本地联机 → 你的服务器
-            </Typography>
-          </Box>
+          {!appMode && (
+            <Box component="footer" sx={{ py: 3, textAlign: 'center' }}>
+              <Typography variant="caption" color="text.secondary">
+                CubeDock 方块码头 · 网易本地联机 → 你的服务器
+              </Typography>
+            </Box>
+          )}
         </Box>
       </Box>
 
