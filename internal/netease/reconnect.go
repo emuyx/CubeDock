@@ -107,6 +107,10 @@ func (c *Client) Reconnect(ctx context.Context) error {
 	request.Header.Set("Accept-Encoding", "gzip")
 	request.Header.Set("user-id", creds.UserID)
 	request.Header.Set("user-sead", creds.Seed)
+	// CoreServer requests also carry the signed user-token header; without it
+	// the reconnect endpoint answers with a body that is not an encrypted
+	// envelope (real account: "信封版本不受支持").
+	request.Header.Set("user-token", DynamicToken(creds.Token, "/authentication/reconnect", nil, false))
 	response, err := c.HTTP.Do(request)
 	if err != nil {
 		return fmt.Errorf("刷新网易会话请求失败: %w", err)
@@ -119,9 +123,16 @@ func (c *Client) Reconnect(ctx context.Context) error {
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("刷新网易会话返回 HTTP %d", response.StatusCode)
 	}
-	plain, err := decryptHTTPResponse(raw)
-	if err != nil {
-		return fmt.Errorf("解析网易会话刷新响应失败: %w", err)
+	plain, decryptErr := decryptHTTPResponse(raw)
+	if decryptErr != nil {
+		// Some Core error responses are plain JSON (for example when the
+		// user-token header is rejected). Accept them so code 13/1100 can be
+		// reported instead of a generic envelope-version error.
+		if candidate := extractJSONObject(raw); json.Valid(candidate) {
+			plain = candidate
+		} else {
+			return fmt.Errorf("解析网易会话刷新响应失败: %w", decryptErr)
+		}
 	}
 	var result reconnectResponse
 	if err := json.Unmarshal(extractJSONObject(plain), &result); err != nil {

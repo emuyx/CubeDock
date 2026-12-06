@@ -14,6 +14,15 @@ type socialAccountClient struct {
 	client *netease.Client
 }
 
+// dropSocialClient invalidates the cached account social client. Room
+// authentication can replace the account token/seed, so a cached client from
+// before the room must not be reused after the room stops.
+func (m *Manager) dropSocialClient(index int) {
+	m.socialMu.Lock()
+	delete(m.socialClients, index)
+	m.socialMu.Unlock()
+}
+
 // socialAdminFor returns the account-level social client. A running room's
 // authenticated session is reused; otherwise the stored token is PE
 // authenticated once and cached until the token changes.

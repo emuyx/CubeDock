@@ -32,6 +32,10 @@ func TestReconnectUpdatesCredentials(t *testing.T) {
 		if r.Header.Get("Content-Type") != "application/octet-stream" {
 			t.Errorf("content-type = %q", r.Header.Get("Content-Type"))
 		}
+		wantToken := DynamicToken("old-token", "/authentication/reconnect", nil, false)
+		if r.Header.Get("user-token") != wantToken {
+			t.Errorf("user-token = %q, want %q", r.Header.Get("user-token"), wantToken)
+		}
 		raw, _ := io.ReadAll(r.Body)
 		plain, err := decryptHTTPResponse(raw)
 		if err != nil {

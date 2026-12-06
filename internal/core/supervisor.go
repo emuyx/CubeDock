@@ -277,6 +277,9 @@ func (s *roomSupervisor) startWithLease(index int, profile config.Profile, token
 		ConnectionMode: profile.ConnectionMode,
 	}
 	s.manager.mu.Unlock()
+	// The room is about to re-authenticate this account; any social client
+	// cached before the room may carry a token/seed the server has replaced.
+	s.manager.dropSocialClient(index)
 
 	abort := func(err error) error {
 		s.finishRuntime(runtime)
@@ -543,6 +546,10 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 		}
 		s.manager.mu.Unlock()
 
+		// The room's authenticated session is going away; force the next social
+		// request to authenticate from the stored session instead of reusing a
+		// token that the room may have invalidated.
+		s.manager.dropSocialClient(runtime.index)
 		runtime.cancel()
 		runtime.lease.Release()
 		if runtime.limbo != nil {
