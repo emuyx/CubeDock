@@ -27,6 +27,7 @@ type Client struct {
 	g79        ReleaseInfo
 	x19        X19Release
 	creds      Credentials
+	version    uint64
 	discovered bool
 }
 

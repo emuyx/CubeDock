@@ -20,6 +20,7 @@ func (c *Client) AuthenticateFor(ctx context.Context, method AuthMethod, session
 	}
 	c.mu.Lock()
 	c.creds = creds
+	c.version++
 	c.mu.Unlock()
 	return nil
 }

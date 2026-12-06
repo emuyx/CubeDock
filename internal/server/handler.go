@@ -96,6 +96,7 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/room/start", h.startRoom)
 	mux.HandleFunc("POST /api/room/stop", h.stopRoom)
 	mux.HandleFunc("POST /api/room/restart", h.restartRoom)
+	mux.HandleFunc("POST /api/room/settings", h.updateRoomSettings)
 	mux.HandleFunc("POST /api/debug", h.setDebug)
 	mux.HandleFunc("POST /api/console", h.runConsole)
 	mux.HandleFunc("POST /api/exit", h.exit)

@@ -54,6 +54,9 @@ type RoomStatus struct {
 	RetryAt         string `json:"retry_at"`
 	Attempts        int    `json:"attempts"`
 	LastError       string `json:"last_error"`
+	// Settings holds temporary online edits for this room instance. They are
+	// not written to config.json; a restart falls back to the profile.
+	Settings *RoomSettings `json:"settings,omitempty"`
 }
 
 // Status is the console snapshot. The top-level room fields mirror the first
@@ -243,6 +246,14 @@ func (m *Manager) Snapshot() Status {
 	s.TokenCount = len(m.tokens)
 	s.Events = m.events.Snapshot()
 	s.Rooms = append([]RoomStatus{}, s.Rooms...)
+	for index := range s.Rooms {
+		if s.Rooms[index].Settings == nil {
+			continue
+		}
+		settings := *s.Rooms[index].Settings
+		settings.RoomTags = append([]uint8(nil), settings.RoomTags...)
+		s.Rooms[index].Settings = &settings
+	}
 	s.Accounts = m.accountStatusesLocked()
 	s.Running = m.rooms.anyRunningLocked()
 	hosts := m.rooms.hostsCopyLocked()
@@ -384,6 +395,14 @@ func (m *Manager) updateRoom(index int, change func(*RoomStatus)) {
 func (m *Manager) persist() {
 	status := m.Snapshot()
 	status.Config = status.Config.WithoutRoomPasswords()
+	for index := range status.Rooms {
+		if status.Rooms[index].Settings == nil {
+			continue
+		}
+		settings := *status.Rooms[index].Settings
+		settings.RoomPassword = ""
+		status.Rooms[index].Settings = &settings
+	}
 	status.Events = nil
 	raw, err := json.MarshalIndent(status, "", "  ")
 	if err != nil {

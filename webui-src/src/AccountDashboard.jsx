@@ -52,6 +52,7 @@ import LiveDuration from './LiveDuration.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
+import RoomSettingsDialog from './RoomSettingsDialog.jsx';
 import PhaseDot, { StatusDot } from './StatusDot.jsx';
 import RoomPlayersPanel from './RoomPlayersPanel.jsx';
 import roomCover from './assets/background.webp';
@@ -103,9 +104,11 @@ export default function AccountDashboard({
   const profile =
     profiles.find(item => item.id === (account?.profile_id || status.config?.profiles?.[0]?.id)) ||
     profiles[0];
+  const roomSettings = room.settings || null;
+  const effectiveRoom = roomSettings || profile;
   const proxy = (room.connection_mode || account?.connection_mode || 'proxy') === 'proxy';
   const transfer = profile?.connection_mode === 'transfer';
-  const roomTagText = roomTagValues(profile?.room_tags)
+  const roomTagText = roomTagValues(effectiveRoom?.room_tags)
     .map(tag => ROOM_TAG_LABELS[tag])
     .filter(Boolean)
     .join(' · ');
@@ -116,6 +119,7 @@ export default function AccountDashboard({
   const [assigning, setAssigning] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState('');
@@ -439,6 +443,18 @@ export default function AccountDashboard({
                         </IconButton>
                       </span>
                     </Tooltip>
+                    <Tooltip title={phase === 'online' ? '在线修改房间设置' : '房间在线后可修改设置'}>
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label="在线修改房间设置"
+                          disabled={phase !== 'online'}
+                          onClick={() => setRoomSettingsOpen(true)}
+                        >
+                          <Tune />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
                   </Stack>
                 ) : (
                   <Typography variant="h5" color="text.disabled" sx={{ mt: 1 }}>
@@ -446,15 +462,15 @@ export default function AccountDashboard({
                   </Typography>
                 )}
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
-                  {profile?.room_name || '未设置房间名'}
+                  {effectiveRoom?.room_name || '未设置房间名'}
                 </Typography>
                 <Stack direction="row" spacing={1.2} flexWrap="wrap" useFlexGap sx={{ mt: 0.4 }}>
                   <Typography variant="caption" color="text.secondary">
-                    {profile?.friends_only ? '好友可见' : '所有人可见'}
+                    {effectiveRoom?.friends_only ? '好友可见' : '所有人可见'}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
                     {proxy
-                      ? `${room.players ?? 0} / ${profile?.max_players ?? 10} 人`
+                      ? `${room.players ?? 0} / ${effectiveRoom?.max_players ?? 10} 人`
                       : '转服模式'}
                   </Typography>
                   {roomTagText && (
@@ -829,7 +845,17 @@ export default function AccountDashboard({
         onClose={() => setShareOpen(false)}
         roomId={room.room_id}
         ownerUid={account?.uid}
-        roomName={profile?.room_name}
+        roomName={effectiveRoom?.room_name}
+      />
+
+      <RoomSettingsDialog
+        open={roomSettingsOpen}
+        index={accountIndex}
+        account={account}
+        profile={profile}
+        settings={room.settings}
+        onClose={() => setRoomSettingsOpen(false)}
+        onSaved={() => onChanged?.()}
       />
 
     </Stack>

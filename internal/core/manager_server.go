@@ -2,7 +2,10 @@
 // has no HTTP dependencies so the console is only one possible front end.
 package core
 
-import "github.com/emuyx/cubedock/internal/config"
+import (
+	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/netease"
+)
 
 // shouldAutoAcceptFriends reports whether pending friend requests may be
 // accepted. Accepting them while the room is friends-only would let any
@@ -14,6 +17,7 @@ func shouldAutoAcceptFriends(profile config.Profile) bool {
 // friendCredentials let the console list and accept pending friend requests
 // while the room is online.
 type friendCredentials struct {
-	uid uint32
-	key []byte
+	uid   uint32
+	key   []byte
+	creds netease.CredentialSource
 }

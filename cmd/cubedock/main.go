@@ -124,6 +124,15 @@ func run() error {
 		return err
 	}
 	defer eng.Close()
+	// Binding 0.0.0.0 succeeds even when another process (commonly an
+	// `adb forward tcp:18321 tcp:18321`) owns 127.0.0.1:18321 on Windows.
+	// Probe the loopback address first so the user gets a clear error instead
+	// of silently serving a console that the browser never reaches.
+	probe, probeErr := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", cfg.WebPort))
+	if probeErr != nil {
+		return fmt.Errorf("控制台端口 %d 已被其他程序占用（127.0.0.1 上已有监听，常见原因是 adb forward 或另一个 CubeDock 实例）；请关闭转发或修改 config.json 的 web_port: %w", cfg.WebPort, probeErr)
+	}
+	_ = probe.Close()
 	listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", cfg.WebPort))
 	if err != nil {
 		return fmt.Errorf("控制台端口被占用: %w", err)
@@ -171,9 +180,9 @@ func run() error {
 	console.URLs(os.Stdout, cfg.WebPort, addresses)
 	fmt.Println("管理员账号：", admin.Username())
 	if admin.NeedsSetup() {
-		fmt.Println("管理员账户尚未创建：请打开控制台，按页面提示设置账号和密码。")
+		fmt.Println("启动时管理员账户尚未创建：请打开控制台，按页面提示设置账号和密码（创建后无需重启）。")
 	} else {
-		fmt.Println("管理员密码：已设置。忘记密码需停止程序后备份并删除 admin.json，重启后在控制台重新初始化。")
+		fmt.Println("启动时管理员密码已设置。忘记密码需停止程序后备份并删除数据目录中的 admin.json，重启后在控制台重新初始化。")
 	}
 	if !*headless {
 		_ = opener.OpenURL(localURL)

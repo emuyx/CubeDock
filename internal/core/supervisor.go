@@ -471,6 +471,7 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 			status.RetryAt = ""
 			status.Attempts = 0
 			status.LastError = ""
+			status.Settings = nil
 		}
 		var idle, replacement chan struct{}
 		if len(s.runtimes) == 0 {
@@ -517,6 +518,13 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 
 	failures := 0
 	for ctx.Err() == nil {
+		// Keep temporary online settings across retries; a stopped room starts
+		// again from the configured profile.
+		s.manager.mu.Lock()
+		if runtime := s.manager.rooms.runtimes[index]; runtime != nil {
+			profile = runtime.profile
+		}
+		s.manager.mu.Unlock()
 		s.manager.updateRoom(index, func(status *RoomStatus) {
 			status.Phase = "checking_upstream"
 			status.RoomID = 0
@@ -633,6 +641,38 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 	}
 }
 
+const sessionRefreshInterval = 25 * time.Minute
+
+// keepSessionFresh renews the account's PE/social session while its room is
+// online. The room control connection keeps the keys it authenticated with;
+// only future social requests use the refreshed token.
+func (s *roomSupervisor) keepSessionFresh(ctx context.Context, creds netease.CredentialSource, rl roomLog) {
+	if creds == nil {
+		return
+	}
+	ticker := time.NewTicker(sessionRefreshInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			refreshCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err := creds.Refresh(refreshCtx)
+			cancel()
+			switch {
+			case err == nil:
+				rl.debug("网易登录会话已刷新")
+			case errors.Is(err, netease.ErrSessionExpired):
+				rl.event("网易登录会话已过期，请重新登录；好友申请和邀请会暂停")
+				return
+			default:
+				rl.debug("网易登录会话刷新失败：" + err.Error())
+			}
+		}
+	}
+}
+
 // serveRoom accepts guests for one online room and relays them upstream.
 func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile config.Profile, host roomHost, info auth.RoomInfo, rl roomLog) error {
 	sessionCtx, cancel := context.WithCancel(ctx)
@@ -640,10 +680,11 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 
 	s.manager.mu.Lock()
 	s.hosts[index] = host
-	if info.UserID != 0 && len(info.EncryptKey) >= 16 {
+	if info.UserID != 0 && (info.Credentials != nil || len(info.EncryptKey) >= 16) {
 		s.friendSessions[index] = friendCredentials{
-			uid: info.UserID,
-			key: append([]byte(nil), info.EncryptKey...),
+			uid:   info.UserID,
+			key:   append([]byte(nil), info.EncryptKey...),
+			creds: info.Credentials,
 		}
 	}
 	s.manager.mu.Unlock()
@@ -659,15 +700,33 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	friendsDone := make(chan struct{})
 	go func() {
 		defer close(friendsDone)
-		if shouldAutoAcceptFriends(profile) {
-			friends.Watch(sessionCtx, info.UserID, info.EncryptKey, rl.event, rl.debug)
+		if info.Credentials == nil {
+			if shouldAutoAcceptFriends(profile) {
+				friends.Watch(sessionCtx, info.UserID, info.EncryptKey, rl.event, rl.debug)
+			}
 			return
 		}
+		if shouldAutoAcceptFriends(profile) {
+			friends.WatchCredentials(sessionCtx, info.Credentials, rl.event, rl.debug)
+			return
+		}
+		// Keep the social session warm and notice code 10/22 even when
+		// automatic friend acceptance is disabled.
+		friends.WatchSession(sessionCtx, info.Credentials, rl.event, rl.debug)
 		if profile.AutoAcceptFriends && profile.FriendsOnly {
 			rl.event("已跳过好友申请自动同意：房间设置为仅好友可进")
 		}
 	}()
 	defer func() { cancel(); <-friendsDone }()
+
+	// Refresh the PE/social session while the room stays online. This avoids
+	// the code 10 failures that used to appear after a long-running room.
+	sessionRefreshDone := make(chan struct{})
+	go func() {
+		defer close(sessionRefreshDone)
+		s.keepSessionFresh(sessionCtx, info.Credentials, rl)
+	}()
+	defer func() { cancel(); <-sessionRefreshDone }()
 
 	var bridges sync.WaitGroup
 	acceptDone := make(chan struct{})

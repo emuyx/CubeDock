@@ -20,6 +20,15 @@ type Session struct {
 	client *gatewayClient
 }
 
+// NewSessionFromCredentials builds a session that reads and refreshes the
+// live account credentials on demand.
+func NewSessionFromCredentials(creds Credentials) (*Session, error) {
+	if creds == nil || creds.UserID() == 0 || creds.Token() == "" {
+		return nil, fmt.Errorf("房间账号鉴权材料无效")
+	}
+	return &Session{client: newGatewayClientForCredentials(creds)}, nil
+}
+
 // NewSession builds a request session from the room owner's UID and room
 // encryption key.
 func NewSession(uid uint32, encryptionKey []byte) (*Session, error) {

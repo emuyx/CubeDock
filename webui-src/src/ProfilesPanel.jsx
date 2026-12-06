@@ -43,6 +43,13 @@ import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
 import HelpTip, { FieldHint } from './HelpTip.jsx';
+import {
+  BUILT_IN_ROOM_NAME,
+  MAX_ROOM_TAGS,
+  ROOM_NAME_SUGGESTIONS,
+  ROOM_TAGS,
+  randomRoomName,
+} from './roomPresets.js';
 
 function formatBytes(size) {
   if (!size) return '0 B';
@@ -59,30 +66,6 @@ function splitLimbo(value) {
 }
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
-const ROOM_TAGS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '竞技', '休闲'];
-const MAX_ROOM_TAGS = 2;
-const BUILT_IN_ROOM_NAME = '来和我一起玩吧！';
-const ROOM_NAME_SUGGESTIONS = [
-  '来和我一起玩吧！',
-  '一起玩生存',
-  '一起做建筑',
-  '自由创造',
-  '探索冒险',
-  '动作游戏爱好者',
-  '精美建筑欣赏',
-  '交个新朋友',
-  '寻找通关搭档',
-  '寻找跑酷达人',
-  '来跟我PK吧',
-  '有人来挑战我吗？',
-  '来一场速度比拼！',
-  '轻松休闲，快乐游戏',
-  '一起聊聊天吧',
-];
-
-function randomRoomName() {
-  return ROOM_NAME_SUGGESTIONS[Math.floor(Math.random() * ROOM_NAME_SUGGESTIONS.length)];
-}
 
 export default function ProfilesPanel({ status, active }) {
   const notify = useToast();

@@ -3,10 +3,20 @@ package netease
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 )
+
+// apiAuthError marks a social API response that needs a session refresh.
+type apiAuthError struct {
+	Code int
+}
+
+func (e apiAuthError) Error() string {
+	return fmt.Sprintf("网易社交接口要求刷新会话 (code %d)", e.Code)
+}
 
 // PublicProfile is the social profile shown for another NetEase player.
 type PublicProfile struct {
@@ -65,11 +75,35 @@ func (c *Client) LookupUsers(ctx context.Context, uids []string) (map[string]Pub
 		if end > len(unique) {
 			end = len(unique)
 		}
-		if err := c.lookupUserBatch(ctx, gateway, creds, unique[start:end], result); err != nil {
+		if err := c.lookupUserBatchWithRefresh(ctx, gateway, unique[start:end], result); err != nil {
 			return nil, err
 		}
 	}
 	return result, nil
+}
+
+// lookupUserBatchWithRefresh retries one batch once after refreshing the
+// session on code 10/22. Those codes mean the social token expired even though
+// the room connection is still alive.
+func (c *Client) lookupUserBatchWithRefresh(ctx context.Context, gateway string, uids []string, out map[string]PublicProfile) error {
+	refreshed := false
+	for {
+		c.mu.RLock()
+		creds := c.creds
+		c.mu.RUnlock()
+		err := c.lookupUserBatch(ctx, gateway, creds, uids, out)
+		if err == nil {
+			return nil
+		}
+		var authErr apiAuthError
+		if refreshed || !errors.As(err, &authErr) || (authErr.Code != 10 && authErr.Code != 22) {
+			return err
+		}
+		if refreshErr := c.Reconnect(ctx); refreshErr != nil {
+			return refreshErr
+		}
+		refreshed = true
+	}
 }
 
 func (c *Client) lookupUserBatch(ctx context.Context, gateway string, creds Credentials, uids []string, out map[string]PublicProfile) error {
@@ -107,6 +141,9 @@ func (c *Client) lookupUserBatch(ctx context.Context, gateway string, creds Cred
 	var result userElseDetailResponse
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return fmt.Errorf("解析玩家资料失败: %w", err)
+	}
+	if result.Code == 10 || result.Code == 22 {
+		return apiAuthError{Code: result.Code}
 	}
 	if result.Code != 0 {
 		return fmt.Errorf("查询玩家资料失败 (code %d): %s", result.Code, result.Message)

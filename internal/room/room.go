@@ -37,6 +37,9 @@ type Host struct {
 	errMu     sync.Mutex
 	err       error
 
+	pendingMu sync.Mutex
+	pending   map[uint16]chan packet.Packet
+
 	guestMu      sync.Mutex
 	guestPlayers map[uint64]uint32 // NetherNet ID -> TanLobby player ID
 

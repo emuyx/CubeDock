@@ -47,6 +47,8 @@ export const stopRoom = (index, account) =>
   api('room/stop', { index, ...accountIdentity(account) });
 export const restartRoom = (index, account) =>
   api('room/restart', { index, ...accountIdentity(account) });
+export const updateRoomSettings = (index, settings, account) =>
+  api('room/settings', { index, settings, ...accountIdentity(account) });
 export const assignProfile = (index, profileId, account) =>
   api('account/assign-profile', { index, profile_id: profileId, ...accountIdentity(account) });
 export const refreshProfile = (index, account) =>
@@ -93,7 +95,7 @@ export async function logout() {
 }
 
 export async function getSetupStatus() {
-  const response = await fetch('/api/setup/status', { credentials: 'same-origin' });
+  const response = await fetch('/api/setup/status', { credentials: 'same-origin', cache: 'no-store' });
   if (!response.ok) throw new Error((await response.text()) || '读取初始化状态失败');
   return response.json();
 }

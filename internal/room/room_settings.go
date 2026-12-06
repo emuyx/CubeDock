@@ -1,0 +1,121 @@
+package room
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/Happy2018new/nemc-tan-lobby-solver/protocol/packet"
+)
+
+// RoomSettings are the online-editable TanLobby room fields. Name and game
+// type are fixed at creation and intentionally absent.
+type RoomSettings struct {
+	Privacy        uint8
+	MaxCount       uint8
+	ChangePassword bool
+	NewPassword    string
+	Slogan         string
+	MinLevel       uint32
+	PlayerAuth     uint32
+	Tags           []uint8
+}
+
+// ChangeRoomInfo updates privacy, capacity, password, slogan, minimum level
+// and the default member permission without recreating the room.
+func (h *Host) ChangeRoomInfo(ctx context.Context, settings RoomSettings) error {
+	reply, err := h.request(ctx, &packet.TanChangeRoomInfoRequest{
+		Privacy:        settings.Privacy,
+		MaxCount:       settings.MaxCount,
+		ChangePassword: settings.ChangePassword,
+		NewPassword:    settings.NewPassword,
+		Slogan:         settings.Slogan,
+		MinLevel:       settings.MinLevel,
+		PlayerAuth:     settings.PlayerAuth,
+	}, packet.IDChangeRoomInfoResponse)
+	if err != nil {
+		return err
+	}
+	response, ok := reply.(*packet.TanChangeRoomInfoResponse)
+	if !ok {
+		return fmt.Errorf("房间节点返回了非预期的修改响应")
+	}
+	if response.ErrorCode != 0 {
+		return fmt.Errorf("修改房间信息失败，错误码 %d", response.ErrorCode)
+	}
+	return nil
+}
+
+// SetTags replaces the room tag list. An empty list clears it.
+func (h *Host) SetTags(ctx context.Context, tags []uint8) error {
+	reply, err := h.request(ctx, &packet.TanSetTagListRequest{TagList: tags}, packet.IDTanSetTagListResponse)
+	if err != nil {
+		return err
+	}
+	response, ok := reply.(*packet.TanSetTagListResponse)
+	if !ok {
+		return fmt.Errorf("房间节点返回了非预期的标签响应")
+	}
+	if response.ErrorCode != packet.TanSetTagListSuccess {
+		return fmt.Errorf("设置房间标签失败，错误码 %d", response.ErrorCode)
+	}
+	return nil
+}
+
+// request sends one control packet and waits for its response. Only one
+// request per response ID may be in flight; the control loop routes responses
+// back to the waiter.
+func (h *Host) request(ctx context.Context, message packet.Packet, responseID uint16) (packet.Packet, error) {
+	reply := make(chan packet.Packet, 1)
+	h.pendingMu.Lock()
+	if h.pending == nil {
+		h.pending = make(map[uint16]chan packet.Packet)
+	}
+	if _, exists := h.pending[responseID]; exists {
+		h.pendingMu.Unlock()
+		return nil, fmt.Errorf("房间已有同类请求在处理")
+	}
+	h.pending[responseID] = reply
+	h.pendingMu.Unlock()
+	defer func() {
+		h.pendingMu.Lock()
+		if h.pending[responseID] == reply {
+			delete(h.pending, responseID)
+		}
+		h.pendingMu.Unlock()
+	}()
+
+	if err := h.send(message); err != nil {
+		return nil, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-h.done:
+		return nil, errors.New("房间已关闭")
+	case response := <-reply:
+		return response, nil
+	}
+}
+
+// dispatchPending routes a response packet to its waiter. It returns true when
+// the packet was consumed.
+func (h *Host) dispatchPending(message packet.Packet) bool {
+	if message == nil {
+		return false
+	}
+	h.pendingMu.Lock()
+	reply := h.pending[message.ID()]
+	if reply != nil {
+		delete(h.pending, message.ID())
+	}
+	h.pendingMu.Unlock()
+	if reply == nil {
+		return false
+	}
+	select {
+	case reply <- message:
+	default:
+	}
+	return true
+}

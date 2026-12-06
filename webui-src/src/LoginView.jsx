@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Box,
@@ -36,27 +36,35 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [statusError, setStatusError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    getSetupStatus()
-      .then(status => {
-        if (!active) return;
+  const loadStatus = useCallback(async () => {
+    setStatusError('');
+    // The browser may open before the first HTTP response is ready. Retry a
+    // few times instead of falling back to the login form: a first-run server
+    // with no admin.json must show the setup form, not a password prompt.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const status = await getSetupStatus();
         setSetup(status);
         if (status.username) {
           setUsername(status.username);
           setSetupUsername(status.username);
         }
-      })
-      .catch(failure => {
-        if (!active) return;
-        setSetup({ required: false, local: true });
-        setError(failure.message || '读取初始化状态失败');
-      });
-    return () => {
-      active = false;
-    };
+        return;
+      } catch (failure) {
+        if (attempt === 2) {
+          setStatusError(failure.message || '读取初始化状态失败');
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
 
   const setupMode = !!setup?.required;
 
@@ -191,7 +199,17 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
               </Typography>
             </Box>
 
-            {!setup ? (
+            {statusError && !setup ? (
+              <Stack spacing={1.5}>
+                <Alert severity="error">{statusError}</Alert>
+                <Button variant="outlined" onClick={loadStatus}>
+                  重试读取初始化状态
+                </Button>
+                <Typography variant="caption" color="text.secondary">
+                  如果控制台提示“管理员账户尚未创建”，请确认浏览器打开的是同一个端口，并确认程序已完全重启。
+                </Typography>
+              </Stack>
+            ) : !setup ? (
               <Box sx={{ py: 4, display: 'grid', placeItems: 'center' }}>
                 <CircularProgress />
               </Box>

@@ -24,7 +24,12 @@ import (
 	"github.com/emuyx/cubedock/internal/server"
 )
 
-const preferredPort = 18321
+// preferredPort keeps WebView localStorage stable across app restarts. It is
+// deliberately different from the desktop default (18321): an Android debug
+// workflow commonly runs `adb forward tcp:18321 tcp:18321`, and a host browser
+// connecting to that port would otherwise reach the emulator app instead of
+// the desktop console.
+const preferredPort = 18421
 
 // SecretStore mirrors platform.SecretStore for the gomobile boundary. Android
 // implements it with Keystore-backed AES-GCM.

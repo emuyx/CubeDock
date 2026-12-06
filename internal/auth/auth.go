@@ -32,6 +32,10 @@ type RoomInfo struct {
 	// uses the authenticated room-owner client and is safe to call after the
 	// room has been created.
 	LookupUsers func(ctx context.Context, uids []string) (map[string]netease.PublicProfile, error)
+
+	// Credentials exposes the live PE token/seed so long-running rooms can
+	// refresh the social session without a second full authentication.
+	Credentials netease.CredentialSource
 }
 
 // Profile is the NetEase game identity behind a stored session.
@@ -89,6 +93,7 @@ func PrepareRoomFor(ctx context.Context, method netease.AuthMethod, lobbyProtoco
 		DecryptKey:       result.DecryptKey,
 		ProtocolID:       lobbyProtocolID,
 		LookupUsers:      client.LookupUsers,
+		Credentials:      client,
 	}
 	if info.ProtocolID == 0 {
 		info.ProtocolID = 43

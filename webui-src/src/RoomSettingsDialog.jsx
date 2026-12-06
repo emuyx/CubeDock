@@ -1,0 +1,191 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Alert,
+  Autocomplete,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  FormControlLabel,
+  IconButton,
+  Switch,
+  TextField,
+  Tooltip,
+} from '@mui/material';
+import { Casino } from '@mui/icons-material';
+import Stack from './Stack.jsx';
+import { updateRoomSettings } from './api.js';
+import { MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';
+
+export default function RoomSettingsDialog({ open, index, account, profile, settings, onClose, onSaved }) {
+  const [roomName, setRoomName] = useState('');
+  const [roomPassword, setRoomPassword] = useState('');
+  const [tags, setTags] = useState([]);
+  const [minLevel, setMinLevel] = useState(0);
+  const [maxPlayers, setMaxPlayers] = useState(10);
+  const [friendsOnly, setFriendsOnly] = useState(false);
+  const [allowPvP, setAllowPvP] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const source = settings || profile;
+
+  useEffect(() => {
+    if (!open || !source) return;
+    setRoomName(source.room_name || '');
+    setRoomPassword(source.room_password || '');
+    setTags(Array.isArray(source.room_tags) ? source.room_tags.map(Number) : []);
+    setMinLevel(source.min_level ?? 0);
+    setMaxPlayers(source.max_players ?? 10);
+    setFriendsOnly(!!source.friends_only);
+    setAllowPvP(!!source.allow_pvp);
+    setError('');
+    // Only seed the form when it opens. The dashboard refreshes the profile
+    // object every few seconds; depending on `profile` here would overwrite
+    // unsaved edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const toggleTag = tag => {
+    setTags(current => {
+      if (current.includes(tag)) return current.filter(item => item !== tag);
+      if (current.length >= MAX_ROOM_TAGS) return current;
+      return [...current, tag];
+    });
+  };
+
+  const save = async () => {
+    if (index === null || index === undefined) return;
+    const players = Number(maxPlayers);
+    if (!Number.isInteger(players) || players < 1 || players > 255) {
+      setError('房间人数需在 1–255 之间');
+      return;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      await updateRoomSettings(
+        index,
+        {
+          room_name: roomName,
+          room_password: roomPassword,
+          room_tags: tags,
+          min_level: Number(minLevel) || 0,
+          max_players: players,
+          friends_only: friendsOnly,
+          allow_pvp: allowPvP,
+        },
+        account,
+      );
+      onSaved?.();
+      onClose?.();
+    } catch (failure) {
+      setError(failure.message || '保存房间设置失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>在线修改房间设置</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2} sx={{ pt: 1 }}>
+          <Alert severity="info">
+            修改只对当前在线房间临时生效，不会写入配置方案；停止或重启房间后恢复配置值。
+            名称、游戏模式创建后不可更改。
+          </Alert>
+          <Stack direction="row" spacing={0.5} alignItems="flex-start">
+            <Autocomplete
+              freeSolo
+              options={ROOM_NAME_SUGGESTIONS}
+              value={roomName}
+              inputValue={roomName}
+              onChange={(_, value) => setRoomName(value || '')}
+              onInputChange={(_, value) => setRoomName(value)}
+              noOptionsText="没有匹配的内置名称，可直接输入"
+              sx={{ flexGrow: 1, minWidth: 0 }}
+              renderInput={params => (
+                <TextField
+                  {...params}
+                  label="房间标语"
+                  inputProps={{ ...params.inputProps, maxLength: 10 }}
+                  helperText="从下拉栏选择官方内置名称，或直接输入；自定义标语可能受 VIP 限制"
+                  fullWidth
+                />
+              )}
+            />
+            <Tooltip title="随机内置房间名">
+              <IconButton aria-label="随机内置房间名" onClick={() => setRoomName(randomRoomName())} sx={{ mt: 1 }}>
+                <Casino />
+              </IconButton>
+            </Tooltip>
+          </Stack>
+          <TextField
+            label="房间密码"
+            type="password"
+            value={roomPassword}
+            onChange={event => setRoomPassword(event.target.value)}
+            helperText="留空表示不设密码；官方为 6 位数字"
+            fullWidth
+          />
+          <Box>
+            <Box sx={{ typography: 'body2', color: 'text.secondary', mb: 0.8 }}>
+              房间标签（最多 {MAX_ROOM_TAGS} 个）
+            </Box>
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap rowGap={1}>
+              {ROOM_TAGS.map((label, tag) => (
+                <Chip
+                  key={label}
+                  label={label}
+                  color={tags.includes(tag) ? 'primary' : 'default'}
+                  variant={tags.includes(tag) ? 'filled' : 'outlined'}
+                  onClick={() => toggleTag(tag)}
+                  disabled={!tags.includes(tag) && tags.length >= 2}
+                />
+              ))}
+            </Stack>
+          </Box>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="最大人数"
+              type="number"
+              value={maxPlayers}
+              onChange={event => setMaxPlayers(event.target.value)}
+              inputProps={{ min: 1, max: 255 }}
+              fullWidth
+            />
+            <TextField
+              label="准入等级"
+              type="number"
+              value={minLevel}
+              onChange={event => setMinLevel(event.target.value)}
+              inputProps={{ min: 0, max: 50 }}
+              fullWidth
+            />
+          </Stack>
+          <FormControlLabel
+            control={<Switch checked={friendsOnly} onChange={event => setFriendsOnly(event.target.checked)} />}
+            label="仅好友可见"
+          />
+          <FormControlLabel
+            control={<Switch checked={allowPvP} onChange={event => setAllowPvP(event.target.checked)} />}
+            label="允许 PVP"
+          />
+          {error && <Alert severity="error">{error}</Alert>}
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>
+          取消
+        </Button>
+        <Button variant="contained" onClick={save} disabled={saving}>
+          {saving ? '应用中…' : '临时应用'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}

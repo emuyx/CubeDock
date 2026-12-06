@@ -3,6 +3,8 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/emuyx/cubedock/internal/core"
 )
 
 func (h *consoleHandler) start(w http.ResponseWriter, _ *http.Request) {
@@ -51,6 +53,31 @@ func (h *consoleHandler) roomAction(w http.ResponseWriter, r *http.Request, acti
 		return
 	}
 	respond(w, map[string]bool{"ok": true})
+}
+
+func (h *consoleHandler) updateRoomSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index    int               `json:"index"`
+		UID      string            `json:"uid"`
+		Email    string            `json:"email"`
+		Settings core.RoomSettings `json:"settings"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	revision, err := h.rooms.UpdateRoomSettings(r.Context(), body.Index, body.Settings)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"ok": true, "config_revision": revision})
 }
 
 func (h *consoleHandler) setDebug(w http.ResponseWriter, r *http.Request) {

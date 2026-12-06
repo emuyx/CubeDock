@@ -56,6 +56,9 @@ func (h *Host) controlLoop() {
 			h.fail(fmt.Errorf("房间连接断开: %w", err))
 			return
 		}
+		if h.dispatchPending(message) {
+			continue
+		}
 		switch event := message.(type) {
 		case *packet.TanNewGuestResponse:
 			if h.trace != nil {

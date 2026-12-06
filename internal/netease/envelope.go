@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // The G79 HTTP envelope is AES-CBC with one of 16 rotating keys. The table is
@@ -50,12 +51,23 @@ func envelopeKey(index byte) ([]byte, error) {
 // encryptEnvelope builds the hex body sent to PE authentication. random may be
 // crypto/rand.Reader; tests substitute a deterministic reader.
 func encryptEnvelope(plaintext []byte, random io.Reader) (string, error) {
+	raw, err := encryptEnvelopeRaw(plaintext, random)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw), nil
+}
+
+// encryptEnvelopeRaw builds the binary form used by /authentication/update and
+// /authentication/reconnect. The layout matches encryptEnvelope; only the hex
+// encoding differs.
+func encryptEnvelopeRaw(plaintext []byte, random io.Reader) ([]byte, error) {
 	if random == nil {
 		random = rand.Reader
 	}
 	tailSource := make([]byte, 16)
 	if _, err := io.ReadFull(random, tailSource); err != nil {
-		return "", fmt.Errorf("生成信封尾缀失败: %w", err)
+		return nil, fmt.Errorf("生成信封尾缀失败: %w", err)
 	}
 	tail := make([]byte, 16)
 	for index, value := range tailSource {
@@ -67,23 +79,23 @@ func encryptEnvelope(plaintext []byte, random io.Reader) (string, error) {
 	}
 	var selector [17]byte
 	if _, err := io.ReadFull(random, selector[:]); err != nil {
-		return "", fmt.Errorf("生成信封随机参数失败: %w", err)
+		return nil, fmt.Errorf("生成信封随机参数失败: %w", err)
 	}
 	index := selector[0] % 16
 	iv := selector[1:17]
 	key, err := envelopeKey(index)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	encrypted := make([]byte, len(body))
 	cipher.NewCBCEncrypter(block, iv).CryptBlocks(encrypted, body)
 	result := append(append([]byte(nil), iv...), encrypted...)
 	result = append(result, index<<4|0x4)
-	return hex.EncodeToString(result), nil
+	return result, nil
 }
 
 func decryptEnvelope(hexText string) ([]byte, error) {
@@ -91,6 +103,10 @@ func decryptEnvelope(hexText string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("信封不是有效的十六进制")
 	}
+	return decryptEnvelopeRaw(raw)
+}
+
+func decryptEnvelopeRaw(raw []byte) ([]byte, error) {
 	if len(raw) < 17+16 {
 		return nil, fmt.Errorf("信封长度无效")
 	}
@@ -117,8 +133,26 @@ func decryptEnvelope(hexText string) ([]byte, error) {
 	for last >= 0 && plain[last] == 0 {
 		last--
 	}
-	if last < 16 {
+	// The last 16 non-zero bytes are the envelope tail. An empty plaintext is
+	// valid (used by /authentication/reconnect), so accept last == 15.
+	if last < 15 {
 		return nil, fmt.Errorf("信封内容无效")
 	}
 	return plain[:last-16+1], nil
+}
+
+// encryptHTTPContent builds the binary encrypted body used by the Core
+// server authentication endpoints (utility.encrypt_http_content).
+func encryptHTTPContent(plaintext []byte) ([]byte, error) {
+	return encryptEnvelopeRaw(plaintext, rand.Reader)
+}
+
+// decryptHTTPResponse accepts either the binary or the hex form. The official
+// client uses the binary form for /authentication/update and /reconnect, but a
+// hex response is tolerated because PE authentication shares the envelope.
+func decryptHTTPResponse(raw []byte) ([]byte, error) {
+	if plain, err := decryptEnvelopeRaw(raw); err == nil {
+		return plain, nil
+	}
+	return decryptEnvelope(strings.TrimSpace(string(raw)))
 }
