@@ -103,16 +103,43 @@ jobs:
             go.sum
             limbo/go.sum
             vendor-src/nemc-tan-lobby-solver/go.sum
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - name: Install Android packages
         shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK" ]]; then
+            echo "Android SDK not found at $SDK" >&2
+            exit 1
+          fi
+          SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKM" ]]; then
+            for candidate in \
+              "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+              "$SDK/cmdline-tools/bin/sdkmanager" \
+              "$SDK/tools/bin/sdkmanager"; do
+              if [[ -x "$candidate" ]]; then SDKM="$candidate"; break; fi
+            done
+          fi
+          if [[ ! -x "$SDKM" ]]; then
+            tmp=$(mktemp -d)
+            curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o "$tmp/cmdline-tools.zip"
+            unzip -q "$tmp/cmdline-tools.zip" -d "$tmp"
+            mkdir -p "$SDK/cmdline-tools"
+            rm -rf "$SDK/cmdline-tools/latest"
+            mv "$tmp/cmdline-tools" "$SDK/cmdline-tools/latest"
+            SDKM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          export ANDROID_HOME="$SDK"
+          export ANDROID_SDK_ROOT="$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
       - name: Install gomobile
         shell: bash
         run: |
