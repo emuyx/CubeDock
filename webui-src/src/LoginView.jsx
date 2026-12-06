@@ -215,7 +215,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
             <Stack direction="row" spacing={1.6} alignItems="center">
               <Box
                 component="img"
-                src="/icon.svg"
+                src="icon.svg"
                 alt=""
                 draggable={false}
                 sx={{

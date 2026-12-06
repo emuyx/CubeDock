@@ -70,7 +70,7 @@ function Brand() {
     <Stack direction="row" spacing={1.2} alignItems="center">
       <Box
         component="img"
-        src="/icon.svg"
+        src="icon.svg"
         alt=""
         draggable={false}
         sx={{

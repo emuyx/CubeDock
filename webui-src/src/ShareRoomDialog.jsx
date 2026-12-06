@@ -16,6 +16,9 @@ import { copyText } from './util.js';
 import { useToast } from './App.jsx';
 
 function roomPayload(roomId, ownerUid) {
+  if (typeof window !== 'undefined' && window.__CUBEDOCK_DEMO__) {
+    return 'https://b23.tv/BV1GJ411x7h7';
+  }
   const room = Number(roomId);
   const owner = Number(ownerUid);
   if (!Number.isSafeInteger(room) || room <= 0 || !Number.isSafeInteger(owner) || owner <= 0) {
