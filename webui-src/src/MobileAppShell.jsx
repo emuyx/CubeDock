@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BottomNavigation,
   BottomNavigationAction,
@@ -40,23 +40,40 @@ export default function MobileAppShell({ page, onSelect }) {
     onSelect(key);
   };
 
+  useEffect(() => {
+    // Android's back button asks the WebUI to close the topmost sheet first.
+    window.cubedockMoreOpen = moreOpen;
+    window.cubedockCloseMore = () => setMoreOpen(false);
+    return () => {
+      delete window.cubedockMoreOpen;
+      delete window.cubedockCloseMore;
+    };
+  }, [moreOpen]);
+
   return (
     <>
       <BottomNavigation
         value={value}
         showLabels
+        component="nav"
         onChange={(_, next) => (next === 'more' ? setMoreOpen(true) : select(next))}
         sx={{
           position: 'fixed',
           left: 0,
           right: 0,
           bottom: 0,
+          height: 74,
           zIndex: theme => theme.zIndex.appBar,
           borderTop: 1,
           borderColor: 'divider',
           bgcolor: 'background.paper',
-          pb: 'env(safe-area-inset-bottom)',
-          '& .MuiBottomNavigationAction-root': { minHeight: 56 },
+          backdropFilter: 'blur(18px)',
+          boxShadow: '0 -10px 28px rgba(0,0,0,.22)',
+          pb: 'max(env(safe-area-inset-bottom), 10px)',
+          '& .MuiBottomNavigationAction-root': { minHeight: 64, pt: 0.75, pb: 0.4 },
+          '& .MuiSvgIcon-root': { fontSize: 26 },
+          '& .MuiBottomNavigationAction-label': { fontSize: 12, fontWeight: 700 },
+          '& .Mui-selected .MuiSvgIcon-root': { transform: 'translateY(-1px)' },
         }}
       >
         <BottomNavigationAction value="home" label="首页" icon={<Home />} />
@@ -85,7 +102,12 @@ export default function MobileAppShell({ page, onSelect }) {
         <Divider />
         <List disablePadding>
           {MORE_ITEMS.map(item => (
-            <ListItemButton key={item.key} selected={page === item.key} onClick={() => select(item.key)}>
+            <ListItemButton
+              key={item.key}
+              selected={page === item.key}
+              onClick={() => select(item.key)}
+              sx={{ minHeight: 56 }}
+            >
               <ListItemIcon>{item.icon}</ListItemIcon>
               <ListItemText primary={item.label} />
               <ChevronRight fontSize="small" />

@@ -16,10 +16,9 @@ slice:
   `CubeDockApp` user-agent token or `?app=1` is present
 - Loopback-only HTTP; no LAN console
 
-Not built on all host machines yet: this scaffold requires Go 1.27.4,
-`gomobile`, an Android SDK/NDK, JDK 17 or 21, and Gradle 8.9+ (or Android
-Studio). The current workspace has the SDK but no NDK/gomobile/Gradle, so the
-AAR/APK were not built here.
+Built locally on 2026-12-06 with Go 1.27.4, `gomobile`, NDK r27c,
+JDK 21 and Gradle 8.12. The build produces one APK per ABI rather than a
+universal APK.
 
 ## Build
 
@@ -35,9 +34,20 @@ cd android
 If the Gradle wrapper is absent, Android Studio can generate it, or run
 `gradle wrapper --gradle-version 8.9` with a local Gradle install.
 
+The script binds one AAR containing both arm64 and x86_64, and Gradle ABI
+splits produce:
+
+```text
+android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk   # phones
+android/app/build/outputs/apk/debug/app-x86_64-debug.apk      # emulators
+```
+
+`-ldflags=-checklinkname=0` is required by `wlynxg/anet` on Go 1.23+.
+
 ## Run
 
-- Install the debug APK on an arm64 device.
+- Install `app-arm64-v8a-debug.apk` on an arm64 phone; use
+  `app-x86_64-debug.apk` on an x86_64 emulator.
 - First launch starts the foreground service and loads the console.
 - Create the administrator account in the WebView (the normal `/login` and
   setup flow is reused).
@@ -49,6 +59,6 @@ If the Gradle wrapper is absent, Android Studio can generate it, or run
 
 - Android Keystore-backed `SecretStore` (first slice uses the 0600 fallback)
 - SAF resource-pack import
-- Doze/WakeLock tuning, ABI split, release signing
+- Doze/WakeLock tuning, release signing
 - Real-device verification of proxy/transfer modes
 - Native UI for high-frequency pages (currently all via WebView)

@@ -17,12 +17,16 @@ try {
 
     $gomobile = Get-Command gomobile -ErrorAction SilentlyContinue
     if (-not $gomobile) {
-        Write-Output 'Installing gomobile…'
+        Write-Output 'Installing gomobile...'
         go install golang.org/x/mobile/cmd/gomobile@latest
         if ($LASTEXITCODE -ne 0) { throw 'go install gomobile failed' }
         $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
         $gomobile = Get-Command gomobile -ErrorAction SilentlyContinue
         if (-not $gomobile) { throw 'gomobile not found after install' }
+    }
+    if (-not (Select-String -Path go.mod -Pattern 'tool golang.org/x/mobile/cmd/gobind' -Quiet)) {
+        go get -tool golang.org/x/mobile/cmd/gobind
+        if ($LASTEXITCODE -ne 0) { throw 'go get gobind tool failed' }
     }
 
     $sdk = $env:ANDROID_SDK_ROOT
@@ -45,21 +49,28 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'gomobile init failed' }
 
     New-Item -ItemType Directory -Path android\app\libs -Force | Out-Null
-    gomobile bind -target=android/arm64 -androidapi 26 -o android\app\libs\cubedock.aar ./mobile
+    # Gradle ABI splits produce one APK per architecture; the AAR must contain
+    # both so each split has its own libgojni.so.
+    gomobile bind '-target=android/arm64,android/amd64' -androidapi 26 -ldflags=-checklinkname=0 -o android\app\libs\cubedock.aar ./mobile
     if ($LASTEXITCODE -ne 0) { throw 'gomobile bind failed' }
-    Write-Output 'Built android/app/libs/cubedock.aar'
+    Write-Output 'Built android/app/libs/cubedock.aar (arm64 + x86_64)'
 
-    if (Test-Path android\gradlew.bat) {
-        Push-Location android
-        try {
-            .\gradlew.bat :app:assembleDebug
-            if ($LASTEXITCODE -ne 0) { throw 'Gradle assembleDebug failed' }
-        } finally {
-            Pop-Location
+    Push-Location android
+    try {
+        if (Test-Path gradlew.bat) {
+            .\gradlew.bat clean :app:assembleDebug --no-daemon
+        } elseif (Get-Command gradle.bat -ErrorAction SilentlyContinue) {
+            gradle.bat clean :app:assembleDebug --no-daemon
+        } else {
+            Write-Output 'Gradle not found. Open android/ in Android Studio or install Gradle 8.9+ to assemble the APK/AAB.'
+            return
         }
-        Write-Output 'Built android/app/build/outputs/apk/debug/app-debug.apk'
-    } else {
-        Write-Output 'Gradle wrapper not found. Open android/ in Android Studio (or run `gradle wrapper`) to assemble the APK/AAB.'
+        if ($LASTEXITCODE -ne 0) { throw 'Gradle assembleDebug failed' }
+        Write-Output 'Built split APKs under android/app/build/outputs/apk/debug/:'
+        Write-Output '  app-arm64-v8a-debug.apk'
+        Write-Output '  app-x86_64-debug.apk'
+    } finally {
+        Pop-Location
     }
 } finally {
     Pop-Location

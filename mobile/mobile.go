@@ -23,6 +23,8 @@ import (
 	"github.com/emuyx/cubedock/internal/server"
 )
 
+const preferredPort = 18321
+
 type runtimeState struct {
 	engine   *engine.Engine
 	http     *http.Server
@@ -75,7 +77,12 @@ func Start(dataDir, logDir, configJSON, version string) error {
 		setLastErr(err)
 		return err
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	// A stable loopback port keeps WebView localStorage (theme, background and
+	// the setup-wizard flag) scoped to the same origin across app restarts.
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", preferredPort))
+	if err != nil {
+		listener, err = net.Listen("tcp4", "127.0.0.1:0")
+	}
 	if err != nil {
 		setLastErr(err)
 		return err

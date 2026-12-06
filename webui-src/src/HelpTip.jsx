@@ -1,33 +1,53 @@
-import React from 'react';
-import { Box, IconButton, Tooltip } from '@mui/material';
+import React, { useState } from 'react';
+import { Box, IconButton, Popover } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { Help } from '@mui/icons-material';
 
-// HelpTip renders the small question mark used next to settings. Keep the
-// text short and practical; long explanations belong in the FAQ.
+// HelpTip renders a tap-friendly question mark. A Popover is used instead of a
+// hover Tooltip so the explanation works on touch devices and in the WebView.
 export default function HelpTip({ title, placement = 'top' }) {
+  const [anchor, setAnchor] = useState(null);
   if (!title) return null;
   return (
-    <Tooltip
-      arrow
-      placement={placement}
-      title={
-        <Box sx={{ maxWidth: 280, py: 0.2 }}>
-          <Typography variant="caption" component="div" sx={{ lineHeight: 1.5 }}>
+    <>
+      <IconButton
+        size="small"
+        aria-label="查看说明"
+        onClick={event => setAnchor(event.currentTarget)}
+        sx={{ p: 0.5, color: 'text.secondary' }}
+      >
+        <Help sx={{ fontSize: 16 }} />
+      </IconButton>
+      <Popover
+        open={!!anchor}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: placement === 'bottom' ? 'bottom' : 'top', horizontal: 'center' }}
+        transformOrigin={{ vertical: placement === 'bottom' ? 'top' : 'bottom', horizontal: 'center' }}
+        slotProps={{
+          paper: {
+            sx: {
+              maxWidth: 300,
+              p: 1.4,
+              borderRadius: 3,
+              border: 1,
+              borderColor: 'divider',
+            },
+          },
+        }}
+      >
+        <Box sx={{ maxWidth: 280 }}>
+          <Typography variant="caption" component="div" sx={{ lineHeight: 1.55 }}>
             {title}
           </Typography>
         </Box>
-      }
-    >
-      <IconButton size="small" aria-label="查看说明" sx={{ p: 0.25, color: 'text.secondary' }}>
-        <Help sx={{ fontSize: 15 }} />
-      </IconButton>
-    </Tooltip>
+      </Popover>
+    </>
   );
 }
 
-// FieldHint combines a normal helper line with the question-mark tooltip.
+// FieldHint combines a normal helper line with the question-mark help popover.
 export function FieldHint({ children, help, placement }) {
   return (
     <Stack

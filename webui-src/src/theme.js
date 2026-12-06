@@ -68,7 +68,7 @@ const palettes = {
   },
 };
 
-export function buildTheme(mode, showBackground = false) {
+export function buildTheme(mode, showBackground = false, appMode = false) {
   const dark = mode === 'dark';
   const c = dark ? palettes.dark : palettes.light;
   const softBorder = `1px solid ${c.border}`;
@@ -118,14 +118,37 @@ export function buildTheme(mode, showBackground = false) {
         styleOverrides: {
           html: { height: '100%' },
           body: {
-            minHeight: '100%',
+            minHeight: '100dvh',
             backgroundImage: showBackground ? `${backdropOverlay}, url("${backgroundImage}")` : c.glow,
             backgroundSize: showBackground ? 'cover, cover' : undefined,
             backgroundPosition: showBackground ? 'center, center 32%' : undefined,
             backgroundRepeat: showBackground ? 'no-repeat' : undefined,
-            backgroundAttachment: 'fixed',
+            backgroundAttachment: appMode ? 'scroll' : 'fixed',
           },
-          '#root': { minHeight: '100vh' },
+          '#root': { minHeight: '100dvh' },
+          'body.cubedock-app': {
+            overscrollBehavior: 'none',
+            WebkitTapHighlightColor: 'transparent',
+            WebkitTouchCallout: 'none',
+            WebkitUserSelect: 'none',
+            userSelect: 'none',
+          },
+          'body.cubedock-app input, body.cubedock-app textarea': {
+            WebkitUserSelect: 'text',
+            userSelect: 'text',
+          },
+          'body.cubedock-app ::-webkit-scrollbar': { display: 'none' },
+          'body.cubedock-app *': { scrollbarWidth: 'none' },
+          'body.cubedock-app .MuiButtonBase-root': { touchAction: 'manipulation' },
+          // Full-screen dialogs should not cover the in-app top bar or bottom
+          // navigation; they fill the content area between them instead.
+          'body.cubedock-app .MuiDialog-root:has(.MuiDialog-paperFullScreen)': {
+            top: 'calc(57px + env(safe-area-inset-top))',
+            bottom: '86px',
+          },
+          'body.cubedock-app .MuiDialog-root:has(.MuiDialog-paperFullScreen) .MuiDialog-container': {
+            height: '100%',
+          },
           '::selection': { background: alpha(c.primary, 0.32) },
           '*': { scrollbarWidth: 'thin', scrollbarColor: `${c.scrollbar} transparent` },
           '*::-webkit-scrollbar': { width: 10, height: 10 },
@@ -166,6 +189,7 @@ export function buildTheme(mode, showBackground = false) {
             borderRadius: 999,
             paddingInline: 18,
             fontWeight: 750,
+            ...(appMode ? { minHeight: 44, paddingInline: 20 } : {}),
             '&.Mui-focusVisible': {
               outline: `2px solid ${alpha(c.primary, 0.55)}`,
               outlineOffset: 2,
@@ -182,7 +206,10 @@ export function buildTheme(mode, showBackground = false) {
       },
       MuiIconButton: {
         styleOverrides: {
-          root: { borderRadius: 999 },
+          root: {
+            borderRadius: 999,
+            ...(appMode ? { minWidth: 44, minHeight: 44 } : {}),
+          },
         },
       },
       MuiChip: {
@@ -228,10 +255,16 @@ export function buildTheme(mode, showBackground = false) {
           root: {
             borderRadius: 12,
             margin: '1px 4px',
+            ...(appMode ? { minHeight: 48 } : {}),
             '&:hover': { backgroundColor: alpha(c.primary, 0.12) },
             '&.Mui-selected': { backgroundColor: alpha(c.primary, 0.18) },
             '&.Mui-selected:hover': { backgroundColor: alpha(c.primary, 0.24) },
           },
+        },
+      },
+      MuiListItemButton: {
+        styleOverrides: {
+          root: appMode ? { minHeight: 52 } : undefined,
         },
       },
       MuiDialog: {
@@ -240,19 +273,35 @@ export function buildTheme(mode, showBackground = false) {
             borderRadius: 24,
             border: softBorder,
             backgroundImage: 'none',
-            '&.MuiDialog-paperFullScreen': { borderRadius: 0, border: 0 },
+            ...(appMode
+              ? {
+                  margin: 12,
+                  width: 'calc(100% - 24px)',
+                  maxHeight: 'calc(100dvh - 24px)',
+                }
+              : {}),
+            '&.MuiDialog-paperFullScreen': { borderRadius: 0, border: 0, margin: 0, width: '100%', maxHeight: '100dvh' },
           },
         },
       },
       MuiAlert: {
         styleOverrides: {
-          root: { borderRadius: 14 },
+          root: {
+            borderRadius: 14,
+            ...(appMode
+              ? {
+                  '& .MuiAlert-action': { alignItems: 'flex-start', flexShrink: 0 },
+                  '& .MuiAlert-action .MuiButton-root': { whiteSpace: 'nowrap' },
+                }
+              : {}),
+          },
         },
       },
       MuiOutlinedInput: {
         styleOverrides: {
           root: {
             borderRadius: 14,
+            ...(appMode ? { minHeight: 48 } : {}),
             '& .MuiOutlinedInput-notchedOutline': { borderColor: alpha(c.textSecondary, 0.24) },
             '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: alpha(c.primary, 0.55) },
             '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: c.primary },
@@ -272,7 +321,7 @@ export function buildTheme(mode, showBackground = false) {
       },
       MuiTab: {
         styleOverrides: {
-          root: { textTransform: 'none', fontWeight: 700, minHeight: 42 },
+          root: { textTransform: 'none', fontWeight: 700, minHeight: appMode ? 48 : 42 },
         },
       },
       MuiTooltip: {

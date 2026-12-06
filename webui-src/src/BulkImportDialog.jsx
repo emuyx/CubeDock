@@ -10,8 +10,6 @@ import {
   LinearProgress,
   MenuItem,
   TextField,
-  useMediaQuery,
-  useTheme,
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
@@ -31,8 +29,6 @@ export default function BulkImportDialog({
   defaultProfileId = '',
 }) {
   const notify = useToast();
-  const theme = useTheme();
-  const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const [text, setText] = useState('');
   const [label, setLabel] = useState('');
   const [profileId, setProfileId] = useState(defaultProfileId || profiles[0]?.id || '');
@@ -145,7 +141,7 @@ export default function BulkImportDialog({
   const progress = results.length ? Math.round((done / results.length) * 100) : 0;
 
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth="sm" fullScreen={fullScreen}>
+    <Dialog open={open} onClose={close} fullWidth maxWidth="sm">
       <DialogTitle>批量导入账号</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>

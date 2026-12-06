@@ -4,6 +4,8 @@ import {
   Avatar,
   Box,
   Button,
+  Card,
+  CardContent,
   Chip,
   CircularProgress,
   Dialog,
@@ -282,6 +284,85 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
             <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
               {roomIndex === null ? '当前没有在线玩家。' : '这个房间暂时没有玩家。'}
             </Typography>
+          ) : fullScreen ? (
+            <Stack spacing={1.2}>
+              {visible.map(player => {
+                const meta = stateMeta(player.state);
+                return (
+                  <Card key={player.id} variant="outlined">
+                    <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                      <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+                        <Box sx={{ minWidth: 0 }}>
+                          <Stack direction="row" spacing={0.5} alignItems="center">
+                            <Typography fontWeight={750} noWrap>
+                              {player.name || player.id}
+                            </Typography>
+                            <IconButton
+                              size="small"
+                              aria-label="复制玩家 ID"
+                              onClick={() => copy(player.id)}
+                              sx={{ p: 0.5 }}
+                            >
+                              <ContentCopy fontSize="small" />
+                            </IconButton>
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                            {player.account || '未知账号'}
+                          </Typography>
+                        </Box>
+                        <Chip size="small" color={meta.color} label={meta.label} />
+                      </Stack>
+                      <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ mt: 1 }}>
+                        <Typography variant="caption">
+                          房间 {player.room}
+                          {player.room_id ? ` · ${player.room_id}` : ''}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          在线 {formatUptime(player.uptime_seconds)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
+                        </Typography>
+                      </Stack>
+                      <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
+                        {proxy && player.state === 'joined' && (
+                          <Button
+                            size="small"
+                            color="warning"
+                            startIcon={<ExitToApp />}
+                            disabled={busy === player.id}
+                            onClick={() => {
+                              setTransfer(player);
+                              setAddress('');
+                            }}
+                          >
+                            转服
+                          </Button>
+                        )}
+                        <Button
+                          size="small"
+                          color="warning"
+                          startIcon={<Block />}
+                          disabled={busy === player.id || !player.room_player_id}
+                          onClick={() => roomKick(player)}
+                        >
+                          房间踢出
+                        </Button>
+                        <Button
+                          size="small"
+                          color="error"
+                          startIcon={<PersonOff />}
+                          disabled={busy === player.id}
+                          onClick={() => kick(player)}
+                        >
+                          断开
+                        </Button>
+                      </Stack>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </Stack>
           ) : (
             <TableContainer sx={{ maxHeight: 420 }}>
               <Table size="small" stickyHeader sx={{ minWidth: 680 }}>
@@ -403,6 +484,55 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                 <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
                   当前没有网易房间成员。
                 </Typography>
+              ) : fullScreen ? (
+                <Stack spacing={1.2}>
+                  {members.map(member => {
+                    const memberStatus = !proxy
+                      ? { label: '房间成员', color: 'info' }
+                      : member.in_world
+                        ? { label: '已进入世界', color: 'success' }
+                        : member.connected
+                          ? { label: '已连接，等待进入世界', color: 'info' }
+                          : { label: '在房间中', color: 'warning' };
+                    return (
+                      <Card key={member.id || member.room_player_id} variant="outlined">
+                        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                          <Stack direction="row" spacing={1.2} alignItems="center">
+                            <Avatar
+                              src={member.avatar_url || undefined}
+                              sx={{ width: 40, height: 40, fontSize: 15 }}
+                            >
+                              {(member.name || '?').slice(0, 1)}
+                            </Avatar>
+                            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                              <Typography fontWeight={750} noWrap>
+                                {member.name || `房间玩家 ${member.room_player_id}`}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                                {member.uid ? `UID ${member.uid} · ` : ''}房间玩家 {member.room_player_id}
+                              </Typography>
+                            </Box>
+                            <Chip size="small" color={memberStatus.color} label={memberStatus.label} />
+                          </Stack>
+                          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1 }}>
+                            <Typography variant="caption" color="text.secondary">
+                              加入 {member.joined_at || '—'}
+                            </Typography>
+                            <Button
+                              size="small"
+                              color="warning"
+                              startIcon={<Block />}
+                              disabled={memberBusy === member.room_player_id}
+                              onClick={() => kickMember(member)}
+                            >
+                              房间踢出
+                            </Button>
+                          </Stack>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </Stack>
               ) : (
                 <TableContainer sx={{ maxHeight: 420 }}>
                   <Table size="small" stickyHeader>

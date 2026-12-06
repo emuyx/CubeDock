@@ -10,10 +10,10 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/pion/logging v0.2.4
 	github.com/sandertv/go-raknet v1.15.2
-	golang.org/x/crypto v0.58.1-0.20261009181718-2f1f834330b2
-	golang.org/x/sys v0.49.0
-	golang.org/x/term v0.47.0
-	golang.org/x/text v0.43.0
+	golang.org/x/crypto v0.59.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
+	golang.org/x/text v0.44.0
 )
 
 require (
@@ -22,7 +22,11 @@ require (
 	github.com/df-mc/go-xsapi v1.0.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/sandertv/gophertunnel v1.53.0 // indirect
+	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917 // indirect
+	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/oauth2 v0.28.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 )
 
 require (
@@ -47,7 +51,7 @@ require (
 	github.com/pion/turn/v4 v4.1.1 // indirect
 	github.com/ugorji/go/codec v1.3.0 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
-	golang.org/x/net v0.62.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
 )
 
 replace github.com/Happy2018new/nemc-tan-lobby-solver => ./vendor-src/nemc-tan-lobby-solver
@@ -55,3 +59,5 @@ replace github.com/Happy2018new/nemc-tan-lobby-solver => ./vendor-src/nemc-tan-l
 replace github.com/emuyx/cubedock/limbo => ./limbo
 
 replace github.com/sandertv/gophertunnel => ./limbo/third_party/gophertunnel
+
+tool golang.org/x/mobile/cmd/gobind

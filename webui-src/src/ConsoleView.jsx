@@ -27,6 +27,7 @@ import {
   LightMode,
   Logout,
   Menu as MenuIcon,
+  MoreVert,
   Refresh,
   Wallpaper,
   WarningAmber,
@@ -92,7 +93,48 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [refreshing, setRefreshing] = useState(false);
   const [setupActive, setSetupActive] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
+  const [appMenuAnchor, setAppMenuAnchor] = useState(null);
   const appMode = isAppMode();
+  const isSetup = setupActive;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    window.cubedockHandleBack = () => {
+      // The bottom "more" sheet is controlled by MobileAppShell.
+      if (window.cubedockMoreOpen && window.cubedockCloseMore) {
+        window.cubedockCloseMore();
+        return true;
+      }
+      // Let MUI close any open dialog or menu. Dispatch on the modal element
+      // itself: MUI's synthetic key handler is attached there, not on document.
+      const overlay = document.querySelector('.MuiModal-root, .MuiDrawer-root');
+      if (overlay) {
+        overlay.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            keyCode: 27,
+            which: 27,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        return true;
+      }
+      if (accountIndex !== null) {
+        setAccountIndex(null);
+        return true;
+      }
+      if (page !== 'home') {
+        setPage('home');
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete window.cubedockHandleBack;
+    };
+  }, [appMode, accountIndex, page]);
 
   const load = useCallback(async () => {
     try {
@@ -184,7 +226,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     );
   }
 
-  const isSetup = setupActive;
   const openSetup = () => setSetupActive(true);
   const finishSetup = () => {
     setStored('cubedock-setup-done', '1');
@@ -194,8 +235,8 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   return (
     <Box
       sx={{
-        minHeight: '100vh',
-        pb: appMode && !isSetup ? 'calc(64px + env(safe-area-inset-bottom))' : 0,
+        minHeight: '100dvh',
+        pb: appMode && !isSetup ? 'calc(96px + env(safe-area-inset-bottom))' : 0,
       }}
     >
       <AppBar position="sticky" color="transparent" elevation={0} sx={{ pt: appMode ? 'env(safe-area-inset-top)' : 0 }}>
@@ -223,47 +264,111 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               />
             </Tooltip>
           )}
-          <Tooltip title="刷新">
-            <IconButton
-              onClick={refresh}
-              disabled={refreshing}
-              sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
-            >
-              <Refresh />
-            </IconButton>
-          </Tooltip>
-          <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
-            <IconButton
-              onClick={toggleBackground}
-              color={background ? 'primary' : 'default'}
-              aria-label={background ? '隐藏星空背景' : '显示星空背景'}
-            >
-              {background ? <Wallpaper /> : <HideImage />}
-            </IconButton>
-          </Tooltip>
-          <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-            <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightMode /> : <DarkMode />}</IconButton>
-          </Tooltip>
-          <Tooltip title="管理员">
-            <IconButton onClick={event => setMenuAnchor(event.currentTarget)}>
-              <AccountCircle />
-            </IconButton>
-          </Tooltip>
-          <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-            <MenuItem
-              onClick={() => {
-                setMenuAnchor(null);
-                setPasswordOpen(true);
-              }}
-            >
-              <Key fontSize="small" sx={{ mr: 1.2 }} />
-              修改管理密码
-            </MenuItem>
-            <MenuItem onClick={logoutAction}>
-              <Logout fontSize="small" sx={{ mr: 1.2 }} />
-              退出登录
-            </MenuItem>
-          </Menu>
+          {appMode ? (
+            <>
+              <IconButton
+                aria-label="更多操作"
+                onClick={event => setAppMenuAnchor(event.currentTarget)}
+              >
+                <MoreVert />
+              </IconButton>
+              <Menu
+                anchorEl={appMenuAnchor}
+                open={!!appMenuAnchor}
+                onClose={() => setAppMenuAnchor(null)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+              >
+                <MenuItem
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    refresh();
+                  }}
+                >
+                  刷新状态
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    toggleMode();
+                  }}
+                >
+                  {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    toggleBackground();
+                  }}
+                >
+                  {background ? '隐藏星空背景' : '显示星空背景'}
+                </MenuItem>
+                <MenuItem
+                  divider
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    setPasswordOpen(true);
+                  }}
+                >
+                  修改管理密码
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    logoutAction();
+                  }}
+                >
+                  退出登录
+                </MenuItem>
+              </Menu>
+            </>
+          ) : (
+            <>
+              <Tooltip title="刷新">
+                <IconButton
+                  onClick={refresh}
+                  disabled={refreshing}
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                >
+                  <Refresh />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
+                <IconButton
+                  onClick={toggleBackground}
+                  color={background ? 'primary' : 'default'}
+                  aria-label={background ? '隐藏星空背景' : '显示星空背景'}
+                >
+                  {background ? <Wallpaper /> : <HideImage />}
+                </IconButton>
+              </Tooltip>
+              <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
+                <IconButton onClick={toggleMode}>
+                  {mode === 'dark' ? <LightMode /> : <DarkMode />}
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="管理员">
+                <IconButton onClick={event => setMenuAnchor(event.currentTarget)}>
+                  <AccountCircle />
+                </IconButton>
+              </Tooltip>
+              <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+                <MenuItem
+                  onClick={() => {
+                    setMenuAnchor(null);
+                    setPasswordOpen(true);
+                  }}
+                >
+                  <Key fontSize="small" sx={{ mr: 1.2 }} />
+                  修改管理密码
+                </MenuItem>
+                <MenuItem onClick={logoutAction}>
+                  <Logout fontSize="small" sx={{ mr: 1.2 }} />
+                  退出登录
+                </MenuItem>
+              </Menu>
+            </>
+          )}
         </Toolbar>
       </AppBar>
 

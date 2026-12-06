@@ -375,7 +375,7 @@ export default function AccountLogin({
           }
           label={
             <Typography variant="caption" color="text.secondary">
-              在本机保存密码（Windows 使用 DPAPI，其他平台使用 0600 文件）
+              在本机保存密码（仅保存在当前设备）
             </Typography>
           }
         />

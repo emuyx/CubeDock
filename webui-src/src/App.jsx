@@ -5,6 +5,7 @@ import { getStored, setStored } from './util.js';
 import LoginView from './LoginView.jsx';
 import ConsoleView from './ConsoleView.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import { isAppMode } from './appMode.js';
 
 const ToastContext = createContext(() => {});
 export const useToast = () => useContext(ToastContext);
@@ -17,6 +18,12 @@ export default function App() {
   const [background, setBackground] = useState(() => getStored('cubedock-background', '1') !== '0');
   const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
   const [confirmRequest, setConfirmRequest] = useState(null);
+  const [appMode] = useState(() => isAppMode());
+
+  useEffect(() => {
+    document.body.classList.toggle('cubedock-app', appMode);
+    return () => document.body.classList.remove('cubedock-app');
+  }, [appMode]);
 
   useEffect(() => {
     setStored('cubedock-theme', mode);
@@ -26,7 +33,7 @@ export default function App() {
     setStored('cubedock-background', background ? '1' : '0');
   }, [background]);
 
-  const theme = useMemo(() => buildTheme(mode, background), [mode, background]);
+  const theme = useMemo(() => buildTheme(mode, background, appMode), [mode, background, appMode]);
   const notify = (message, severity = 'info') => setToast({ open: true, message, severity });
   const closeToast = () => setToast(current => ({ ...current, open: false }));
   const toggleMode = () => setMode(current => (current === 'dark' ? 'light' : 'dark'));
@@ -73,6 +80,7 @@ export default function App() {
             autoHideDuration={4500}
             onClose={closeToast}
             anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            sx={appMode ? { bottom: 'calc(96px + env(safe-area-inset-bottom))' } : undefined}
           >
             <Alert severity={toast.severity} variant="filled" onClose={closeToast} sx={{ width: '100%' }}>
               {toast.message}

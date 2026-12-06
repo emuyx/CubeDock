@@ -80,7 +80,12 @@ export default function SetupWizard({ status, onChanged, onDone }) {
     <Card>
       <CardContent sx={{ p: { xs: 2.4, sm: 3.4 } }}>
         <Stack spacing={2.6}>
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'flex-start' }}
+            spacing={1.5}
+          >
             <Box>
               <Typography variant="overline" color="primary" fontWeight={800}>
                 首次设置
@@ -90,7 +95,12 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                 先确认服务器地址和连接方式，再添加网易账号，最后运行预检并开房。
               </Typography>
             </Box>
-            <Button color="inherit" startIcon={<SkipNext />} onClick={onDone}>
+            <Button
+              color="inherit"
+              startIcon={<SkipNext />}
+              onClick={onDone}
+              sx={{ alignSelf: { xs: 'flex-end', sm: 'flex-start' }, whiteSpace: 'nowrap', flexShrink: 0 }}
+            >
               跳过向导
             </Button>
           </Stack>
