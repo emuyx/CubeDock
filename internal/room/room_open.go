@@ -139,19 +139,7 @@ func (h *Host) authenticateControl(info auth.RoomInfo) error {
 }
 
 func (h *Host) createRoom(profile config.Profile, info auth.RoomInfo) error {
-	privacy := uint8(0)
-	if profile.FriendsOnly {
-		privacy = 1
-	}
-	if err := h.send(&packet.TanCreateRoomRequest{
-		Capacity: uint8(profile.MaxPlayers), Privacy: privacy, Slogan: profile.RoomName, Password: profile.RoomPassword,
-		Tips: encoding.RoomTips{
-			LevelID: levelID, ConstantTestString: "test",
-			ProtocolID: info.ProtocolID, GameVersion: profile.RoomGameVersion,
-		},
-		MinLevel: profile.MinLevel,
-		PvP:      profile.AllowPvP, PlayerAuth: 1, EnableWebRTC: true, OwnerPing: 3, PerfLv: 1,
-	}); err != nil {
+	if err := h.send(createRoomRequest(profile, info)); err != nil {
 		return err
 	}
 	reply, err := h.receive()
@@ -215,4 +203,21 @@ func (h *Host) startListener(ctx context.Context, trace func(string)) error {
 	}
 	h.listener = listener
 	return nil
+}
+
+func createRoomRequest(profile config.Profile, info auth.RoomInfo) *packet.TanCreateRoomRequest {
+	privacy := uint8(0)
+	if profile.FriendsOnly {
+		privacy = 1
+	}
+	return &packet.TanCreateRoomRequest{
+		Capacity: uint8(profile.MaxPlayers), Privacy: privacy, Slogan: profile.RoomName, Password: profile.RoomPassword,
+		Tips: encoding.RoomTips{
+			LevelID: levelID, GameType: profile.GameType, ConstantTestString: "test",
+			ProtocolID: info.ProtocolID, GameVersion: profile.RoomGameVersion,
+		},
+		MinLevel: profile.MinLevel,
+		PvP:      profile.AllowPvP, PlayerAuth: profile.EffectivePlayerAuth(),
+		EnableWebRTC: true, OwnerPing: 3, PerfLv: 1,
+	}
 }

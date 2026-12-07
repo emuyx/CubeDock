@@ -277,3 +277,59 @@ func TestRoomTagsAcceptLegacyBase64AndMarshalAsArray(t *testing.T) {
 		t.Fatalf("array tags = %v", arrayProfile.RoomTags)
 	}
 }
+
+func TestPlayerAuthGameTypeAndReadyInterval(t *testing.T) {
+	profile := DefaultProfile()
+	if got := profile.EffectivePlayerAuth(); got != 1 {
+		t.Fatalf("default player auth = %d, want 1", got)
+	}
+	var legacy Profile
+	if err := json.Unmarshal([]byte(`{"id":"legacy","name":"旧方案","connection_mode":"proxy","upstream":"127.0.0.1:19132","limbo_upstream":"127.0.0.1:19133","lobby_protocol_id":43,"room_name":"x","room_game_version":"1.21.130.0","max_players":10,"retry_seconds":10}`), &legacy); err != nil {
+		t.Fatal(err)
+	}
+	if got := legacy.EffectivePlayerAuth(); got != 1 {
+		t.Fatalf("legacy player auth = %d, want 1", got)
+	}
+	visitor := uint32(0)
+	legacy.PlayerAuth = &visitor
+	if got := legacy.EffectivePlayerAuth(); got != 0 {
+		t.Fatalf("explicit visitor auth = %d, want 0", got)
+	}
+
+	invalidAuth := Profile{ID: "p", Name: "P", ConnectionMode: ConnectionProxy, Upstream: "127.0.0.1:19132", LimboUpstream: "127.0.0.1:19133", LobbyProtocolID: 43, RoomName: "x", RoomGameVersion: "1.21.130.0", MaxPlayers: 10, RetrySeconds: 10, PlayerAuth: uint32Pointer(3)}
+	if err := invalidAuth.Validate(); err == nil {
+		t.Fatal("player_auth 3 accepted")
+	}
+	invalidGame := invalidAuth
+	invalidGame.PlayerAuth = nil
+	invalidGame.GameType = 3
+	if err := invalidGame.Validate(); err == nil {
+		t.Fatal("game_type 3 accepted")
+	}
+	invalidReady := invalidAuth
+	invalidReady.PlayerAuth = nil
+	invalidReady.ReadyBroadcastSeconds = 301
+	if err := invalidReady.Validate(); err == nil {
+		t.Fatal("ready interval 301 accepted")
+	}
+
+	normalized := Profile{
+		PlayerAuth:            uint32Pointer(9),
+		GameType:              9,
+		ReadyBroadcastSeconds: 999,
+		RoomTags:              RoomTags{1, 2, 3},
+	}
+	normalized.Normalize(0)
+	if normalized.PlayerAuth == nil || *normalized.PlayerAuth != 2 {
+		t.Fatalf("normalized player auth = %v", normalized.PlayerAuth)
+	}
+	if normalized.GameType != 0 {
+		t.Fatalf("normalized game type = %d", normalized.GameType)
+	}
+	if normalized.ReadyBroadcastSeconds != 300 {
+		t.Fatalf("normalized ready interval = %d", normalized.ReadyBroadcastSeconds)
+	}
+	if len(normalized.RoomTags) != 2 {
+		t.Fatalf("normalized tags = %v", normalized.RoomTags)
+	}
+}

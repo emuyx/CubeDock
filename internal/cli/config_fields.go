@@ -90,6 +90,12 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 		return strconv.FormatBool(profile.AllowPvP), nil
 	case "retry_seconds":
 		return strconv.Itoa(profile.RetrySeconds), nil
+	case "player_auth":
+		return strconv.FormatUint(uint64(profile.EffectivePlayerAuth()), 10), nil
+	case "game_type":
+		return strconv.Itoa(int(profile.GameType)), nil
+	case "ready_broadcast_seconds":
+		return strconv.Itoa(profile.ReadyBroadcastSeconds), nil
 	default:
 		return "", fmt.Errorf("未知配置方案字段: %s", field)
 	}
@@ -213,6 +219,10 @@ func setProfileField(profile *config.Profile, field, value string) error {
 	case "room_game_version":
 		profile.RoomGameVersion = strings.TrimSpace(value)
 	case "room_password":
+		value = strings.TrimSpace(value)
+		if value != "" && !isSixDigitPassword(value) {
+			return fmt.Errorf("room_password 应为 6 位数字，留空表示不设密码")
+		}
 		profile.RoomPassword = value
 	case "room_tags":
 		tags, err := parseConfigTags(value)
@@ -256,6 +266,25 @@ func setProfileField(profile *config.Profile, field, value string) error {
 			return fmt.Errorf("retry_seconds: %w", err)
 		}
 		profile.RetrySeconds = seconds
+	case "player_auth":
+		auth, err := parseConfigInt(value, 0, 2)
+		if err != nil {
+			return fmt.Errorf("player_auth: %w", err)
+		}
+		parsed := uint32(auth)
+		profile.PlayerAuth = &parsed
+	case "game_type":
+		gameType, err := parseConfigInt(value, 0, 2)
+		if err != nil {
+			return fmt.Errorf("game_type: %w", err)
+		}
+		profile.GameType = uint8(gameType)
+	case "ready_broadcast_seconds":
+		seconds, err := parseConfigInt(value, 0, 300)
+		if err != nil {
+			return fmt.Errorf("ready_broadcast_seconds: %w", err)
+		}
+		profile.ReadyBroadcastSeconds = seconds
 	default:
 		return fmt.Errorf("未知配置方案字段: %s", field)
 	}
@@ -307,5 +336,20 @@ func parseConfigTags(value string) (config.RoomTags, error) {
 		}
 		tags = append(tags, uint8(parsed))
 	}
+	if len(tags) > 2 {
+		return nil, fmt.Errorf("房间标签最多选择 2 个")
+	}
 	return tags, nil
+}
+
+func isSixDigitPassword(value string) bool {
+	if len(value) != 6 {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }

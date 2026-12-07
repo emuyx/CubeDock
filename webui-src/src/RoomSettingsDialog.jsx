@@ -11,6 +11,7 @@ import {
   DialogTitle,
   FormControlLabel,
   IconButton,
+  MenuItem,
   Switch,
   TextField,
   Tooltip,
@@ -24,10 +25,12 @@ import { MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from 
 export default function RoomSettingsDialog({ open, index, account, profile, settings, onClose, onSaved }) {
   const [roomName, setRoomName] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
+  const [initialPassword, setInitialPassword] = useState('');
   const [tags, setTags] = useState([]);
   const [minLevel, setMinLevel] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(10);
   const [friendsOnly, setFriendsOnly] = useState(false);
+  const [playerAuth, setPlayerAuth] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,10 +40,12 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
     if (!open || !source) return;
     setRoomName(source.room_name || '');
     setRoomPassword(source.room_password || '');
+    setInitialPassword(source.room_password || '');
     setTags(Array.isArray(source.room_tags) ? source.room_tags.map(Number) : []);
     setMinLevel(source.min_level ?? 0);
     setMaxPlayers(source.max_players ?? 10);
     setFriendsOnly(!!source.friends_only);
+    setPlayerAuth(source.player_auth ?? profile?.player_auth ?? 1);
     setError('');
     // Only seed the form when it opens. The dashboard refreshes the profile
     // object every few seconds; depending on `profile` here would overwrite
@@ -59,8 +64,17 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
   const save = async () => {
     if (index === null || index === undefined) return;
     const players = Number(maxPlayers);
-    if (!Number.isInteger(players) || players < 1 || players > 255) {
-      setError('房间人数需在 1–255 之间');
+    if (!Number.isInteger(players) || players < 2 || players > 10) {
+      setError('房间总人数（含 CubeDock）需在 2–10 之间');
+      return;
+    }
+    const level = Number(minLevel) || 0;
+    if (!Number.isInteger(level) || level < 0 || level > 50) {
+      setError('准入等级需在 0–50 之间');
+      return;
+    }
+    if (roomPassword !== initialPassword && roomPassword && !/^\d{6}$/.test(roomPassword)) {
+      setError('房间密码应为 6 位数字，留空表示不设密码');
       return;
     }
     setSaving(true);
@@ -72,9 +86,10 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
           room_name: roomName,
           room_password: roomPassword,
           room_tags: tags,
-          min_level: Number(minLevel) || 0,
+          min_level: level,
           max_players: players,
           friends_only: friendsOnly,
+          player_auth: Number(playerAuth),
         },
         account,
       );
@@ -128,8 +143,10 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
             label="房间密码"
             type="password"
             value={roomPassword}
-            onChange={event => setRoomPassword(event.target.value)}
+            onChange={event => setRoomPassword(event.target.value.replace(/\D/g, '').slice(0, 6))}
             helperText="留空表示不设密码；官方为 6 位数字"
+            autoComplete="off"
+            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6, pattern: '[0-9]*' } }}
             fullWidth
           />
           <Box>
@@ -151,11 +168,11 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
           </Box>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
-              label="最大人数"
+              label="最大人数（含 CubeDock）"
               type="number"
               value={maxPlayers}
               onChange={event => setMaxPlayers(event.target.value)}
-              slotProps={{ htmlInput: { min: 1, max: 255 } }}
+              slotProps={{ htmlInput: { min: 2, max: 10 } }}
               fullWidth
             />
             <TextField
@@ -171,6 +188,18 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
             control={<Switch checked={friendsOnly} onChange={event => setFriendsOnly(event.target.checked)} />}
             label="仅好友可见"
           />
+          <TextField
+            select
+            label="默认成员权限"
+            value={String(playerAuth)}
+            onChange={event => setPlayerAuth(Number(event.target.value))}
+            helperText="写入大厅房间字段；实际权限仍由后端服务器决定"
+            fullWidth
+          >
+            <MenuItem value="0">访客</MenuItem>
+            <MenuItem value="1">成员（默认）</MenuItem>
+            <MenuItem value="2">管理员</MenuItem>
+          </TextField>
           <Box>
             <FormControlLabel
               control={<Switch checked={!!profile?.allow_pvp} disabled />}

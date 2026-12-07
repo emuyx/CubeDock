@@ -845,8 +845,11 @@ func (s *roomSupervisor) keepSessionFresh(ctx context.Context, creds netease.Cre
 // online. Every node uses the same interval: the lobby only marks a room
 // joinable after a recent broadcast and does not retain that state for clients
 // that join later.
-func readyBroadcastInterval(cfg config.Config) time.Duration {
-	seconds := cfg.ReadyBroadcastSeconds
+func readyBroadcastInterval(profile config.Profile, cfg config.Config) time.Duration {
+	seconds := profile.ReadyBroadcastSeconds
+	if seconds < 1 {
+		seconds = cfg.ReadyBroadcastSeconds
+	}
 	if seconds < 1 {
 		seconds = config.DefaultReadyBroadcastSeconds
 	}
@@ -1016,12 +1019,18 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	// announced once; keep re-announcing while the room stays online so a
 	// client that leaves and rejoins does not wait for a long stale window.
 	cfg := s.manager.Config()
-	readyInterval := readyBroadcastInterval(cfg)
+	readyInterval := readyBroadcastInterval(profile, cfg)
+	s.manager.updateRoom(index, func(status *RoomStatus) {
+		status.TransferNodeID = info.TransferNodeID
+		status.TransferNodeType = info.TransferNodeType
+		status.TransferNodeStatus = info.TransferNodeStatus
+		status.ReadyBroadcastSeconds = int(readyInterval.Seconds())
+	})
 	if ready, ok := host.(interface {
 		BroadcastReadyInfo() (room.ReadyInfo, error)
 	}); ok {
-		rl.debug(fmt.Sprintf("启用周期 SAY_READY：间隔 %.0f 秒（模式=%s，配置=%d 秒）",
-			readyInterval.Seconds(), profile.ConnectionMode, cfg.ReadyBroadcastSeconds))
+		rl.debug(fmt.Sprintf("启用周期 SAY_READY：间隔 %.0f 秒（模式=%s，方案=%d 秒，全局=%d 秒）",
+			readyInterval.Seconds(), profile.ConnectionMode, profile.ReadyBroadcastSeconds, cfg.ReadyBroadcastSeconds))
 		go func() {
 			ticker := time.NewTicker(readyInterval)
 			defer ticker.Stop()

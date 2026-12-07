@@ -31,6 +31,9 @@ export function newProfile(index, profiles = []) {
     friends_only: false,
     auto_accept_friends: true,
     allow_pvp: true,
+    player_auth: 1,
+    game_type: 0,
+    ready_broadcast_seconds: 0,
     retry_seconds: 10,
   };
 }

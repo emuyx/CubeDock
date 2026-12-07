@@ -203,7 +203,7 @@ export default function SettingsForm({ status, onChanged }) {
                 disabled={running}
                 slotProps={{ htmlInput: { min: 1, max: 300 } }}
                 sx={{ maxWidth: 220 }}
-                helperText="默认 2 秒。房间靠周期广播保持可加入；退出后重进最多等待一个间隔。改动需先停止所有房间。"
+                helperText="默认 2 秒。房间靠周期广播保持可加入；退出后重进最多等待一个间隔。方案可在「配置方案 → 高级」单独覆盖。改动需先停止所有房间。"
               />
             </Box>
             <Typography variant="caption" color="text.secondary">

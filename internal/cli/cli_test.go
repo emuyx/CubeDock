@@ -551,6 +551,40 @@ func TestConfigGetSetField(t *testing.T) {
 		t.Fatalf("unexpected proxy_protocol_v2: %#v", profile)
 	}
 
+	run("config", "get", "profiles.default.player_auth")
+	if strings.TrimSpace(out.String()) != "1" {
+		t.Fatalf("unexpected player_auth: %q", out.String())
+	}
+	run("config", "set", "profiles.default.player_auth", "2")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["player_auth"].(float64) != 2 {
+		t.Fatalf("unexpected player_auth: %#v", profile)
+	}
+	run("config", "get", "profiles.default.game_type")
+	if strings.TrimSpace(out.String()) != "0" {
+		t.Fatalf("unexpected game_type: %q", out.String())
+	}
+	run("config", "set", "profiles.default.game_type", "1")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["game_type"].(float64) != 1 {
+		t.Fatalf("unexpected game_type: %#v", profile)
+	}
+	run("config", "get", "profiles.default.ready_broadcast_seconds")
+	if strings.TrimSpace(out.String()) != "0" {
+		t.Fatalf("unexpected profile ready_broadcast_seconds: %q", out.String())
+	}
+	run("config", "set", "profiles.default.ready_broadcast_seconds", "5")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["ready_broadcast_seconds"].(float64) != 5 {
+		t.Fatalf("unexpected profile ready_broadcast_seconds: %#v", profile)
+	}
+
 	run("config", "set", "keep_alive", "false")
 	cfg = state.configBody["config"].(map[string]any)
 	if cfg["keep_alive"] != false {
@@ -589,6 +623,11 @@ func TestConfigSetValidation(t *testing.T) {
 		{"config", "set", "ready_broadcast_seconds", "301"},
 		{"config", "set", "ready_broadcast_seconds", "-1"},
 		{"config", "set", "profiles.default.max_players", "99"},
+		{"config", "set", "profiles.default.player_auth", "3"},
+		{"config", "set", "profiles.default.game_type", "3"},
+		{"config", "set", "profiles.default.ready_broadcast_seconds", "301"},
+		{"config", "set", "profiles.default.room_password", "12345"},
+		{"config", "set", "profiles.default.room_tags", "1,2,3"},
 		{"config", "set", "profiles.missing.room_name", "x"},
 	}
 	for _, args := range cases {

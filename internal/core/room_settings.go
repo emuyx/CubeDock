@@ -21,6 +21,9 @@ type RoomSettings struct {
 	MinLevel     uint32  `json:"min_level"`
 	MaxPlayers   int     `json:"max_players"`
 	FriendsOnly  bool    `json:"friends_only"`
+	// PlayerAuth is the default member permission: 0 visitor, 1 member,
+	// 2 admin. Nil keeps the room's current value.
+	PlayerAuth *uint32 `json:"player_auth,omitempty"`
 	// AllowPvP is accepted for compatibility with consoles built before the
 	// PvP semantics fix, but it is intentionally ignored: TanLobby's online
 	// edit packet has no PvP field.
@@ -43,11 +46,14 @@ type roomSettingsHost interface {
 // the room to fall back to the configured values.
 func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings RoomSettings) (uint64, error) {
 	settings.RoomName = strings.TrimSpace(settings.RoomName)
-	if settings.MaxPlayers < 1 || settings.MaxPlayers > 255 {
-		return m.ConfigRevision(), fmt.Errorf("房间人数需在 1–255 之间")
+	if settings.MaxPlayers < 2 || settings.MaxPlayers > 10 {
+		return m.ConfigRevision(), fmt.Errorf("房间总人数（含 CubeDock）需在 2–10 之间")
 	}
 	if len(settings.RoomTags) > 2 {
 		return m.ConfigRevision(), fmt.Errorf("房间标签最多 2 个")
+	}
+	if settings.PlayerAuth != nil && *settings.PlayerAuth > 2 {
+		return m.ConfigRevision(), fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
 	}
 
 	host := m.rooms
@@ -66,7 +72,18 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		return m.config.Revision(), fmt.Errorf("房间未运行，无法在线修改")
 	}
 	currentPassword := runtime.profile.RoomPassword
+	currentPlayerAuth := runtime.profile.EffectivePlayerAuth()
+	currentTags := append([]uint8(nil), runtime.profile.RoomTags...)
 	m.mu.Unlock()
+
+	passwordChanged := settings.RoomPassword != currentPassword
+	if passwordChanged && settings.RoomPassword != "" && !isSixDigitPassword(settings.RoomPassword) {
+		return m.ConfigRevision(), fmt.Errorf("房间密码应为 6 位数字，留空表示不设密码")
+	}
+	playerAuth := currentPlayerAuth
+	if settings.PlayerAuth != nil {
+		playerAuth = *settings.PlayerAuth
+	}
 
 	target, ok := roomHost.(roomSettingsHost)
 	if !ok {
@@ -77,21 +94,30 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		privacy = 1
 	}
 	tags := append([]uint8(nil), settings.RoomTags...)
+	tagsChanged := !equalRoomTags(currentTags, tags)
+	if tagsChanged && len(tags) == 0 {
+		return m.ConfigRevision(), fmt.Errorf("在线清空房间标签不受支持，请停止房间后修改配置方案")
+	}
 
 	applyCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	// Apply tags first: TanLobby rejects an empty tag list, and applying it
+	// before the other fields keeps a failed tag update from leaving a
+	// partially-applied room change.
+	if tagsChanged {
+		if err := target.SetTags(applyCtx, tags); err != nil {
+			return m.ConfigRevision(), err
+		}
+	}
 	if err := target.ChangeRoomInfo(applyCtx, room.RoomSettings{
 		Privacy:        privacy,
 		MaxCount:       uint8(settings.MaxPlayers),
-		ChangePassword: settings.RoomPassword != currentPassword,
+		ChangePassword: passwordChanged,
 		NewPassword:    settings.RoomPassword,
 		Slogan:         settings.RoomName,
 		MinLevel:       settings.MinLevel,
-		PlayerAuth:     1,
+		PlayerAuth:     playerAuth,
 	}); err != nil {
-		return m.ConfigRevision(), err
-	}
-	if err := target.SetTags(applyCtx, tags); err != nil {
 		return m.ConfigRevision(), err
 	}
 
@@ -104,6 +130,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		current.profile.MinLevel = settings.MinLevel
 		current.profile.MaxPlayers = settings.MaxPlayers
 		current.profile.FriendsOnly = settings.FriendsOnly
+		current.profile.PlayerAuth = &playerAuth
 		// PvP is a creation-time marker (TanCreateRoomRequest.PvP) and is not
 		// part of CHANGE_ROOMINFO, so it deliberately keeps the profile value.
 	}
@@ -120,4 +147,28 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	m.emit("房间", fmt.Sprintf("房间 %d 已临时更新设置（人数 %d，标签 %d 个；停止房间后恢复配置方案）",
 		index+1, settings.MaxPlayers, len(tags)))
 	return revision, nil
+}
+
+func equalRoomTags(a, b []uint8) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for index := range a {
+		if a[index] != b[index] {
+			return false
+		}
+	}
+	return true
+}
+
+func isSixDigitPassword(value string) bool {
+	if len(value) != 6 {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }

@@ -599,6 +599,35 @@ export default function ProfilesPanel({ status, active }) {
                       </Typography>
                     </Box>
 
+                    <Box sx={{ ...grid, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
+                      <TextField
+                        select
+                        label="默认成员权限"
+                        value={String(profile.player_auth ?? 1)}
+                        onChange={event => updateProfile(profile.id, 'player_auth', Number(event.target.value))}
+                        disabled={running}
+                        fullWidth
+                        helperText="写入大厅房间字段；实际权限仍由后端服务器决定"
+                      >
+                        <MenuItem value="0">访客</MenuItem>
+                        <MenuItem value="1">成员（默认）</MenuItem>
+                        <MenuItem value="2">管理员</MenuItem>
+                      </TextField>
+                      <TextField
+                        select
+                        label="游戏模式（大厅标记）"
+                        value={String(profile.game_type ?? 0)}
+                        onChange={event => updateProfile(profile.id, 'game_type', Number(event.target.value))}
+                        disabled={running}
+                        fullWidth
+                        helperText="创建房间时写入；实际游戏规则由后端服务器决定"
+                      >
+                        <MenuItem value="0">生存</MenuItem>
+                        <MenuItem value="1">创造</MenuItem>
+                        <MenuItem value="2">冒险</MenuItem>
+                      </TextField>
+                    </Box>
+
                     <Box sx={{ display: 'grid', gap: 2.4, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
                       <Box>
                         <Stack direction="row" justifyContent="space-between" alignItems="baseline">
@@ -706,7 +735,7 @@ export default function ProfilesPanel({ status, active }) {
                         <HelpTip title="只影响网易房间的 PvP 标记；实际 PvP 规则由后端服务器/存档决定。" />
                       </Stack>
                       <Typography variant="caption" color="text.secondary" display="block">
-                        实际 PvP、默认权限、游戏模式、定位栏等由后端服务器或存档决定，CubeDock 不控制。
+                        PvP、默认权限、游戏模式是写入网易大厅的标记；实际规则仍由后端服务器或存档决定。
                       </Typography>
                     </Box>
 
@@ -754,6 +783,19 @@ export default function ProfilesPanel({ status, active }) {
                           fullWidth
                           slotProps={{ htmlInput: { min: 5, max: 300 } }}
                           helperText={<FieldHint help="房间掉线后等待多久重连，默认 10 秒。">5–300 秒</FieldHint>}
+                        />
+                        <NumericField
+                          label="就绪广播间隔（秒）"
+                          value={profile.ready_broadcast_seconds ?? 0}
+                          onValueChange={value => updateProfile(profile.id, 'ready_broadcast_seconds', value)}
+                          disabled={running}
+                          fullWidth
+                          slotProps={{ htmlInput: { min: 0, max: 300 } }}
+                          helperText={
+                            <FieldHint help="0 表示跟随全局设置（默认 2 秒）；高级用户可按方案覆盖。">
+                              0 跟随全局，1–300 秒
+                            </FieldHint>
+                          }
                         />
                       </Box>
                     </Box>

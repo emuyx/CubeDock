@@ -55,6 +55,13 @@ type RoomStatus struct {
 	RetryAt         string `json:"retry_at"`
 	Attempts        int    `json:"attempts"`
 	LastError       string `json:"last_error"`
+	// Transfer-node diagnostics for this room instance.
+	TransferNodeID     int    `json:"transfer_node_id,omitempty"`
+	TransferNodeType   string `json:"transfer_node_type,omitempty"`
+	TransferNodeStatus int    `json:"transfer_node_status,omitempty"`
+	// ReadyBroadcastSeconds is the effective SAY_READY interval (profile
+	// override or global default).
+	ReadyBroadcastSeconds int `json:"ready_broadcast_seconds,omitempty"`
 	// OwnerPing / PerfLv mirror the levels last reported to the transfer node
 	// for the official lobby card. 0 means no report has been sent yet.
 	OwnerPing uint8 `json:"owner_ping,omitempty"`

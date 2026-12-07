@@ -112,6 +112,25 @@ type Profile struct {
 	AutoAcceptFriends  bool     `json:"auto_accept_friends"`
 	AllowPvP           bool     `json:"allow_pvp"`
 	RetrySeconds       int      `json:"retry_seconds"`
+	// PlayerAuth is the room's default member permission: 0 visitor,
+	// 1 member, 2 admin. Nil keeps the verified default (1) for configs
+	// written before this field existed.
+	PlayerAuth *uint32 `json:"player_auth,omitempty"`
+	// GameType is the lobby game-mode marker: 0 survival, 1 creative,
+	// 2 adventure. TanLobby only accepts it when the room is created.
+	GameType uint8 `json:"game_type,omitempty"`
+	// ReadyBroadcastSeconds overrides the installation-wide SAY_READY
+	// interval for this profile. 0 inherits the global setting.
+	ReadyBroadcastSeconds int `json:"ready_broadcast_seconds,omitempty"`
+}
+
+// EffectivePlayerAuth returns the default member permission, preserving the
+// pre-field behaviour (1) when the profile does not set it.
+func (p Profile) EffectivePlayerAuth() uint32 {
+	if p.PlayerAuth == nil {
+		return 1
+	}
+	return *p.PlayerAuth
 }
 
 // Config is the persisted non-secret configuration. Account credentials and
@@ -148,6 +167,8 @@ func (c Config) KeepOnlineEnabled() bool {
 
 func boolPointer(value bool) *bool { return &value }
 
+func uint32Pointer(value uint32) *uint32 { return &value }
+
 // DefaultProfile returns the profile used by a fresh installation.
 func DefaultProfile() Profile {
 	return Profile{
@@ -167,6 +188,7 @@ func DefaultProfile() Profile {
 		AutoAcceptFriends:  true,
 		AllowPvP:           true,
 		RetrySeconds:       10,
+		PlayerAuth:         uint32Pointer(1),
 	}
 }
 
@@ -229,6 +251,28 @@ func (p *Profile) Normalize(index int) bool {
 	}
 	if p.RetrySeconds == 0 {
 		p.RetrySeconds = 10
+		changed = true
+	}
+	// The official room UI allows at most two tags; older builds accepted
+	// three and could not display the third.
+	if len(p.RoomTags) > 2 {
+		p.RoomTags = p.RoomTags[:2]
+		changed = true
+	}
+	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
+		p.PlayerAuth = uint32Pointer(2)
+		changed = true
+	}
+	if p.GameType > 2 {
+		p.GameType = 0
+		changed = true
+	}
+	if p.ReadyBroadcastSeconds < 0 {
+		p.ReadyBroadcastSeconds = 0
+		changed = true
+	}
+	if p.ReadyBroadcastSeconds > 300 {
+		p.ReadyBroadcastSeconds = 300
 		changed = true
 	}
 	if strings.TrimSpace(p.LimboFormTitle) == "" {
@@ -323,8 +367,8 @@ func (p Profile) Validate() error {
 	if len(p.RoomPassword) > 64 {
 		return fmt.Errorf("房间密码过长")
 	}
-	if len(p.RoomTags) > 3 {
-		return fmt.Errorf("房间标签最多选择 3 个")
+	if len(p.RoomTags) > 2 {
+		return fmt.Errorf("房间标签最多选择 2 个")
 	}
 	seenTags := make(map[uint8]bool, len(p.RoomTags))
 	for _, tag := range p.RoomTags {
@@ -338,6 +382,15 @@ func (p Profile) Validate() error {
 	}
 	if p.MinLevel > 1000 {
 		return fmt.Errorf("准入等级必须在 0–1000 之间")
+	}
+	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
+		return fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
+	}
+	if p.GameType > 2 {
+		return fmt.Errorf("游戏模式必须为 0（生存）、1（创造）或 2（冒险）")
+	}
+	if p.ReadyBroadcastSeconds < 0 || p.ReadyBroadcastSeconds > 300 {
+		return fmt.Errorf("就绪广播间隔必须为 0（跟随全局）或 1–300 秒")
 	}
 	if len([]rune(p.LimboFormTitle)) > 64 {
 		return fmt.Errorf("转服表单标题最多 64 字")
