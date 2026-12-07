@@ -33,6 +33,8 @@ func getConfigField(cfg config.Config, path string) (string, error) {
 		return strconv.FormatBool(cfg.KeepOnlineEnabled()), nil
 	case "transfer_status_filter":
 		return strconv.FormatBool(cfg.TransferStatusFilter), nil
+	case "ready_broadcast_seconds":
+		return strconv.Itoa(cfg.ReadyBroadcastSeconds), nil
 	case "limbo_path":
 		return cfg.LimboPath, nil
 	default:
@@ -152,6 +154,12 @@ func setConfigField(cfg *config.Config, path, value string) error {
 			return fmt.Errorf("transfer_status_filter: %w", err)
 		}
 		cfg.TransferStatusFilter = parsed
+	case "ready_broadcast_seconds":
+		seconds, err := parseConfigInt(value, 1, 300)
+		if err != nil {
+			return fmt.Errorf("ready_broadcast_seconds: %w", err)
+		}
+		cfg.ReadyBroadcastSeconds = seconds
 	case "limbo_path":
 		cfg.LimboPath = value
 	default:

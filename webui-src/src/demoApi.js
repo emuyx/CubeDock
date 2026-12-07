@@ -55,6 +55,7 @@ const state = {
     debug: false,
     keep_alive: true,
     keep_alive_minutes: 30,
+    ready_broadcast_seconds: 2,
   },
   accounts: [
     {

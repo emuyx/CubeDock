@@ -58,18 +58,16 @@ func Open(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace
 		return nil, ctx.Err()
 	}
 
-	// status==3 transfer nodes keep the lobby room marked "host not started"
-	// until the owner broadcasts SAY_READY. The official client does this when
-	// its game server starts; CubeDock's listener is already up here, so
-	// announce once before returning. dockerB/status!=3 nodes keep the
-	// previous on-new-guest behavior.
-	if info.TransferNodeStatus == 3 {
-		if err := host.notifyReady(); err != nil {
-			return nil, fmt.Errorf("广播服务器就绪失败: %w", err)
-		}
-		if trace != nil {
-			trace("已在开房后广播服务器就绪（status=3 节点）")
-		}
+	// The lobby only marks the room joinable after the owner broadcasts
+	// SAY_READY. CubeDock's listener is already up here, so announce once before
+	// returning; the supervisor keeps re-announcing while the room stays
+	// online. This applies to every transfer node: the old status==3 special
+	// case was an incorrect attribution of the join window.
+	if err := host.notifyReady(); err != nil {
+		return nil, fmt.Errorf("广播服务器就绪失败: %w", err)
+	}
+	if trace != nil {
+		trace("已在开房后广播服务器就绪")
 	}
 
 	opened = true

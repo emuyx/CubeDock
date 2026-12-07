@@ -23,6 +23,29 @@ import { FieldHint } from './HelpTip.jsx';
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
+// NumericField keeps the raw text while editing so clearing the last digit does
+// not immediately snap back to a parsed value, and only writes finite numbers
+// into the shared config draft.
+function NumericField({ value, onValueChange, ...props }) {
+  const [draft, setDraft] = useState(null);
+  const display = draft ?? String(value ?? '');
+  return (
+    <TextField
+      {...props}
+      type="number"
+      value={display}
+      onChange={event => {
+        const raw = event.target.value;
+        setDraft(raw);
+        if (raw === '') return;
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) onValueChange(parsed);
+      }}
+      onBlur={() => setDraft(null)}
+    />
+  );
+}
+
 export default function SettingsForm({ status, onChanged }) {
   const appMode = isAppMode();
   const notify = useToast();
@@ -168,11 +191,10 @@ export default function SettingsForm({ status, onChanged }) {
                 }
                 label="空闲账号保活"
               />
-              <TextField
+              <NumericField
                 label="保活间隔（分钟）"
-                type="number"
                 value={form.keep_alive_minutes ?? 30}
-                onChange={event => update('keep_alive_minutes', Number(event.target.value))}
+                onValueChange={value => update('keep_alive_minutes', value)}
                 disabled={running || !form.keep_alive}
                 slotProps={{ htmlInput: { min: 5, max: 1440 } }}
                 sx={{ maxWidth: 220, mt: 1, ml: { xs: 0, sm: 6 } }}
@@ -194,6 +216,17 @@ export default function SettingsForm({ status, onChanged }) {
                 实验开关，默认关闭。开启后只在已验证的 dockerB 节点内优先选择 status=3；没有 dockerB status=3 时保持
                 dockerB。真实测试中 其他类型的 status=3 节点会出现“房主还未开始游戏”，暂不选用。
               </Typography>
+            </Box>
+            <Box>
+              <NumericField
+                label="就绪广播间隔（秒）"
+                value={form.ready_broadcast_seconds ?? 2}
+                onValueChange={value => update('ready_broadcast_seconds', value)}
+                disabled={running}
+                slotProps={{ htmlInput: { min: 1, max: 300 } }}
+                sx={{ maxWidth: 220 }}
+                helperText="默认 2 秒。房间靠周期广播保持可加入；退出后重进最多等待一个间隔。改动需先停止所有房间。"
+              />
             </Box>
             <Typography variant="caption" color="text.secondary">
               Debug 详细日志在「控制台」页即时开关。

@@ -178,6 +178,10 @@ func run() error {
 
 	console.Banner(os.Stdout, version, commit)
 	console.URLs(os.Stdout, cfg.WebPort, addresses)
+	// Keep a machine-readable startup line in the log file. It makes user
+	// reports identify the version/platform/data directory without guessing.
+	eng.Record("系统", fmt.Sprintf("CubeDock %s（%s/%s，提交 %s）；数据目录 %s；控制台端口 %d",
+		version, runtime.GOOS, runtime.GOARCH, commit, dir, cfg.WebPort))
 	fmt.Println("管理员账号：", admin.Username())
 	if admin.NeedsSetup() {
 		fmt.Println("启动时管理员账户尚未创建：请打开控制台，按页面提示设置账号和密码（创建后无需重启）。")

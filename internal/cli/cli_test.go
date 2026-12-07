@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -68,8 +69,9 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 			Players:        2,
 			ConfigRevision: 7,
 			Config: config.Config{
-				WebPort:  18321,
-				Profiles: []config.Profile{config.DefaultProfile()},
+				WebPort:               18321,
+				ReadyBroadcastSeconds: config.DefaultReadyBroadcastSeconds,
+				Profiles:              []config.Profile{config.DefaultProfile()},
 			},
 			Accounts: []core.AccountStatus{{
 				Index: 0, Email: "player@example.com", Name: "Player", UID: "42",
@@ -543,6 +545,16 @@ func TestConfigGetSetField(t *testing.T) {
 		t.Fatalf("unexpected keep_alive: %#v", cfg["keep_alive"])
 	}
 
+	run("config", "get", "ready_broadcast_seconds")
+	if strings.TrimSpace(out.String()) != strconv.Itoa(config.DefaultReadyBroadcastSeconds) {
+		t.Fatalf("unexpected ready_broadcast_seconds: %q", out.String())
+	}
+	run("config", "set", "ready_broadcast_seconds", "10")
+	cfg = state.configBody["config"].(map[string]any)
+	if cfg["ready_broadcast_seconds"].(float64) != 10 {
+		t.Fatalf("unexpected ready_broadcast_seconds: %#v", cfg["ready_broadcast_seconds"])
+	}
+
 	run("config", "set", "profiles.default.room_tags", "1,3")
 	cfg = state.configBody["config"].(map[string]any)
 	profiles = cfg["profiles"].([]any)
@@ -561,6 +573,9 @@ func TestConfigSetValidation(t *testing.T) {
 	cases := [][]string{
 		{"config", "set", "web_port", "19000"},
 		{"config", "set", "nope", "1"},
+		{"config", "set", "ready_broadcast_seconds", "0"},
+		{"config", "set", "ready_broadcast_seconds", "301"},
+		{"config", "set", "ready_broadcast_seconds", "-1"},
 		{"config", "set", "profiles.default.max_players", "99"},
 		{"config", "set", "profiles.missing.room_name", "x"},
 	}

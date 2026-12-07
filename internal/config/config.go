@@ -34,6 +34,11 @@ const (
 	DefaultProfileName = "默认配置"
 
 	maxProfiles = 32
+
+	// DefaultReadyBroadcastSeconds is the SAY_READY re-announce interval. The
+	// lobby does not retain room readiness, so a newly joined client has to
+	// wait for the next broadcast; 2s was verified on a real client.
+	DefaultReadyBroadcastSeconds = 2
 )
 
 var profileIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -122,6 +127,13 @@ type Config struct {
 	// a TanLobby transfer node. It is opt-in because the existing dockerB
 	// preference is the real-device verified behavior.
 	TransferStatusFilter bool `json:"transfer_status_filter,omitempty"`
+	// ReadyBroadcastSeconds is how often the owner re-announces server
+	// readiness (SAY_READY) while a room is online. The lobby only shows a room
+	// as joinable after a recent SAY_READY and does not retain that state for
+	// clients that join later, so every node uses the same short interval.
+	// Real-device testing showed 2 seconds keeps the join button responsive;
+	// 1–300 is configurable for debugging.
+	ReadyBroadcastSeconds int `json:"ready_broadcast_seconds,omitempty"`
 }
 
 // KeepOnlineEnabled reports whether the chat/presence connection should stay
@@ -157,11 +169,12 @@ func DefaultProfile() Profile {
 // Defaults returns a usable configuration for a fresh data directory.
 func Defaults() Config {
 	return Config{
-		Profiles:         []Profile{DefaultProfile()},
-		WebPort:          18321,
-		KeepAlive:        true,
-		KeepAliveMinutes: 30,
-		KeepOnline:       boolPointer(true),
+		Profiles:              []Profile{DefaultProfile()},
+		WebPort:               18321,
+		KeepAlive:             true,
+		KeepAliveMinutes:      30,
+		KeepOnline:            boolPointer(true),
+		ReadyBroadcastSeconds: DefaultReadyBroadcastSeconds,
 	}
 }
 
@@ -251,6 +264,14 @@ func (c *Config) Normalize() bool {
 	}
 	if c.KeepAliveMinutes > 1440 {
 		c.KeepAliveMinutes = 1440
+		changed = true
+	}
+	if c.ReadyBroadcastSeconds <= 0 {
+		c.ReadyBroadcastSeconds = DefaultReadyBroadcastSeconds
+		changed = true
+	}
+	if c.ReadyBroadcastSeconds > 300 {
+		c.ReadyBroadcastSeconds = 300
 		changed = true
 	}
 	return changed
@@ -387,6 +408,9 @@ func (c Config) Validate() error {
 	}
 	if c.WebPort < 1024 || c.WebPort > 65535 {
 		return fmt.Errorf("控制台端口必须为 1024–65535")
+	}
+	if c.ReadyBroadcastSeconds < 1 || c.ReadyBroadcastSeconds > 300 {
+		return fmt.Errorf("就绪广播间隔必须为 1–300 秒")
 	}
 	return nil
 }

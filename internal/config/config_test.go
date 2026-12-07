@@ -163,6 +163,34 @@ func TestValidateRejectsUnsafeValues(t *testing.T) {
 	}
 }
 
+func TestReadyBroadcastSecondsDefaultsAndValidation(t *testing.T) {
+	cfg := Defaults()
+	if cfg.ReadyBroadcastSeconds != DefaultReadyBroadcastSeconds {
+		t.Fatalf("default = %d, want %d", cfg.ReadyBroadcastSeconds, DefaultReadyBroadcastSeconds)
+	}
+	for _, seconds := range []int{1, 2, 10, 300} {
+		cfg.ReadyBroadcastSeconds = seconds
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("ready_broadcast_seconds=%d rejected: %v", seconds, err)
+		}
+	}
+	for _, seconds := range []int{0, -1, 301} {
+		cfg.ReadyBroadcastSeconds = seconds
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("ready_broadcast_seconds=%d accepted", seconds)
+		}
+	}
+
+	cfg.ReadyBroadcastSeconds = 0
+	if !cfg.Normalize() || cfg.ReadyBroadcastSeconds != DefaultReadyBroadcastSeconds {
+		t.Fatalf("zero was not normalised: %+v", cfg.ReadyBroadcastSeconds)
+	}
+	cfg.ReadyBroadcastSeconds = 999
+	if !cfg.Normalize() || cfg.ReadyBroadcastSeconds != 300 {
+		t.Fatalf("oversize was not clamped: %+v", cfg.ReadyBroadcastSeconds)
+	}
+}
+
 func TestValidateRejectsDuplicateProfiles(t *testing.T) {
 	second := DefaultProfile()
 	second.ID = "second"
@@ -171,7 +199,7 @@ func TestValidateRejectsDuplicateProfiles(t *testing.T) {
 	second.LimboUpstream = "127.0.0.1:19135"
 
 	for name, change := range map[string]func(*Config){
-		"id": func(c *Config) { c.Profiles[1].ID = c.Profiles[0].ID },
+		"id":   func(c *Config) { c.Profiles[1].ID = c.Profiles[0].ID },
 		"name": func(c *Config) { c.Profiles[1].Name = c.Profiles[0].Name },
 		"limbo port": func(c *Config) {
 			c.Profiles[0].ConnectionMode = ConnectionTransfer

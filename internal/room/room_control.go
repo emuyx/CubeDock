@@ -79,6 +79,9 @@ func (h *Host) controlLoop() {
 			}
 			h.ready.start(event.PlayerID, event.NetherNetID)
 		case *packet.TanLeaveRoomResponse:
+			if h.trace != nil {
+				h.trace(fmt.Sprintf("玩家离开房间：TanLobby PlayerID=%d", event.PlayerID))
+			}
 			h.removeGuest(event.PlayerID)
 			h.ready.stopPlayer(event.PlayerID)
 		case *packet.TanSetTagListResponse:
@@ -113,18 +116,58 @@ func (h *Host) fail(err error) {
 	h.Close()
 }
 
-func (h *Host) notifyReady() error {
-	return h.send(&packet.TanNotifyServerReady{
+// ReadyInfo is the payload CubeDock announces in SAY_READY. It is exposed so
+// supervisors can write the exact fields into debug logs; the wire fields
+// themselves are unchanged.
+type ReadyInfo struct {
+	ServerAddress         string
+	ServerRaknetGUID      string
+	RTCRoomID             string
+	NetherNetID           string
+	WebRTCCompressEnabled bool
+}
+
+func (i ReadyInfo) String() string {
+	return fmt.Sprintf("address=%q raknet_guid=%q rtc_room=%q nethernet=%s webrtc_compress=%t",
+		i.ServerAddress, i.ServerRaknetGUID, i.RTCRoomID, i.NetherNetID, i.WebRTCCompressEnabled)
+}
+
+func (h *Host) readyInfo() ReadyInfo {
+	return ReadyInfo{
 		ServerAddress:         "127.0.0.1|19132",
 		NetherNetID:           strconv.FormatUint(h.networkID, 10),
 		WebRTCCompressEnabled: true,
+	}
+}
+
+func (h *Host) sendReady(info ReadyInfo) error {
+	if h.trace != nil {
+		h.trace("发送 SAY_READY：" + info.String())
+	}
+	return h.send(&packet.TanNotifyServerReady{
+		ServerAddress:         info.ServerAddress,
+		ServerRaknetGuid:      info.ServerRaknetGUID,
+		RTCRoomID:             info.RTCRoomID,
+		NetherNetID:           info.NetherNetID,
+		WebRTCCompressEnabled: info.WebRTCCompressEnabled,
 	})
 }
 
-// BroadcastReady re-announces server readiness. status==3 transfer nodes do
-// not always deliver NEW_GUEST to the owner, so a periodic broadcast is the
+func (h *Host) notifyReady() error {
+	return h.sendReady(h.readyInfo())
+}
+
+// BroadcastReady re-announces server readiness. Some transfer nodes do not
+// deliver NEW_GUEST to the owner reliably, so a periodic broadcast is the
 // reliable way to let guests inside the room leave the "waiting for host"
 // state.
 func (h *Host) BroadcastReady() error {
 	return h.notifyReady()
+}
+
+// BroadcastReadyInfo re-announces server readiness and returns the announced
+// payload so callers can include it in debug logs.
+func (h *Host) BroadcastReadyInfo() (ReadyInfo, error) {
+	info := h.readyInfo()
+	return info, h.sendReady(info)
 }

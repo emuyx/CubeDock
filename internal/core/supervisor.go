@@ -363,6 +363,8 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 				return nil
 			}
 			missing, extra, warnings := compareResourcePacks(local.Packs, upstream)
+			s.manager.record("资源包", fmt.Sprintf("配置方案「%s」资源包预检：本地 %d / 上游 %d / 缺失 %d / 额外 %d",
+				profile.Name, len(local.Packs), len(upstream), len(missing), len(extra)), true, 0, profile.Name)
 			if len(missing) == 0 {
 				// Keep a running limbo in sync with manual changes to the
 				// pack directory as well as with upstream updates.
@@ -601,18 +603,26 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			profile = runtime.profile
 		}
 		s.manager.mu.Unlock()
+		attempts := 0
 		s.manager.updateRoom(index, func(status *RoomStatus) {
 			status.Phase = "checking_upstream"
 			status.RoomID = 0
 			status.Players = 0
 			status.RetryAt = ""
 			status.Attempts++
+			attempts = status.Attempts
 			status.ProfileID = profile.ID
 			status.ProfileName = profile.Name
 			status.ConnectionMode = profile.ConnectionMode
 		})
+		cfg := s.manager.Config()
+		rl.debug(fmt.Sprintf("第 %d 次尝试：方案「%s」模式=%s 上游=%s 协议=%d 房间版本=%s 就绪广播=%ds",
+			attempts, profile.Name, profile.ConnectionMode, upstreamAddress(profile),
+			profile.LobbyProtocolID, profile.RoomGameVersion, cfg.ReadyBroadcastSeconds))
 
 		var err error
+		nodeSummary := "—"
+		var roomID uint32
 		if profile.ConnectionMode == config.ConnectionTransfer {
 			// A limbo may have exited while the room was retrying. Revive it
 			// without changing the profile's reference count.
@@ -654,8 +664,9 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			cancel()
 			if err == nil {
 				if info.TransferNodeID != 0 || info.TransferNodeType != "" {
-					line := fmt.Sprintf("转发节点：id=%d type=%s status=%d",
+					nodeSummary = fmt.Sprintf("id=%d type=%s status=%d",
 						info.TransferNodeID, info.TransferNodeType, info.TransferNodeStatus)
+					line := "转发节点：" + nodeSummary
 					if statusFilter {
 						rl.event(line + "（status 过滤已开启，仅限 dockerB）")
 					} else {
@@ -675,6 +686,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 				cancel()
 				if err == nil {
 					openedAt := time.Now()
+					roomID = host.RoomID()
 					s.manager.updateRoom(index, func(status *RoomStatus) {
 						status.Phase = "online"
 						status.RoomID = host.RoomID()
@@ -695,6 +707,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			}
 		}
 		if ctx.Err() != nil {
+			rl.debug("房间运行循环结束：已请求停止")
 			return
 		}
 		if err == nil {
@@ -710,6 +723,14 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			delay = 90 * time.Second
 		}
 		message := redact.Sanitize(err.Error(), token)
+		s.manager.mu.Lock()
+		phase := "unknown"
+		if index >= 0 && index < len(s.manager.status.Rooms) {
+			phase = s.manager.status.Rooms[index].Phase
+		}
+		s.manager.mu.Unlock()
+		rl.debug(fmt.Sprintf("第 %d 次尝试失败：阶段=%s 房间号=%d 节点=%s 就绪广播=%ds 错误=%s；%.0f 秒后重试",
+			attempts, phase, roomID, nodeSummary, cfg.ReadyBroadcastSeconds, message, delay.Seconds()))
 		s.manager.updateRoom(index, func(status *RoomStatus) {
 			status.Phase = "retrying"
 			status.LastError = message
@@ -761,6 +782,18 @@ func (s *roomSupervisor) keepSessionFresh(ctx context.Context, creds netease.Cre
 	}
 }
 
+// readyBroadcastInterval returns how often a room re-announces SAY_READY while
+// online. Every node uses the same interval: the lobby only marks a room
+// joinable after a recent broadcast and does not retain that state for clients
+// that join later.
+func readyBroadcastInterval(cfg config.Config) time.Duration {
+	seconds := cfg.ReadyBroadcastSeconds
+	if seconds < 1 {
+		seconds = config.DefaultReadyBroadcastSeconds
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 // serveRoom accepts guests for one online room and relays them upstream.
 func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile config.Profile, host roomHost, info auth.RoomInfo, rl roomLog) error {
 	sessionCtx, cancel := context.WithCancel(ctx)
@@ -786,27 +819,36 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		s.manager.mu.Unlock()
 	}()
 
-	// status==3 nodes do not reliably deliver NEW_GUEST to the owner, so a
-	// one-shot SAY_READY can be lost before guests arrive. Re-announce
-	// readiness while the room stays online; status!=3 nodes keep the verified
-	// on-new-guest behavior only.
-	if info.TransferNodeStatus == 3 {
-		if ready, ok := host.(interface{ BroadcastReady() error }); ok {
-			go func() {
-				ticker := time.NewTicker(30 * time.Second)
-				defer ticker.Stop()
-				for {
-					select {
-					case <-sessionCtx.Done():
-						return
-					case <-ticker.C:
-						if err := ready.BroadcastReady(); err != nil && sessionCtx.Err() == nil {
+	// The lobby only shows a room as joinable after a recent SAY_READY and does
+	// not retain that state for clients that join later. room.Open already
+	// announced once; keep re-announcing while the room stays online so a
+	// client that leaves and rejoins does not wait for a long stale window.
+	cfg := s.manager.Config()
+	readyInterval := readyBroadcastInterval(cfg)
+	if ready, ok := host.(interface {
+		BroadcastReadyInfo() (room.ReadyInfo, error)
+	}); ok {
+		rl.debug(fmt.Sprintf("启用周期 SAY_READY：间隔 %.0f 秒（模式=%s，配置=%d 秒）",
+			readyInterval.Seconds(), profile.ConnectionMode, cfg.ReadyBroadcastSeconds))
+		go func() {
+			ticker := time.NewTicker(readyInterval)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-sessionCtx.Done():
+					return
+				case <-ticker.C:
+					payload, err := ready.BroadcastReadyInfo()
+					if err != nil {
+						if sessionCtx.Err() == nil {
 							rl.debug("周期广播服务器就绪失败：" + err.Error())
 						}
+						continue
 					}
+					rl.debug("周期 SAY_READY：" + payload.String())
 				}
-			}()
-		}
+			}
+		}()
 	}
 
 	// Keep the official lobby card fresh. REPORT_ENTER_GAME records that this
@@ -903,7 +945,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 					chatCancelFunc()
 					nextAttempt = time.Now().Add(30 * time.Second)
 					if sessionCtx.Err() == nil {
-						rl.event("聊天/在线状态连接失败：" + err.Error())
+						rl.event("聊天/在线状态连接失败：" + err.Error() + "；30 秒后重试")
 					}
 				} else {
 					chat = client
@@ -979,8 +1021,9 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 			bridges.Add(1)
 			go func(client *nethernet.Conn) {
 				startedAt := time.Now()
+				tanPlayerID := host.PlayerIDFor(client)
 				playerCtx, playerCancel := context.WithCancel(sessionCtx)
-				guest := s.manager.players.register(index, host.RoomID(), info.PlayerName, playerCancel, host.PlayerIDFor(client))
+				guest := s.manager.players.register(index, host.RoomID(), info.PlayerName, playerCancel, tanPlayerID)
 				defer playerCancel()
 				defer bridges.Done()
 				defer client.Close()
@@ -990,32 +1033,40 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 					}
 				})
 				defer s.manager.players.unregister(guest)
-				rl.debug("玩家连接已建立，正在转发到本地服务器")
+				rl.debug(fmt.Sprintf("玩家连接 %s 已建立：TanLobby PlayerID=%d", guest.id, tanPlayerID))
 				dialCtx, stop := context.WithTimeout(playerCtx, 8*time.Second)
 				server, err := dialUpstream(dialCtx, profile)
 				stop()
 				if err != nil {
+					rl.debug(fmt.Sprintf("玩家连接 %s 本地服务器连接失败（耗时 %dms）：%s",
+						guest.id, time.Since(startedAt).Milliseconds(), redact.Sanitize(err.Error(), "")))
 					if playerCtx.Err() == nil {
 						rl.event("有玩家尝试进入，但本地服务器连接失败")
 					}
 					return
 				}
 				defer server.Close()
-				rl.debug("本地服务器 RakNet 连接成功")
+				rl.debug(fmt.Sprintf("玩家连接 %s 本地服务器 RakNet 已连接（耗时 %dms）",
+					guest.id, time.Since(startedAt).Milliseconds()))
 				encrypted, err := bridge.NewCryptoRelay(server, rl.debug)
 				if err != nil {
+					rl.debug(fmt.Sprintf("玩家连接 %s 生成后端连接密钥失败：%s",
+						guest.id, redact.Sanitize(err.Error(), "")))
 					rl.event("无法生成后端连接密钥")
 					return
 				}
 				encrypted.SetPlayerHooks(
 					func(info bridge.PlayerInfo) {
 						s.manager.players.noteLogin(guest, info.Name)
-						rl.debug(fmt.Sprintf("已读取玩家登录身份：%s（UID %s）",
-							playerLabel(info.Name), firstNonEmpty(info.UID, "—")))
+						rl.debug(fmt.Sprintf("玩家连接 %s 已读取登录身份：%s（UID %s，耗时 %dms）",
+							guest.id, playerLabel(info.Name), firstNonEmpty(info.UID, "—"),
+							time.Since(startedAt).Milliseconds()))
 					},
 					func(info bridge.PlayerInfo, status int32) {
 						s.manager.players.notePlayStatus(guest, status)
 						if status == 0 {
+							rl.debug(fmt.Sprintf("玩家连接 %s 已进入世界（耗时 %dms）",
+								guest.id, time.Since(startedAt).Milliseconds()))
 							rl.event(fmt.Sprintf("玩家 %s 已加入服务器%s",
 								playerLabel(info.Name), s.manager.roomOccupancy(index, profile.MaxPlayers)))
 							return
@@ -1034,6 +1085,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				if err != nil {
 					rl.debug("转发结束：" + err.Error())
 				}
+				rl.debug(fmt.Sprintf("玩家连接 %s 结束（总耗时 %dms）", guest.id, time.Since(startedAt).Milliseconds()))
 				player := encrypted.Player()
 				switch {
 				case encrypted.Joined():

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -561,8 +562,37 @@ func (m *Manager) SetDebug(enabled bool) error {
 	m.mu.Unlock()
 	if enabled {
 		m.emit("系统", "Debug 模式已开启")
+		m.emit("系统", m.debugContext())
 	} else {
 		m.emit("系统", "Debug 模式已关闭")
 	}
 	return nil
+}
+
+// debugContext formats non-secret state that helps diagnose room issues. It is
+// emitted when debug logging is turned on; tokens and room passwords are never
+// included.
+func (m *Manager) debugContext() string {
+	cfg := m.Config()
+	m.mu.Lock()
+	tokenCount := len(m.tokens)
+	running := m.rooms.anyRunningLocked()
+	m.mu.Unlock()
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "诊断上下文：数据目录=%s 配置版本=%d 账号=%d 方案=%d 运行中=%t 就绪广播=%ds 状态过滤=%t 保活=%t/%d分钟 在线保活=%t",
+		m.dir, m.ConfigRevision(), tokenCount, len(cfg.Profiles), running,
+		cfg.ReadyBroadcastSeconds, cfg.TransferStatusFilter, cfg.KeepAlive, cfg.KeepAliveMinutes,
+		cfg.KeepOnlineEnabled())
+	for _, profile := range cfg.WithoutRoomPasswords().Profiles {
+		fmt.Fprintf(&b, " | 方案「%s」模式=%s 上游=%s", profile.Name, profile.ConnectionMode, profile.Upstream)
+		if profile.ConnectionMode == config.ConnectionTransfer {
+			fmt.Fprintf(&b, " Limbo=%s 包目录=%s 自动拉包=%t",
+				profile.LimboUpstream, profile.LimboPacksDir, profile.LimboAutoPullPacks)
+		}
+		fmt.Fprintf(&b, " 协议=%d 房间版本=%s 房间名=%s 人数=%d 准入=%d 好友=%t PVP=%t 重试=%ds 标签=%v",
+			profile.LobbyProtocolID, profile.RoomGameVersion, profile.RoomName, profile.MaxPlayers,
+			profile.MinLevel, profile.FriendsOnly, profile.AllowPvP, profile.RetrySeconds, profile.RoomTags)
+	}
+	return b.String()
 }

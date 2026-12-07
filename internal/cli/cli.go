@@ -62,8 +62,9 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   config set FIELD VALUE            修改单个字段（携带 revision CAS）
 
 字段路径：全局字段如 web_port / debug / auto_start / keep_alive /
-keep_online / transfer_status_filter；方案字段使用
+keep_online / transfer_status_filter / ready_broadcast_seconds；方案字段使用
 profiles.<方案ID>.<字段>，例如 profiles.default.room_name。
+ready_broadcast_seconds 为 1–300 秒（默认 2 秒）。
 bool 接受 true/false/1/0/yes/no；room_tags 用逗号分隔，如 1,3。
 配置保存要求房间全部停止；控制台端口改动仍需重启程序。
 
