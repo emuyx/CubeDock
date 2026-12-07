@@ -62,6 +62,10 @@ type RoomStatus struct {
 	// Settings holds temporary online edits for this room instance. They are
 	// not written to config.json; a restart falls back to the profile.
 	Settings *RoomSettings `json:"settings,omitempty"`
+	// AutoFriendMembers is a one-shot per-room switch: while on, CubeDock
+	// sends one friend request to each current/new room member, after a cloud
+	// friend-list check. It is not persisted and resets when the room stops.
+	AutoFriendMembers bool `json:"auto_friend_members,omitempty"`
 }
 
 // Status is the console snapshot. The top-level room fields mirror the first

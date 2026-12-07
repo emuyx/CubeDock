@@ -47,6 +47,7 @@ const profiles = [
 ];
 
 const state = {
+  autoFriend: new Set(),
   config: {
     profiles,
     limbo_path: '',
@@ -212,6 +213,7 @@ function roomsView() {
       retry_at: '',
       attempts: 0,
       last_error: '',
+      auto_friend_members: state.autoFriend?.has(index) || false,
     };
   });
 }
@@ -272,6 +274,7 @@ function roomMembersView(index) {
 function stopAccount(index) {
   if (!state.running.has(index)) return;
   state.running.delete(index);
+  state.autoFriend?.delete(index);
   const profile = profileOf(state.accounts[index]);
   state.players = state.players.filter(player => player.room !== index + 1);
   state.waitingMembers = state.waitingMembers.filter(member => member.room !== index + 1);
@@ -552,6 +555,13 @@ export function installDemoApi() {
           stopAccount(Number(body.index));
           startAccount(Number(body.index));
           return json({ ok: true });
+        case 'POST room/auto-friend': {
+          const index = Number(body.index);
+          if (!state.running.has(index)) throw new Error('房间未运行');
+          if (body.enabled) state.autoFriend.add(index);
+          else state.autoFriend.delete(index);
+          return json({ ok: true, enabled: !!body.enabled });
+        }
         case 'POST debug':
           state.config.debug = !!body.enabled;
           return json({ ok: true });

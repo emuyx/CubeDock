@@ -24,6 +24,30 @@ func (h *consoleHandler) startRoom(w http.ResponseWriter, r *http.Request) {
 	h.roomAction(w, r, h.rooms.StartAccount)
 }
 
+func (h *consoleHandler) setAutoFriend(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index   int    `json:"index"`
+		UID     string `json:"uid"`
+		Email   string `json:"email"`
+		Enabled bool   `json:"enabled"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	if err := h.rooms.SetAutoFriendMembers(body.Index, body.Enabled); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"ok": true, "enabled": body.Enabled})
+}
+
 func (h *consoleHandler) stopRoom(w http.ResponseWriter, r *http.Request) {
 	h.roomAction(w, r, h.rooms.StopAccount)
 }

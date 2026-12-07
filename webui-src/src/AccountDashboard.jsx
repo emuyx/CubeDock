@@ -52,11 +52,12 @@ import {
   refreshProfile,
   restartRoom,
   setAccountKeepOnline,
+  setAutoFriendMembers,
   startRoom,
   stopRoom,
 } from './api.js';
 import { copyText, downloadText, roomTagValues, timestamp } from './util.js';
-import { useToast } from './App.jsx';
+import { useConfirm, useToast } from './App.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
@@ -109,6 +110,7 @@ export default function AccountDashboard({
   onOpenProfiles,
 }) {
   const notify = useToast();
+  const confirm = useConfirm();
   const theme = useTheme();
   const appMode = isAppMode();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -136,6 +138,7 @@ export default function AccountDashboard({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
   const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
+  const [autoFriendBusy, setAutoFriendBusy] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
   const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
   const [diagnosticsError, setDiagnosticsError] = useState('');
@@ -616,6 +619,43 @@ export default function AccountDashboard({
             <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
               通过聊天连接让好友看到账号在线，并用于发送房间邀请卡片；房间运行中也可随时开关。
             </Typography>
+            <Divider sx={{ my: 2 }} />
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={!!room.auto_friend_members}
+                  disabled={autoFriendBusy || phase !== 'online'}
+                  onChange={async event => {
+                    const enabled = event.target.checked;
+                    if (enabled) {
+                      const ok = await confirm({
+                        title: '开启自动好友邀请',
+                        message:
+                          '自动向房间成员发送好友申请可能触发网易风控，存在封号风险。该开关只对当前运行房间生效，停止房间后自动关闭；每个成员最多发送一次。确认开启？',
+                        confirmLabel: '开启',
+                        severity: 'warning',
+                      });
+                      if (!ok) return;
+                    }
+                    setAutoFriendBusy(true);
+                    try {
+                      await setAutoFriendMembers(accountIndex, enabled, account);
+                      notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
+                      onChanged?.();
+                    } catch (failure) {
+                      notify(failure.message || '切换自动好友邀请失败', 'error');
+                    } finally {
+                      setAutoFriendBusy(false);
+                    }
+                  }}
+                />
+              }
+              label="自动向房间成员发送好友申请"
+            />
+            <Alert severity="warning" sx={{ mt: 1.2 }}>
+              有封号风险：自动发送好友申请可能触发网易风控。仅对当前运行房间生效，停止房间后自动归零；
+              好友判定使用云端好友列表，已是好友的成员会跳过。
+            </Alert>
             <Divider sx={{ my: 2 }} />
             <Stack spacing={1}>
               <TextField

@@ -37,6 +37,7 @@ type RoomAPI interface {
 	StartAccount(index int) error
 	StopAccount(index int) error
 	RestartAccount(index int) error
+	SetAutoFriendMembers(index int, enabled bool) error
 	UpdateRoomSettings(ctx context.Context, index int, settings core.RoomSettings) (uint64, error)
 	RequestExit()
 	RunCommand(line string) (core.CommandResult, error)

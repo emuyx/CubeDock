@@ -56,6 +56,11 @@ type roomRuntime struct {
 	limbo      *limboLease
 	state      roomState
 	finishOnce sync.Once
+
+	// autoFriend is a per-runtime switch; autoFriendSent deduplicates requests
+	// per room session. Both are guarded by Manager.mu.
+	autoFriend     bool
+	autoFriendSent map[uint32]bool
 }
 
 // roomSupervisor owns every per-account runtime, host, friend session and
@@ -428,6 +433,52 @@ func (s *roomSupervisor) markPacksChecked(profileID string) {
 	s.manager.mu.Unlock()
 }
 
+// SetAutoFriendMembers toggles the one-shot per-room auto friend request
+// switch. It only applies while the room is running and is never persisted.
+func (s *roomSupervisor) SetAutoFriendMembers(index int, enabled bool) error {
+	s.manager.mu.Lock()
+	runtime := s.runtimes[index]
+	if runtime == nil {
+		s.manager.mu.Unlock()
+		return fmt.Errorf("房间未运行，无法开启自动好友邀请")
+	}
+	if enabled && runtime.autoFriendSent == nil {
+		runtime.autoFriendSent = make(map[uint32]bool)
+	}
+	runtime.autoFriend = enabled
+	s.manager.syncRoomsLocked()
+	if index >= 0 && index < len(s.manager.status.Rooms) {
+		s.manager.status.Rooms[index].AutoFriendMembers = enabled
+	}
+	s.manager.mu.Unlock()
+	s.manager.persist()
+	return nil
+}
+
+func (s *roomSupervisor) autoFriendEnabled(index int) bool {
+	s.manager.mu.Lock()
+	defer s.manager.mu.Unlock()
+	runtime := s.runtimes[index]
+	return runtime != nil && runtime.autoFriend
+}
+
+func (s *roomSupervisor) markAutoFriendSent(index int, playerID uint32) bool {
+	s.manager.mu.Lock()
+	defer s.manager.mu.Unlock()
+	runtime := s.runtimes[index]
+	if runtime == nil || !runtime.autoFriend {
+		return false
+	}
+	if runtime.autoFriendSent == nil {
+		runtime.autoFriendSent = make(map[uint32]bool)
+	}
+	if runtime.autoFriendSent[playerID] {
+		return false
+	}
+	runtime.autoFriendSent[playerID] = true
+	return true
+}
+
 // StopAccount asks one room to shut down without affecting other rooms.
 func (s *roomSupervisor) StopAccount(index int) error {
 	s.manager.mu.Lock()
@@ -546,7 +597,10 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 			status.OwnerPing = 0
 			status.PerfLv = 0
 			status.Settings = nil
+			status.AutoFriendMembers = false
 		}
+		runtime.autoFriend = false
+		runtime.autoFriendSent = nil
 		var idle, replacement chan struct{}
 		if len(s.runtimes) == 0 {
 			// Keep the idle channels open until the final status write is
@@ -750,7 +804,11 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 	}
 }
 
-const sessionRefreshInterval = 25 * time.Minute
+const (
+	sessionRefreshInterval = 25 * time.Minute
+	autoFriendInterval     = 5 * time.Second
+	autoFriendDelay        = 3 * time.Second
+)
 
 // keepSessionFresh renews the account's PE/social session while its room is
 // online. The room control connection keeps the keys it authenticated with;
@@ -792,6 +850,139 @@ func readyBroadcastInterval(cfg config.Config) time.Duration {
 		seconds = config.DefaultReadyBroadcastSeconds
 	}
 	return time.Duration(seconds) * time.Second
+}
+
+// autoFriendCandidates filters room members that should receive an automatic
+// friend request. The friend list must come from the cloud: a failed/empty
+// local cache must never authorize a request.
+func autoFriendFriendSets(friends []netease.Friend) (raw, pe map[uint64]bool) {
+	raw = make(map[uint64]bool, len(friends))
+	pe = make(map[uint64]bool, len(friends))
+	for _, friend := range friends {
+		raw[friend.UID] = true
+		pe[friend.PEUID] = true
+	}
+	return raw, pe
+}
+
+func isCloudFriend(playerID uint32, friendRaw, friendPE map[uint64]bool) bool {
+	raw := uint64(playerID)
+	pe := raw & 0x7fffffff
+	return friendRaw[raw] || friendRaw[pe] || friendPE[raw] || friendPE[pe]
+}
+
+func autoFriendCandidates(members []room.RoomMember, friends []netease.Friend, ownerID uint32, sent map[uint32]bool) []uint32 {
+	friendRaw, friendPE := autoFriendFriendSets(friends)
+	out := make([]uint32, 0, len(members))
+	for _, member := range members {
+		playerID := member.PlayerID
+		if playerID == 0 || playerID == ownerID || sent[playerID] {
+			continue
+		}
+		if isCloudFriend(playerID, friendRaw, friendPE) {
+			continue
+		}
+		out = append(out, playerID)
+	}
+	return out
+}
+
+// autoFriendLoop checks the per-room switch and sends requests to new members.
+// The switch is off by default and is cleared by finishRuntime.
+func (s *roomSupervisor) autoFriendLoop(ctx context.Context, index int, info auth.RoomInfo, host roomHost, rl roomLog) {
+	ticker := time.NewTicker(autoFriendInterval)
+	defer ticker.Stop()
+	var nextAttempt time.Time
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		if !s.autoFriendEnabled(index) {
+			nextAttempt = time.Time{}
+			continue
+		}
+		if time.Now().Before(nextAttempt) {
+			continue
+		}
+		if s.autoFriendPass(ctx, index, info, host, rl) {
+			// Do not hammer the cloud friend-list API when it is failing.
+			nextAttempt = time.Now().Add(time.Minute)
+		} else {
+			nextAttempt = time.Time{}
+		}
+	}
+}
+
+func (s *roomSupervisor) autoFriendPass(ctx context.Context, index int, info auth.RoomInfo, host roomHost, rl roomLog) bool {
+	if info.Social == nil {
+		rl.debug("自动好友邀请：云端社交会话不可用，跳过本轮")
+		return true
+	}
+	s.manager.mu.Lock()
+	runtime := s.runtimes[index]
+	if runtime == nil || !runtime.autoFriend {
+		s.manager.mu.Unlock()
+		return false
+	}
+	sent := make(map[uint32]bool, len(runtime.autoFriendSent))
+	for playerID, done := range runtime.autoFriendSent {
+		sent[playerID] = done
+	}
+	s.manager.mu.Unlock()
+
+	members := host.RoomMembers()
+	if len(members) == 0 {
+		return false
+	}
+	pending := make([]room.RoomMember, 0, len(members))
+	for _, member := range members {
+		if member.PlayerID == 0 || member.PlayerID == info.UserID || sent[member.PlayerID] {
+			continue
+		}
+		pending = append(pending, member)
+	}
+	if len(pending) == 0 {
+		return false
+	}
+
+	// Friendship must be checked against the cloud, not a local cache. If the
+	// cloud list cannot be read, send nothing this round.
+	friends, err := info.Social.Friends(ctx)
+	if err != nil {
+		rl.debug("自动好友邀请：云端好友列表读取失败，跳过本轮：" + redact.Sanitize(err.Error(), ""))
+		return true
+	}
+	friendRaw, friendPE := autoFriendFriendSets(friends)
+	for _, member := range pending {
+		if isCloudFriend(member.PlayerID, friendRaw, friendPE) {
+			s.markAutoFriendSent(index, member.PlayerID)
+		}
+	}
+	candidates := autoFriendCandidates(pending, friends, info.UserID, sent)
+	if len(candidates) == 0 {
+		return false
+	}
+	rl.debug(fmt.Sprintf("自动好友邀请：%d 位房间成员需要发送好友申请", len(candidates)))
+	for _, playerID := range candidates {
+		if ctx.Err() != nil {
+			return false
+		}
+		if !s.markAutoFriendSent(index, playerID) {
+			continue
+		}
+		if err := s.manager.AddFriendToRoomMember(ctx, index, playerID); err != nil {
+			rl.event(fmt.Sprintf("自动好友邀请：向房间玩家 %d 发送失败：%s",
+				playerID, redact.Sanitize(err.Error(), "")))
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(autoFriendDelay):
+		}
+	}
+	return false
 }
 
 // serveRoom accepts guests for one online room and relays them upstream.
@@ -890,6 +1081,15 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		}
 	}()
 	defer func() { cancel(); <-friendsDone }()
+
+	// The auto-friend switch is a one-shot per-room feature; the loop is
+	// always running and only does work while the switch is enabled.
+	autoFriendDone := make(chan struct{})
+	go func() {
+		defer close(autoFriendDone)
+		s.autoFriendLoop(sessionCtx, index, info, host, rl)
+	}()
+	defer func() { cancel(); <-autoFriendDone }()
 
 	// Refresh the PE/social session while the room stays online. This avoids
 	// the code 10 failures that used to appear after a long-running room.

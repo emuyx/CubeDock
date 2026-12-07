@@ -24,6 +24,12 @@ func (m *Manager) Start() error { return m.rooms.Start() }
 // StopAccount asks one room to shut down without affecting other rooms.
 func (m *Manager) StopAccount(index int) error { return m.rooms.StopAccount(index) }
 
+// SetAutoFriendMembers toggles the one-shot per-room auto friend request
+// switch. It only applies while the room is running and resets on stop.
+func (m *Manager) SetAutoFriendMembers(index int, enabled bool) error {
+	return m.rooms.SetAutoFriendMembers(index, enabled)
+}
+
 // Stop asks every room to shut down.
 func (m *Manager) Stop() { m.rooms.Stop() }
 

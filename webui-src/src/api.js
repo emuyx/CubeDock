@@ -64,6 +64,8 @@ export const assignProfile = (index, profileId, account) =>
   api('account/assign-profile', { index, profile_id: profileId, ...accountIdentity(account) });
 export const setAccountKeepOnline = (index, enabled, account) =>
   api('account/keep-online', { index, enabled, ...accountIdentity(account) });
+export const setAutoFriendMembers = (index, enabled, account) =>
+  api('room/auto-friend', { index, enabled, ...accountIdentity(account) });
 export const refreshProfile = (index, account) => api('account/profile', { index, ...accountIdentity(account) });
 export const removeAccount = (index, account) => api('account/remove', { index, ...accountIdentity(account) });
 export const getSavedPassword = index => api(`account/password?index=${encodeURIComponent(index)}`, undefined, 'GET');

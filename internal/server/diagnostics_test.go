@@ -426,3 +426,28 @@ func TestReadRecentLogIncludesBackups(t *testing.T) {
 		t.Fatalf("recent log order/content = %q", got)
 	}
 }
+
+func TestAutoFriendEndpointRejectsStaleIdentity(t *testing.T) {
+	manager := newDiagnosticsTestManager(t)
+	if _, err := manager.AddAccount("token-a", core.AccountMeta{
+		Name: "Alice", Email: "a@example.com", UID: "1", AuthMethod: "interop", Platform: "interop",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
+	stale := httptest.NewRequest(http.MethodPost, "/api/room/auto-friend",
+		strings.NewReader(`{"index":0,"uid":"2","email":"b@example.com","enabled":true}`))
+	recorder := httptest.NewRecorder()
+	handler.setAutoFriend(recorder, stale)
+	if recorder.Code != http.StatusConflict {
+		t.Fatalf("stale identity status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+
+	fresh := httptest.NewRequest(http.MethodPost, "/api/room/auto-friend",
+		strings.NewReader(`{"index":0,"uid":"1","email":"a@example.com","enabled":true}`))
+	recorder = httptest.NewRecorder()
+	handler.setAutoFriend(recorder, fresh)
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "房间未运行") {
+		t.Fatalf("not-running status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+}
