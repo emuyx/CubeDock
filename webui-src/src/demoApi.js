@@ -15,6 +15,7 @@ const profileDefaults = {
   friends_only: false,
   auto_accept_friends: true,
   allow_pvp: true,
+  proxy_protocol_v2: false,
   retry_seconds: 10,
   limbo_auto_pull_packs: true,
   limbo_form_title: 'CubeDock Limbo',

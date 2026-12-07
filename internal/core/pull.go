@@ -24,7 +24,7 @@ func (m *Manager) pullResourcePacks(ctx context.Context, profile config.Profile,
 	if strings.TrimSpace(uid) == "" {
 		uid = "1000000000"
 	}
-	result, err := limboruntime.Pull(ctx, profile.Upstream, packsDir, name, uid, "netease-v8")
+	result, err := limboruntime.PullWithDialer(ctx, profile.Upstream, packsDir, name, uid, "netease-v8", managementPPv2Dialer(profile))
 	if err != nil {
 		return "", fmt.Errorf("拉取资源包失败: %w", err)
 	}

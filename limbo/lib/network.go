@@ -29,11 +29,13 @@ func takePullConn() *nemcraknet.Conn {
 // neteaseV8 adapts CubeDock's vendored NetEase RakNet v8 client to the
 // gophertunnel network interface. It is used only by the pack puller.
 type neteaseV8 struct {
-	logger *slog.Logger
+	logger   *slog.Logger
+	upstream nemcraknet.UpstreamDialer
 }
 
 func (n neteaseV8) DialContext(ctx context.Context, address string) (net.Conn, error) {
-	conn, err := nemcraknet.DialContext(ctx, address)
+	dialer := nemcraknet.Dialer{UpstreamDialer: n.upstream}
+	conn, err := dialer.DialContext(ctx, address)
 	if err == nil {
 		pullConnMu.Lock()
 		pullConn = conn

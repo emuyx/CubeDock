@@ -123,6 +123,12 @@ type Dialer struct {
 	// (pre-1.21.90) when connecting to the server. This should only be used for outdated
 	// servers, as enabling it will cause compatibility issues with updated servers.
 	EnableLegacyAuth bool
+
+	// Network overrides the registered network implementation for this dial.
+	// If nil, the network is looked up by the network ID passed to Dial.
+	// CubeDock uses this to run the resource-pack puller through a custom
+	// NetEase v8 dialer that can prepend a PROXY protocol header.
+	Network Network
 }
 
 // Dial dials a Minecraft connection to the address passed over the network passed. The network is typically
@@ -234,9 +240,13 @@ func (d Dialer) DialContext(ctx context.Context, network, address string) (conn 
 		d.IdentityData = identityData
 	}
 
-	n, ok := networkByID(network, d.ErrorLog)
-	if !ok {
-		return nil, &net.OpError{Op: "dial", Net: "minecraft", Err: fmt.Errorf("dial: no network under id %v", network)}
+	n := d.Network
+	if n == nil {
+		var ok bool
+		n, ok = networkByID(network, d.ErrorLog)
+		if !ok {
+			return nil, &net.OpError{Op: "dial", Net: "minecraft", Err: fmt.Errorf("dial: no network under id %v", network)}
+		}
 	}
 
 	var pong []byte

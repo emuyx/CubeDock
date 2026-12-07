@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	nemcraknet "github.com/Happy2018new/nemc-tan-lobby-solver/core/raknet"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
@@ -34,6 +35,12 @@ type PackInfo struct {
 // resource pack UUID/version list and disconnects before downloading or
 // entering the world.
 func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]PackInfo, error) {
+	return ProbePacksWithDialer(ctx, upstream, name, uid, network, nil)
+}
+
+// ProbePacksWithDialer is ProbePacks with a custom UDP dialer for the NetEase
+// v8 transport (used to prepend a PROXY protocol header).
+func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) ([]PackInfo, error) {
 	pullOpMu.Lock()
 	defer pullOpMu.Unlock()
 
@@ -85,6 +92,9 @@ func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]Pac
 		DisconnectOnUnknownPackets: false,
 		DisconnectOnInvalidPackets: false,
 		ErrorLog:                   logger,
+	}
+	if upstreamDialer != nil {
+		dialer.Network = neteaseV8{logger: logger, upstream: upstreamDialer}
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, packProbeLimit)
 	defer cancel()

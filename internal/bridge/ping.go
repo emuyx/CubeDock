@@ -19,7 +19,13 @@ type pongInfo struct {
 // PingServer probes one NetEase RakNet endpoint and returns the Bedrock
 // version string advertised in its unconnected pong.
 func PingServer(ctx context.Context, address string) (string, error) {
-	raw, err := probeServer(ctx, address)
+	return PingServerWithDialer(ctx, address, raknet.Dialer{})
+}
+
+// PingServerWithDialer is PingServer with a custom RakNet dialer. It is used
+// to prepend a PROXY protocol header to management connections.
+func PingServerWithDialer(ctx context.Context, address string, dialer raknet.Dialer) (string, error) {
+	raw, err := probeServerWithDialer(ctx, address, dialer)
 	if err != nil {
 		return "", err
 	}
@@ -30,10 +36,10 @@ func PingServer(ctx context.Context, address string) (string, error) {
 	return info.version, nil
 }
 
-func probeServer(ctx context.Context, address string) ([]byte, error) {
+func probeServerWithDialer(ctx context.Context, address string, dialer raknet.Dialer) ([]byte, error) {
 	child, cancel := context.WithTimeout(ctx, pingTimeout)
 	defer cancel()
-	return raknet.PingContext(child, address)
+	return dialer.PingContext(child, address)
 }
 
 func decodePong(raw []byte) (pongInfo, error) {

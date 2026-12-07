@@ -6,6 +6,8 @@ package limboruntime
 import (
 	"context"
 
+	nemcraknet "github.com/Happy2018new/nemc-tan-lobby-solver/core/raknet"
+
 	limbolib "github.com/emuyx/cubedock/limbo/lib"
 )
 
@@ -27,8 +29,18 @@ func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullRe
 	return limbolib.Pull(ctx, upstream, dir, name, uid, network)
 }
 
+// PullWithDialer is Pull with a custom NetEase v8 upstream dialer.
+func PullWithDialer(ctx context.Context, upstream, dir, name, uid, network string, dialer nemcraknet.UpstreamDialer) (PullResult, error) {
+	return limbolib.PullWithDialer(ctx, upstream, dir, name, uid, network, dialer)
+}
+
 // ProbePacks returns the backend server's advertised pack UUID/version list
 // without downloading anything.
 func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]PackInfo, error) {
 	return limbolib.ProbePacks(ctx, upstream, name, uid, network)
+}
+
+// ProbePacksWithDialer is ProbePacks with a custom NetEase v8 upstream dialer.
+func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network string, dialer nemcraknet.UpstreamDialer) ([]PackInfo, error) {
+	return limbolib.ProbePacksWithDialer(ctx, upstream, name, uid, network, dialer)
 }

@@ -16,6 +16,7 @@ export function newProfile(index, profiles = []) {
     name: `配置方案 ${index + 1}`,
     connection_mode: 'proxy',
     upstream: '127.0.0.1:19132',
+    proxy_protocol_v2: false,
     limbo_upstream: `127.0.0.1:${port}`,
     limbo_packs_dir: '',
     limbo_auto_pull_packs: true,

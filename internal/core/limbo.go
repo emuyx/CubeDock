@@ -3,17 +3,21 @@ package core
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Happy2018new/nemc-tan-lobby-solver/core/nethernet"
 	nemcraknet "github.com/Happy2018new/nemc-tan-lobby-solver/core/raknet"
+	"github.com/Happy2018new/nemc-tan-lobby-solver/core/webrtc"
 	goraknet "github.com/sandertv/go-raknet"
 
 	"github.com/emuyx/cubedock/internal/bridge"
 	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/ppv2"
 )
 
 type limboProcess struct {
@@ -72,11 +76,85 @@ func EnsureLimboPacksDir(dataDir string, profile config.Profile) (string, error)
 	return dir, nil
 }
 
-func dialUpstream(ctx context.Context, profile config.Profile) (relayStream, error) {
+func dialUpstream(ctx context.Context, profile config.Profile, player *ppv2.Endpoint, logf func(string)) (relayStream, error) {
 	if profile.ConnectionMode == config.ConnectionTransfer {
 		return goraknet.DialContext(ctx, profile.LimboUpstream)
 	}
+	if player != nil {
+		dialer := &ppv2.Dialer{Endpoint: *player, Logf: logf}
+		return (&nemcraknet.Dialer{UpstreamDialer: dialer}).DialContext(ctx, profile.Upstream)
+	}
 	return nemcraknet.DialContext(ctx, profile.Upstream)
+}
+
+// playerPPv2Endpoint resolves the player address to advertise in the PROXY v2
+// header. It returns ok=false when no trustworthy address exists; callers must
+// then continue without PPv2 rather than dropping the player.
+//
+// The selected ICE candidate is authoritative. If it is a TURN relay, the
+// relay address is not the player, so we fall back to the player's own
+// server-reflexive/peer-reflexive/host candidates. Those are real addresses
+// learned for this peer, just not the path currently carrying media.
+func playerPPv2Endpoint(remote net.Addr) (ppv2.Endpoint, string, bool) {
+	addr, ok := remote.(*nethernet.Addr)
+	if !ok {
+		return ppv2.Endpoint{}, "非 NetherNet 连接", false
+	}
+	if addr.SelectedCandidate != nil {
+		if endpoint, ok := endpointFromCandidate(addr.SelectedCandidate); ok {
+			return endpoint, "", true
+		}
+	}
+	for _, want := range []webrtc.ICECandidateType{
+		webrtc.ICECandidateTypeSrflx,
+		webrtc.ICECandidateTypePrflx,
+		webrtc.ICECandidateTypeHost,
+	} {
+		for index := range addr.Candidates {
+			candidate := &addr.Candidates[index]
+			if candidate.Typ != want {
+				continue
+			}
+			endpoint, ok := endpointFromCandidate(candidate)
+			if !ok {
+				continue
+			}
+			endpoint.Kind = want.String() + "-fallback"
+			return endpoint, "选中候选为 TURN 中继，已回退到 " + want.String() + " 候选", true
+		}
+	}
+	return ppv2.Endpoint{}, "选中候选为 TURN 中继且没有可用的直连候选", false
+}
+
+func endpointFromCandidate(candidate *webrtc.ICECandidate) (ppv2.Endpoint, bool) {
+	switch candidate.Typ {
+	case webrtc.ICECandidateTypeHost, webrtc.ICECandidateTypeSrflx, webrtc.ICECandidateTypePrflx:
+	default:
+		return ppv2.Endpoint{}, false
+	}
+	ip := net.ParseIP(candidate.Address)
+	if ip == nil || candidate.Port == 0 {
+		return ppv2.Endpoint{}, false
+	}
+	return ppv2.Endpoint{IP: ip, Port: int(candidate.Port), Kind: candidate.Typ.String()}, true
+}
+
+// candidateSummary describes the remote ICE candidates for debug logs. It is
+// only called when PPv2 is enabled and Debug mode is on.
+func candidateSummary(remote net.Addr) string {
+	addr, ok := remote.(*nethernet.Addr)
+	if !ok {
+		return "非 NetherNet"
+	}
+	selected := "none"
+	if addr.SelectedCandidate != nil {
+		selected = fmt.Sprintf("%s %s:%d", addr.SelectedCandidate.Typ, addr.SelectedCandidate.Address, addr.SelectedCandidate.Port)
+	}
+	parts := make([]string, 0, len(addr.Candidates))
+	for _, candidate := range addr.Candidates {
+		parts = append(parts, fmt.Sprintf("%s %s:%d", candidate.Typ, candidate.Address, candidate.Port))
+	}
+	return fmt.Sprintf("selected=%s candidates=[%s]", selected, strings.Join(parts, ", "))
 }
 
 // relayStream is the subset of relay.Stream used by dialUpstream.
@@ -84,6 +162,15 @@ type relayStream = interface {
 	ReadPacket() ([]byte, error)
 	Write([]byte) (int, error)
 	Close() error
+}
+
+// managementPPv2Dialer returns a self-address PPv2 dialer for connections that
+// CubeDock itself makes to the upstream (ping, resource-pack probe/pull).
+func managementPPv2Dialer(profile config.Profile) nemcraknet.UpstreamDialer {
+	if !profile.ProxyProtocolV2 {
+		return nil
+	}
+	return &ppv2.Dialer{Self: true}
 }
 
 func upstreamAddress(profile config.Profile) string {
@@ -109,6 +196,10 @@ func pingUpstream(ctx context.Context, profile config.Profile) (string, error) {
 			return "", err
 		}
 		return "limbo", nil
+	}
+	if profile.ProxyProtocolV2 {
+		dialer := nemcraknet.Dialer{UpstreamDialer: &ppv2.Dialer{Self: true}}
+		return bridge.PingServerWithDialer(ctx, profile.Upstream, dialer)
 	}
 	return bridge.PingServer(ctx, profile.Upstream)
 }

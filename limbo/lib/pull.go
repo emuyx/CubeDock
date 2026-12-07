@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	nemcraknet "github.com/Happy2018new/nemc-tan-lobby-solver/core/raknet"
 	"github.com/df-mc/jsonc"
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
@@ -48,12 +49,19 @@ type PullResult struct {
 // Pull logs into the backend server as a bot and downloads all unencrypted
 // resource packs into dir. The caller controls cancellation through ctx.
 func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
-	pullOpMu.Lock()
-	defer pullOpMu.Unlock()
-	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network)
+	return PullWithDialer(ctx, upstream, dir, name, uid, network, nil)
 }
 
-func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, network string) (PullResult, error) {
+// PullWithDialer is Pull with a custom UDP dialer for the NetEase v8
+// transport. CubeDock uses it to prepend a PROXY protocol header so a
+// whitelisting upstream accepts the puller connection.
+func PullWithDialer(ctx context.Context, upstream, dir, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) (PullResult, error) {
+	pullOpMu.Lock()
+	defer pullOpMu.Unlock()
+	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network, upstreamDialer)
+}
+
+func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) (PullResult, error) {
 	var result PullResult
 	upstream = strings.TrimSpace(upstream)
 	if upstream == "" {
@@ -108,6 +116,9 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 		DisconnectOnUnknownPackets: false,
 		DisconnectOnInvalidPackets: false,
 		ErrorLog:                   logger,
+	}
+	if upstreamDialer != nil {
+		dialer.Network = neteaseV8{logger: logger, upstream: upstreamDialer}
 	}
 	log.Printf("[packs] 以 %s（UID %s）通过 %s 登录后端服 %s 拉取资源包", name, uid, network, upstream)
 	conn, err := dialer.DialContext(ctx, network, upstream)

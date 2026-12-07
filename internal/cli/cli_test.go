@@ -539,6 +539,18 @@ func TestConfigGetSetField(t *testing.T) {
 		t.Fatalf("unexpected profile: %#v", profile)
 	}
 
+	run("config", "get", "profiles.default.proxy_protocol_v2")
+	if strings.TrimSpace(out.String()) != "false" {
+		t.Fatalf("unexpected proxy_protocol_v2: %q", out.String())
+	}
+	run("config", "set", "profiles.default.proxy_protocol_v2", "true")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["proxy_protocol_v2"] != true {
+		t.Fatalf("unexpected proxy_protocol_v2: %#v", profile)
+	}
+
 	run("config", "set", "keep_alive", "false")
 	cfg = state.configBody["config"].(map[string]any)
 	if cfg["keep_alive"] != false {

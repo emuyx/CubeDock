@@ -436,6 +436,24 @@ export default function ProfilesPanel({ status, active }) {
                         </FieldHint>
                       }
                     />
+                    {!transfer && (
+                      <Box>
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              checked={!!profile.proxy_protocol_v2}
+                              onChange={event => updateProfile(profile.id, 'proxy_protocol_v2', event.target.checked)}
+                              disabled={running}
+                            />
+                          }
+                          label="向上游发送 PROXY Protocol v2（玩家真实 IP）"
+                        />
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          上游必须支持 PPv2，并把 CubeDock 的出口 IP 加入白名单，否则连接会超时。 玩家经 TURN
+                          中继加入时无法确定真实 IP，该连接会明确失败。
+                        </Typography>
+                      </Box>
+                    )}
                     {transfer && (
                       <Box sx={grid}>
                         <TextField

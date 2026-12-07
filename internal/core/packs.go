@@ -82,7 +82,7 @@ func (m *Manager) CheckResourcePacks(ctx context.Context, profileID string) (Res
 		return result, err
 	}
 	name, uid := m.packIdentity(profile.ID)
-	upstream, err := limboruntime.ProbePacks(ctx, profile.Upstream, name, uid, "netease-v8")
+	upstream, err := limboruntime.ProbePacksWithDialer(ctx, profile.Upstream, name, uid, "netease-v8", managementPPv2Dialer(profile))
 	if err != nil {
 		return result, err
 	}

@@ -50,6 +50,8 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 		return profile.ConnectionMode, nil
 	case "upstream":
 		return profile.Upstream, nil
+	case "proxy_protocol_v2":
+		return strconv.FormatBool(profile.ProxyProtocolV2), nil
 	case "limbo_upstream":
 		return profile.LimboUpstream, nil
 	case "limbo_packs_dir":
@@ -178,6 +180,12 @@ func setProfileField(profile *config.Profile, field, value string) error {
 		profile.ConnectionMode = strings.TrimSpace(value)
 	case "upstream":
 		profile.Upstream = strings.TrimSpace(value)
+	case "proxy_protocol_v2":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("proxy_protocol_v2: %w", err)
+		}
+		profile.ProxyProtocolV2 = parsed
 	case "limbo_upstream":
 		profile.LimboUpstream = strings.TrimSpace(value)
 	case "limbo_packs_dir":

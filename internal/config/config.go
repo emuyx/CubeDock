@@ -87,10 +87,14 @@ func (t *RoomTags) UnmarshalJSON(data []byte) error {
 
 // Profile is one named set of upstream, limbo and room settings.
 type Profile struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	ConnectionMode     string   `json:"connection_mode"`
-	Upstream           string   `json:"upstream"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	ConnectionMode string `json:"connection_mode"`
+	Upstream       string `json:"upstream"`
+	// ProxyProtocolV2 prepends a HAProxy PROXY v2 header to proxy-mode
+	// upstream connections so the server sees the player's address. It is
+	// ignored in transfer mode, where the client connects directly.
+	ProxyProtocolV2    bool     `json:"proxy_protocol_v2,omitempty"`
 	LimboUpstream      string   `json:"limbo_upstream"`
 	LimboPacksDir      string   `json:"limbo_packs_dir,omitempty"`
 	LimboAutoPullPacks bool     `json:"limbo_auto_pull_packs"`

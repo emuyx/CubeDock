@@ -57,3 +57,11 @@ standard-client testing (`-packs-mode standard`).
 The approach follows Happy2018new's `pre-transfer-server`; no code was copied
 from that project. Keep this patch small and rebase it when gophertunnel is
 upgraded.
+
+## Custom network override (`minecraft/dial.go`)
+
+`minecraft.Dialer` gains an optional `Network Network` field. When set, it
+replaces the network registered under the `network` argument, so CubeDock can
+run the resource-pack puller through its NetEase v8 dialer with a PROXY
+protocol v2 upstream dialer. Nil keeps the original registry lookup; no
+behaviour changes for existing users.

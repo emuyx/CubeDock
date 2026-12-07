@@ -147,7 +147,7 @@ func TestPullResourcePacksFromStandardServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	dst := t.TempDir()
-	if _, err := pullResourcePacksContext(ctx, listener.Addr().String(), dst, "CubeDockTestBot", "1000000001", "raknet"); err != nil {
+	if _, err := pullResourcePacksContext(ctx, listener.Addr().String(), dst, "CubeDockTestBot", "1000000001", "raknet", nil); err != nil {
 		t.Fatal(err)
 	}
 	pulled, _, err := loadResourcePacks(dst)

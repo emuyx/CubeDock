@@ -18,6 +18,7 @@ import (
 	"github.com/emuyx/cubedock/internal/friends"
 	"github.com/emuyx/cubedock/internal/limboruntime"
 	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/ppv2"
 	"github.com/emuyx/cubedock/internal/redact"
 	"github.com/emuyx/cubedock/internal/relay"
 	"github.com/emuyx/cubedock/internal/room"
@@ -358,7 +359,7 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 		local, scanErr := scanResourcePacks(dir)
 		if scanErr == nil {
 			probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			upstream, probeErr := limboruntime.ProbePacks(probeCtx, profile.Upstream, name, uid, "netease-v8")
+			upstream, probeErr := limboruntime.ProbePacksWithDialer(probeCtx, profile.Upstream, name, uid, "netease-v8", managementPPv2Dialer(profile))
 			cancel()
 			if probeErr != nil {
 				if ctx.Err() == nil {
@@ -1234,8 +1235,25 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				})
 				defer s.manager.players.unregister(guest)
 				rl.debug(fmt.Sprintf("玩家连接 %s 已建立：TanLobby PlayerID=%d", guest.id, tanPlayerID))
+				var playerEndpoint *ppv2.Endpoint
+				if profile.ProxyProtocolV2 && profile.ConnectionMode == config.ConnectionProxy {
+					rl.debug(fmt.Sprintf("玩家连接 %s ICE 候选：%s", guest.id, candidateSummary(client.RemoteAddr())))
+					endpoint, note, ok := playerPPv2Endpoint(client.RemoteAddr())
+					if !ok {
+						// Fall back to a normal headerless connection. Dropping
+						// the player here would be worse than losing the real
+						// IP, especially for TURN-relayed connections.
+						rl.event("无法确定玩家真实 IP，已回退为不透传：" + note)
+					} else {
+						playerEndpoint = &endpoint
+						rl.debug(fmt.Sprintf("玩家连接 %s 已启用真实 IP 透传（候选=%s）", guest.id, endpoint.Kind))
+						if note != "" {
+							rl.debug("玩家连接 " + guest.id + " " + note)
+						}
+					}
+				}
 				dialCtx, stop := context.WithTimeout(playerCtx, 8*time.Second)
-				server, err := dialUpstream(dialCtx, profile)
+				server, err := dialUpstream(dialCtx, profile, playerEndpoint, rl.debug)
 				stop()
 				if err != nil {
 					rl.debug(fmt.Sprintf("玩家连接 %s 本地服务器连接失败（耗时 %dms）：%s",
