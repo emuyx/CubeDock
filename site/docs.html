@@ -165,7 +165,7 @@
             `main` 开发版提供非交互式 CLI；旧版终端 TUI 已在 v0.5.x 移除。
             此外还有多配置方案、每账号独立房间 runtime、账号头像、房间卡片与网易大厅二维码、
             玩家列表区分（已进服务器 / 仅加入房间）、自动刷新开关、空闲账号保活、可选本地保存密码、
-            房间侧踢人、房间标签、准入等级、网易房间成员列表、手动好友申请和第一方认证链。
+            房间侧踢人、房间标签、准入等级、网易房间成员列表、手动好友申请、自动好友邀请（默认关闭，有封号风险）、脱敏诊断包、日志轮转和第一方认证链。
           </p>
           <div class="doc-callout doc-note">
             <strong>版本提示：</strong>本文档对应当前稳定版 v0.5.7；下载按钮指向 Releases。
@@ -409,6 +409,7 @@ cubedock backup</code></pre>
             <li><strong>配置方案</strong>：查看当前方案，或切换到其他方案（需先停止全部房间）；</li>
             <li><strong>资源包</strong>：查看目录、包数量，或从服务器拉取；</li>
             <li><strong>好友申请</strong>：房间运行时读取待处理申请并手动同意；</li>
+            <li><strong>自动好友邀请</strong>：房间级一次性开关，默认关闭；开启后向房间成员发送好友申请，停止房间后自动归零；有封号风险；</li>
             <li><strong>诊断</strong>：只读检测该方案配置、服务器、中转房间和资源包，不会登录网易账号；</li>
             <li><strong>房间日志</strong>：按房间过滤事件、搜索和导出；完整日志在「控制台」页。</li>
           </ul>
@@ -475,6 +476,11 @@ cubedock backup</code></pre>
           <p>
             好友申请使用运行中房间保存的完整房间加密密钥；若凭据过期，需要先更新登录再启动房间。
           </p>
+          <p>
+            账号仪表盘还提供「自动向房间成员发送好友申请」开关。它默认关闭，只对当前运行房间生效，
+            停止房间后自动归零；每次发送前会读取云端好友列表，已是好友的成员会跳过；云端列表读取失败时
+            本轮不发送。自动发送好友申请可能触发网易风控，存在封号风险，请自行评估后再开启。
+          </p>
         </section>
 
         <section id="console" class="doc-section reveal">
@@ -502,7 +508,7 @@ cubedock backup</code></pre>
           </p>
           <ul>
             <li>全局：<code>/api/status</code>、<code>/api/start</code>、<code>/api/stop</code>、<code>/api/config</code>；</li>
-            <li>单账号：<code>/api/room/start</code>、<code>/api/room/stop</code>、<code>/api/room/restart</code>；</li>
+            <li>单账号：<code>/api/room/start</code>、<code>/api/room/stop</code>、<code>/api/room/restart</code>、<code>/api/room/auto-friend</code>（自动好友邀请开关）；</li>
             <li>账号：<code>/api/account/set-name</code>（新号起名）、<code>/api/account/profile</code>（刷新资料）；</li>
             <li>本地密码：<code>/api/account/password</code>（GET/POST，仅 loopback）；</li>
             <li>方案：<code>/api/account/assign-profile</code>、<code>/api/packs?profile_id=</code>、<code>/api/diagnostics?profile_id=</code>；</li>
@@ -519,6 +525,8 @@ cubedock backup</code></pre>
             服务器连通性、中转房间和资源包。诊断报告已脱敏，可直接复制。
           </p>
           <ul>
+            <li>「导出诊断包」会生成脱敏 zip：版本/平台、配置、状态、诊断检查和最近日志（含轮转备份）；</li>
+            <li>日志文件达到 10 MiB 自动轮转，保留最近 3 份备份，避免长期运行无限增长；</li>
             <li>房间日志按账号过滤，支持搜索和导出；</li>
             <li>完整事件在「控制台」页；</li>
             <li>调试日志只记录消息来源/类型和刷新阶段，不输出 SDP、candidate、TURN 凭据或房间 token；</li>
@@ -596,6 +604,22 @@ cubedock backup</code></pre>
               </div>
             </details>
             <details class="faq-item">
+              <summary>自动好友邀请安全吗？</summary>
+              <div class="faq-body">
+                <p>自动向房间成员发送好友申请可能触发网易风控，存在封号风险。开关默认关闭，
+                只对当前运行房间生效，停止房间后自动归零；好友判定使用云端好友列表，已是好友
+                的成员会跳过。请自行评估后再开启。</p>
+              </div>
+            </details>
+            <details class="faq-item">
+              <summary>怎么反馈问题 / 导出诊断包</summary>
+              <div class="faq-body">
+                <p>在「诊断」页点击「导出诊断包」，或使用 CLI <code>cubedock diagnostics --out 文件</code>。
+                诊断包包含版本/平台、脱敏配置与状态、诊断检查和最近日志（含轮转备份），
+                不含 token、密码或完整 UID。提 Issue 时附上它即可，请不要发送账号或数据目录。</p>
+              </div>
+            </details>
+            <details class="faq-item">
               <summary>高账号数、Linux/macOS 和资源包的限制</summary>
               <div class="faq-body">
                 <p>更高账号数的真实压力测试、macOS 实机、平板/跨浏览器和非 Windows
@@ -623,6 +647,8 @@ cubedock backup</code></pre>
               <tr><td>房间侧踢人 / 标签 / 准入等级</td><td>✅ 实机验证（踢人依赖支持控制通道的 transfer 节点）</td></tr>
               <tr><td>网易房间成员列表</td><td>✅ 实机验证</td></tr>
               <tr><td>手动同意好友申请</td><td>✅ 实机验证</td></tr>
+              <tr><td>自动好友邀请（房间级一次性开关，默认关闭，有封号风险）</td><td>✅ 真实账号验证（<code>main</code>；已是好友跳过由单测覆盖）</td></tr>
+              <tr><td>诊断包导出 / 日志轮转</td><td>✅ 本地测试（<code>main</code>）</td></tr>
               <tr><td>平台</td><td>✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名 APK/AAB 随 v0.5.7 提供）</td></tr>
               <tr><td>命令行</td><td>✅ <code>main</code> 提供非交互式 CLI；旧版 TUI 已移除</td></tr>
               <tr><td>房间玩家区分 / 自动刷新 / 走秒 / 头像 / 二维码 / 保活 / 本地密码</td><td>✅ 本地测试与 demo 验证</td></tr>
