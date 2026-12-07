@@ -1,7 +1,6 @@
 package netease
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -93,12 +92,16 @@ func (c *Client) Reconnect(ctx context.Context) error {
 	if strings.TrimSpace(creds.UserID) == "" || strings.TrimSpace(creds.Token) == "" || strings.TrimSpace(creds.Seed) == "" {
 		return fmt.Errorf("账号鉴权材料不完整，无法刷新会话")
 	}
-	body, err := encryptHTTPContent(nil)
+	// The real account accepts the same hex envelope as PE authentication for
+	// this endpoint; sending the raw binary envelope makes the server answer
+	// with a body that is not an envelope ("信封版本不受支持"). Verified on a
+	// real 4399 account on 2026-12-07.
+	body, err := encryptEnvelope(nil, nil)
 	if err != nil {
 		return fmt.Errorf("生成会话刷新请求失败: %w", err)
 	}
 	address := strings.TrimRight(core, "/") + "/authentication/reconnect"
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, address, strings.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -107,9 +110,8 @@ func (c *Client) Reconnect(ctx context.Context) error {
 	request.Header.Set("Accept-Encoding", "gzip")
 	request.Header.Set("user-id", creds.UserID)
 	request.Header.Set("user-sead", creds.Seed)
-	// CoreServer requests also carry the signed user-token header; without it
-	// the reconnect endpoint answers with a body that is not an encrypted
-	// envelope (real account: "信封版本不受支持").
+	// CoreServer requests also carry the signed user-token header; keep it for
+	// compatibility with the real-account-verified request shape.
 	request.Header.Set("user-token", DynamicToken(creds.Token, "/authentication/reconnect", nil, false))
 	response, err := c.HTTP.Do(request)
 	if err != nil {

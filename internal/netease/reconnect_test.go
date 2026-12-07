@@ -37,7 +37,9 @@ func TestReconnectUpdatesCredentials(t *testing.T) {
 			t.Errorf("user-token = %q, want %q", r.Header.Get("user-token"), wantToken)
 		}
 		raw, _ := io.ReadAll(r.Body)
-		plain, err := decryptHTTPResponse(raw)
+		// The request must be the hex envelope (real-account verified), not the
+		// raw binary form used by some other Core endpoints.
+		plain, err := decryptEnvelope(strings.TrimSpace(string(raw)))
 		if err != nil {
 			t.Errorf("request body decrypt: %v", err)
 		}
