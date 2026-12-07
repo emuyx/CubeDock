@@ -50,7 +50,7 @@ function accountLabel(account, index) {
 }
 
 function friendName(friend) {
-  return friend?.mark || friend?.name || `UID ${friend?.uid || '—'}`;
+  return friend?.mark || friend?.name || `UID ${friend?.pe_uid || friend?.uid || '—'}`;
 }
 
 export default function SocialPanel({ status, active, fixedAccountIndex = null }) {
@@ -354,7 +354,7 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
                             {friend.name || `UID ${friend.uid}`}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
-                            UID {friend.uid}
+                            UID {friend.pe_uid || friend.uid}
                           </Typography>
                         </Box>
                       </Stack>
@@ -408,7 +408,7 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
                           />
                         </Stack>
                         <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                          UID {friend.uid}
+                          UID {friend.pe_uid || friend.uid}
                           {friend.group_id ? ` · ${groupNames.get(friend.group_id) || `分组 ${friend.group_id}`}` : ''}
                         </Typography>
                       </Box>

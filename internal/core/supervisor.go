@@ -1058,6 +1058,9 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				encrypted.SetPlayerHooks(
 					func(info bridge.PlayerInfo) {
 						s.manager.players.noteLogin(guest, info.Name)
+						if id, filled := s.manager.players.noteLoginUID(guest, info.UID); filled {
+							rl.debug(fmt.Sprintf("玩家连接 %s 从登录身份补全 TanLobby PlayerID=%d", guest.id, id))
+						}
 						rl.debug(fmt.Sprintf("玩家连接 %s 已读取登录身份：%s（UID %s，耗时 %dms）",
 							guest.id, playerLabel(info.Name), firstNonEmpty(info.UID, "—"),
 							time.Since(startedAt).Milliseconds()))
