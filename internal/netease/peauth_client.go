@@ -1,6 +1,7 @@
 package netease
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -284,6 +285,17 @@ func readHTTPBody(response *http.Response) ([]byte, error) {
 	body, err := io.ReadAll(io.LimitReader(reader, 8<<20))
 	if err != nil {
 		return nil, fmt.Errorf("读取响应失败: %w", err)
+	}
+	// Some error responses are gzip-compressed without a Content-Encoding
+	// header. Detect the magic bytes instead of trusting the header alone.
+	if len(body) >= 2 && body[0] == 0x1f && body[1] == 0x8b {
+		inflater, gzipErr := gzip.NewReader(bytes.NewReader(body))
+		if gzipErr == nil {
+			defer inflater.Close()
+			if plain, readErr := io.ReadAll(io.LimitReader(inflater, 8<<20)); readErr == nil {
+				return plain, nil
+			}
+		}
 	}
 	return body, nil
 }

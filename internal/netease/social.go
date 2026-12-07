@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -97,6 +98,7 @@ func (c *Client) socialRequest(ctx context.Context, gateway, path string, body [
 	for attempt := 0; attempt < 2; attempt++ {
 		c.mu.RLock()
 		creds := c.creds
+		version := c.version
 		c.mu.RUnlock()
 		if strings.TrimSpace(creds.Token) == "" || strings.TrimSpace(creds.UserID) == "" {
 			return envelope, fmt.Errorf("账号尚未完成 PE 认证")
@@ -126,8 +128,8 @@ func (c *Client) socialRequest(ctx context.Context, gateway, path string, body [
 			return envelope, fmt.Errorf("解析网易社交接口响应失败: %w", err)
 		}
 		if (envelope.Code == 10 || envelope.Code == 22) && attempt == 0 {
-			if err := c.Reconnect(ctx); err != nil {
-				return envelope, err
+			if err := c.refreshIfVersion(ctx, version); err != nil {
+				return envelope, fmt.Errorf("%w: %w", ErrSessionRefresh, err)
 			}
 			continue
 		}
@@ -164,6 +166,10 @@ func (c *Client) Friends(ctx context.Context) ([]Friend, error) {
 		} else if parseErr != nil {
 			firstErr = parseErr
 		}
+	}
+
+	if firstErr != nil && (errors.Is(firstErr, ErrSessionRefresh) || errors.Is(firstErr, ErrSessionExpired)) {
+		return nil, fmt.Errorf("好友列表读取失败（%w）", firstErr)
 	}
 
 	detail, detailErr := c.socialRequest(ctx, gateway, "/user-allfriends-with-detail", []byte("{}"))

@@ -8,11 +8,26 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ErrSessionExpired reports that the NetEase login session must be renewed
 // with a full login/import; /authentication/reconnect cannot extend it.
 var ErrSessionExpired = errors.New("网易登录会话已过期，需要重新登录")
+
+// ErrSessionRefresh marks a failed /authentication/reconnect attempt. Callers
+// can stop trying alternative social endpoints after one refresh failure.
+var ErrSessionRefresh = errors.New("网易会话刷新失败")
+
+// reconnectCooldown suppresses duplicate refreshes triggered by several social
+// requests seeing code 10 at the same time. The endpoint rotates the seed, so
+// a burst must result in one refresh, not one per caller.
+const reconnectCooldown = 5 * time.Second
+
+// errReconnectRetryable marks response/transport failures where refreshing the
+// service-discovery documents and retrying once may help (for example when a
+// long-running room outlives the CoreServer address from the initial login).
+var errReconnectRetryable = errors.New("会话刷新响应异常")
 
 // CredentialSource exposes the live PE credentials for one authenticated
 // account. *Client implements it. Callers must re-read the token before each
@@ -75,13 +90,64 @@ type reconnectResponse struct {
 }
 
 // Reconnect refreshes the PE token/seed without a full PE authentication.
-//
-// The official client posts an encrypted empty body to
-// {CoreServerUrl}/authentication/reconnect with user-id and user-sead headers
-// and expects an encrypted {code, entity:{token, sead}} response. The exact
-// envelope is shared with PE authentication; this path is still marked
-// UNVERIFIED until it is exercised against a real account.
+// Calls are serialized and deduplicated for reconnectCooldown, because the
+// endpoint rotates the seed and concurrent refreshes invalidate each other.
 func (c *Client) Reconnect(ctx context.Context) error {
+	c.reconnectMu.Lock()
+	defer c.reconnectMu.Unlock()
+	if !c.lastReconnect.IsZero() && time.Since(c.lastReconnect) < reconnectCooldown {
+		return nil
+	}
+	if err := c.reconnectLocked(ctx); err != nil {
+		return err
+	}
+	c.lastReconnect = time.Now()
+	return nil
+}
+
+// refreshIfVersion refreshes only when the credentials are still at the
+// version the caller observed. A concurrent caller that already refreshed makes
+// this a no-op, so the caller can simply retry its request.
+func (c *Client) refreshIfVersion(ctx context.Context, version uint64) error {
+	c.reconnectMu.Lock()
+	defer c.reconnectMu.Unlock()
+	c.mu.RLock()
+	current := c.version
+	c.mu.RUnlock()
+	if current != version {
+		return nil
+	}
+	if !c.lastReconnect.IsZero() && time.Since(c.lastReconnect) < reconnectCooldown {
+		return nil
+	}
+	if err := c.reconnectLocked(ctx); err != nil {
+		return err
+	}
+	c.lastReconnect = time.Now()
+	return nil
+}
+
+func (c *Client) reconnectLocked(ctx context.Context) error {
+	err := c.reconnectOnce(ctx)
+	if err == nil || !errors.Is(err, errReconnectRetryable) || ctx.Err() != nil {
+		return err
+	}
+	c.mu.RLock()
+	discovered := c.discovered
+	c.mu.RUnlock()
+	if !discovered {
+		return err
+	}
+	// The CoreServer address is discovered once at login. A room that stays
+	// open for hours can outlive it; refresh discovery and retry once before
+	// reporting the failure.
+	if discoverErr := c.Discover(ctx); discoverErr != nil {
+		return err
+	}
+	return c.reconnectOnce(ctx)
+}
+
+func (c *Client) reconnectOnce(ctx context.Context) error {
 	c.mu.RLock()
 	creds := c.creds
 	core := strings.TrimSpace(c.g79.CoreServerURL)
@@ -115,15 +181,15 @@ func (c *Client) Reconnect(ctx context.Context) error {
 	request.Header.Set("user-token", DynamicToken(creds.Token, "/authentication/reconnect", nil, false))
 	response, err := c.HTTP.Do(request)
 	if err != nil {
-		return fmt.Errorf("刷新网易会话请求失败: %w", err)
+		return fmt.Errorf("%w: 刷新网易会话请求失败: %v", errReconnectRetryable, err)
 	}
 	defer response.Body.Close()
 	raw, err := readHTTPBody(response)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %v", errReconnectRetryable, err)
 	}
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("刷新网易会话返回 HTTP %d", response.StatusCode)
+		return fmt.Errorf("%w: 刷新网易会话返回 HTTP %d", errReconnectRetryable, response.StatusCode)
 	}
 	plain, decryptErr := decryptHTTPResponse(raw)
 	if decryptErr != nil {
@@ -133,12 +199,19 @@ func (c *Client) Reconnect(ctx context.Context) error {
 		if candidate := extractJSONObject(raw); json.Valid(candidate) {
 			plain = candidate
 		} else {
-			return fmt.Errorf("解析网易会话刷新响应失败: %w", decryptErr)
+			// Include only response metadata: no body, token or seed. The last
+			// byte is the envelope's version/key marker and is safe to log.
+			marker := 0
+			if len(raw) > 0 {
+				marker = int(raw[len(raw)-1])
+			}
+			return fmt.Errorf("%w: 解析网易会话刷新响应失败: %v（HTTP %d, content-type=%q, len=%d, marker=0x%02x）",
+				errReconnectRetryable, decryptErr, response.StatusCode, response.Header.Get("Content-Type"), len(raw), marker)
 		}
 	}
 	var result reconnectResponse
 	if err := json.Unmarshal(extractJSONObject(plain), &result); err != nil {
-		return fmt.Errorf("解析网易会话刷新响应失败: %w", err)
+		return fmt.Errorf("%w: 解析网易会话刷新响应失败: %v", errReconnectRetryable, err)
 	}
 	if result.Code == 1100 || result.Code == 13 {
 		return ErrSessionExpired

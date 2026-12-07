@@ -90,6 +90,7 @@ func (c *Client) lookupUserBatchWithRefresh(ctx context.Context, gateway string,
 	for {
 		c.mu.RLock()
 		creds := c.creds
+		version := c.version
 		c.mu.RUnlock()
 		err := c.lookupUserBatch(ctx, gateway, creds, uids, out)
 		if err == nil {
@@ -99,7 +100,7 @@ func (c *Client) lookupUserBatchWithRefresh(ctx context.Context, gateway string,
 		if refreshed || !errors.As(err, &authErr) || (authErr.Code != 10 && authErr.Code != 22) {
 			return err
 		}
-		if refreshErr := c.Reconnect(ctx); refreshErr != nil {
+		if refreshErr := c.refreshIfVersion(ctx, version); refreshErr != nil {
 			return refreshErr
 		}
 		refreshed = true

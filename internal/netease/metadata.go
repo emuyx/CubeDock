@@ -30,6 +30,12 @@ type Client struct {
 	version              uint64
 	discovered           bool
 	transferStatusFilter bool
+
+	// reconnectMu serializes /authentication/reconnect calls. The endpoint
+	// rotates the seed, so two concurrent refreshes would invalidate each
+	// other and produce a non-envelope error response.
+	reconnectMu   sync.Mutex
+	lastReconnect time.Time
 }
 
 // NewClient returns a client with defaults; call Discover before use.

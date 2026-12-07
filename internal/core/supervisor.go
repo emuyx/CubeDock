@@ -820,6 +820,7 @@ func (s *roomSupervisor) keepSessionFresh(ctx context.Context, creds netease.Cre
 	}
 	ticker := time.NewTicker(sessionRefreshInterval)
 	defer ticker.Stop()
+	failures := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -830,12 +831,17 @@ func (s *roomSupervisor) keepSessionFresh(ctx context.Context, creds netease.Cre
 			cancel()
 			switch {
 			case err == nil:
+				failures = 0
 				rl.debug("网易登录会话已刷新")
 			case errors.Is(err, netease.ErrSessionExpired):
 				rl.event("网易登录会话已过期，请重新登录；好友申请和邀请会暂停")
 				return
 			default:
+				failures++
 				rl.debug("网易登录会话刷新失败：" + err.Error())
+				if failures == 3 {
+					rl.event("网易登录会话连续刷新失败，社交/好友功能可能不可用；请重新登录")
+				}
 			}
 		}
 	}
