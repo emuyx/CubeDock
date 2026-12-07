@@ -37,3 +37,31 @@ func TestPEAuthRateLimitDetection(t *testing.T) {
 		t.Fatal("code 32 should not be rate limited")
 	}
 }
+
+func TestProfileUsesDedicatedGrowthLevel(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/pe-user-detail/get":
+			_, _ = w.Write([]byte(`{"code":0,"entity":{"entity_id":"42","name":"Tester","level":1}}`))
+		case "/pe-get-grow-lv-exp":
+			if r.Header.Get("user-id") != "42" || r.Header.Get("user-token") == "" {
+				t.Errorf("growth request headers missing: %v", r.Header)
+			}
+			_, _ = w.Write([]byte(`{"code":0,"entity":{"lv":23,"exp":10,"need_exp":100}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	client := NewClient(server.Client())
+	client.g79 = ReleaseInfo{CoreServerURL: server.URL, APIGatewayURL: server.URL}
+	client.creds = Credentials{UserID: "42", Token: "token-value"}
+	profile, err := client.Profile(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Name != "Tester" || profile.Level != 23 {
+		t.Fatalf("profile = %+v", profile)
+	}
+}

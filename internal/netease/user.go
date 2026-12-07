@@ -42,6 +42,60 @@ type userDetailResponse struct {
 	} `json:"entity"`
 }
 
+type growthLevelResponse struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Entity  struct {
+		Level flexibleInt `json:"lv"`
+	} `json:"entity"`
+}
+
+// fetchGrowthLevel reads the account's growth level from the dedicated API.
+// /pe-user-detail/get does not always include pe_growth; using entity.level as
+// the only fallback reports the wrong value for accounts without it.
+func (c *Client) fetchGrowthLevel(ctx context.Context) (int, error) {
+	c.mu.RLock()
+	creds := c.creds
+	gateway := strings.TrimSpace(c.g79.APIGatewayURL)
+	c.mu.RUnlock()
+	if gateway == "" {
+		return 0, fmt.Errorf("网易服务配置缺少 API 网关地址")
+	}
+	if creds.Token == "" || creds.UserID == "" {
+		return 0, fmt.Errorf("账号尚未完成 PE 认证")
+	}
+	const path = "/pe-get-grow-lv-exp"
+	body := []byte("{}")
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, gateway+path, strings.NewReader(string(body)))
+	if err != nil {
+		return 0, err
+	}
+	request.Header.Set("Content-Type", "application/json; charset=utf-8")
+	request.Header.Set("User-Agent", "WPFLauncher/0.0.0.0")
+	request.Header.Set("user-id", creds.UserID)
+	request.Header.Set("user-token", DynamicToken(creds.Token, path, body, false))
+	response, err := c.HTTP.Do(request)
+	if err != nil {
+		return 0, fmt.Errorf("读取成长等级失败: %w", err)
+	}
+	defer response.Body.Close()
+	raw, err := readHTTPBody(response)
+	if err != nil {
+		return 0, err
+	}
+	if response.StatusCode != http.StatusOK {
+		return 0, fmt.Errorf("读取成长等级返回 HTTP %d", response.StatusCode)
+	}
+	var result growthLevelResponse
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return 0, fmt.Errorf("解析成长等级失败: %w", err)
+	}
+	if result.Code != 0 {
+		return 0, fmt.Errorf("读取成长等级失败 (code %d): %s", result.Code, result.Message)
+	}
+	return int(result.Entity.Level), nil
+}
+
 func (c *Client) fetchProfile(ctx context.Context) (Profile, error) {
 	c.mu.RLock()
 	creds := c.creds
@@ -67,7 +121,9 @@ func (c *Client) fetchProfile(ctx context.Context) (Profile, error) {
 		avatar = strings.TrimSpace(result.Entity.HeadImage)
 	}
 	level := int(result.Entity.PEGrowth.Level)
-	if level == 0 {
+	if growthLevel, growthErr := c.fetchGrowthLevel(ctx); growthErr == nil && growthLevel > 0 {
+		level = growthLevel
+	} else if level == 0 {
 		level = result.Entity.Level
 	}
 	identity := Profile{Name: result.Entity.Name, UID: creds.UserID, Level: level, AvatarURL: avatar}

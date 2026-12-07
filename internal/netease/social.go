@@ -590,7 +590,9 @@ func (c *Client) SocialProfile(ctx context.Context) (SocialProfile, error) {
 		avatar = strings.TrimSpace(result.Entity.HeadImage)
 	}
 	level := int(result.Entity.PEGrowth.Level)
-	if level == 0 {
+	if growthLevel, growthErr := c.fetchGrowthLevel(ctx); growthErr == nil && growthLevel > 0 {
+		level = growthLevel
+	} else if level == 0 {
 		level = result.Entity.Level
 	}
 	visible := make(map[string]bool, len(result.Entity.DataVisible))
