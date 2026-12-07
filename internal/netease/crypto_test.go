@@ -108,8 +108,9 @@ func TestSelectTransferServerStatusFilter(t *testing.T) {
 	if selected.IP != "2.2.2.2" {
 		t.Fatalf("unfiltered selected = %+v", selected)
 	}
-	// Filter enabled: non-dockerB status==3 nodes are ignored because they do
-	// not relay SAY_READY correctly; keep the verified dockerB node.
+	// Filter enabled: keep the verified dockerB node. The old "non-dockerB
+	// status3 does not relay SAY_READY" rationale is superseded by the 2s
+	// broadcast fix; broader status3 selection still awaits a real A/B test.
 	selected, err = SelectTransferServerWithStatus(servers, bytes.NewReader([]byte{0}), true)
 	if err != nil {
 		t.Fatal(err)

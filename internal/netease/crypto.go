@@ -46,12 +46,13 @@ func SelectTransferServer(servers []TransferServer, random io.Reader) (TransferS
 }
 
 // SelectTransferServerWithStatus picks a transfer node. When filterStatus is
-// enabled it prefers status==3 nodes only within the verified dockerB type; if
-// no dockerB node has status 3 it keeps the dockerB preference. Non-dockerB
-// status==3 nodes are deliberately ignored: real testing showed they create
-// rooms and accept invites but leave clients at "host has not started yet".
-// filterStatus defaults to false because the dockerB preference is the
-// real-device verified behavior.
+// enabled it prefers status==3 nodes within the verified dockerB type; if no
+// dockerB node has status 3 it keeps the dockerB preference. The earlier
+// observation that non-dockerB status3 nodes left clients at "host has not
+// started yet" was later attributed to the 30s SAY_READY interval rather than
+// the node type (2026-12-07); the restriction is kept until a real A/B test
+// re-validates the broader official rule. filterStatus defaults to false
+// because the dockerB preference is the real-device verified behavior.
 func SelectTransferServerWithStatus(servers []TransferServer, random io.Reader, filterStatus bool) (TransferServer, error) {
 	available := make([]TransferServer, 0, len(servers))
 	preferred := make([]TransferServer, 0, len(servers))
