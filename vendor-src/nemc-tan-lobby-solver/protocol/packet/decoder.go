@@ -1,6 +1,7 @@
 package packet
 
 import (
+	"encoding/binary"
 	"fmt"
 	"io"
 	"slices"
@@ -62,8 +63,16 @@ func (decoder *Decoder) Decode() (packetData []byte, err error) {
 	}
 
 	data = data[3:]
-	if decoder.encrypt != nil {
-		data = decoder.encrypt.decrypt(data)
+	if decoder.encrypt != nil && len(data) >= 2 {
+		// The official client reads the plaintext packet ID first and leaves
+		// LOGIN and UPDATE_PERFORMANCE unencrypted (2026-12-07 local patch;
+		// matches tan_lobby_client_processor._handle_content). Decrypting the
+		// performance packet produced random IDs and "unknown control packet"
+		// log lines.
+		protoID := binary.BigEndian.Uint16(data[:2])
+		if protoID != IDTanLoginResponse && protoID != IDTanUpdateRoomPerformance {
+			data = decoder.encrypt.decrypt(data)
+		}
 	}
 
 	return data, nil

@@ -98,6 +98,14 @@ func (h *Host) controlLoop() {
 			if event.ErrorCode != 0 && h.trace != nil {
 				h.trace(fmt.Sprintf("设置房间展示组件失败，错误码 %d", event.ErrorCode))
 			}
+		case *packet.TanUpdateRoomInfoResponse:
+			if h.trace != nil {
+				h.trace("房间信息已更新（服务端通知）")
+			}
+		case *packet.TanUpdateRoomPerformanceResponse:
+			if h.trace != nil {
+				h.trace("房间性能通知（服务端）")
+			}
 		case nil:
 		default:
 			if h.trace != nil {

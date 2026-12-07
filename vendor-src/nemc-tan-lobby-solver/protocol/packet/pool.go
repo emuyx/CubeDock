@@ -36,6 +36,8 @@ func NewServerPool() Pool {
 		IDTanNotifyServerReady:             &TanNotifyServerReady{},
 		IDTanSetTagListResponse:            &TanSetTagListResponse{},
 		IDChangeRoomInfoResponse:           &TanChangeRoomInfoResponse{},
+		IDTanUpdateRoomInfoResponse:        &TanUpdateRoomInfoResponse{},
 		IDTanSetRoomDisplayModListResponse: &TanSetRoomDisplayModListResponse{},
+		IDTanUpdateRoomPerformance:         &TanUpdateRoomPerformanceResponse{},
 	}
 }
