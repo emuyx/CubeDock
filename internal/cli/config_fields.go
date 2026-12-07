@@ -66,6 +66,8 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 		return profile.LimboFormButton, nil
 	case "lobby_protocol_id":
 		return strconv.Itoa(int(profile.LobbyProtocolID)), nil
+	case "lobby_platform":
+		return strconv.Itoa(int(profile.LobbyPlatform)), nil
 	case "room_name":
 		return profile.RoomName, nil
 	case "room_game_version":
@@ -218,6 +220,12 @@ func setProfileField(profile *config.Profile, field, value string) error {
 			return fmt.Errorf("lobby_protocol_id: %w", err)
 		}
 		profile.LobbyProtocolID = uint8(protocol)
+	case "lobby_platform":
+		platform, err := parseConfigInt(value, 0, 2)
+		if err != nil {
+			return fmt.Errorf("lobby_platform: %w", err)
+		}
+		profile.LobbyPlatform = uint8(platform)
 	case "room_name":
 		profile.RoomName = value
 	case "room_game_version":

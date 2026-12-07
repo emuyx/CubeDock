@@ -25,6 +25,9 @@ type RoomSettings struct {
 	Privacy *uint8 `json:"privacy,omitempty"`
 	// FriendsOnly is kept for older consoles.
 	FriendsOnly bool `json:"friends_only"`
+	// DisallowPC sets the ONLY_PE platform bit through CHANGE_ROOM_PRIVACY.
+	// Nil keeps the room's current value.
+	DisallowPC *bool `json:"disallow_pc,omitempty"`
 	// PlayerAuth is the default member permission: 0 visitor, 1 member,
 	// 2 admin. Nil keeps the room's current value.
 	PlayerAuth *uint32 `json:"player_auth,omitempty"`
@@ -41,6 +44,7 @@ func (m *Manager) ConfigRevision() uint64 {
 
 type roomSettingsHost interface {
 	ChangeRoomInfo(ctx context.Context, settings room.RoomSettings) error
+	ChangePrivacy(ctx context.Context, privacy uint8) error
 	SetTags(ctx context.Context, tags []uint8) error
 }
 
@@ -79,6 +83,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	currentPlayerAuth := runtime.profile.EffectivePlayerAuth()
 	currentPrivacy := runtime.profile.EffectivePrivacy()
 	currentTags := append([]uint8(nil), runtime.profile.RoomTags...)
+	currentDisallowPC := runtime.profile.DisallowPC
 	m.mu.Unlock()
 
 	passwordChanged := settings.RoomPassword != currentPassword
@@ -88,6 +93,10 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	playerAuth := currentPlayerAuth
 	if settings.PlayerAuth != nil {
 		playerAuth = *settings.PlayerAuth
+	}
+	disallowPC := currentDisallowPC
+	if settings.DisallowPC != nil {
+		disallowPC = *settings.DisallowPC
 	}
 
 	target, ok := roomHost.(roomSettingsHost)
@@ -137,6 +146,17 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	}); err != nil {
 		return m.ConfigRevision(), err
 	}
+	if disallowPC != currentDisallowPC {
+		platform := config.PrivacyEveryone // zero platform bit
+		if disallowPC {
+			platform = config.PlatformOnlyPE
+		}
+		// CHANGE_ROOMINFO carries privacy without the platform bit, so apply
+		// the platform change afterwards to keep it final.
+		if err := target.ChangePrivacy(applyCtx, privacy|platform); err != nil {
+			return m.ConfigRevision(), fmt.Errorf("在线修改平台位失败: %w", err)
+		}
+	}
 
 	settings.RoomTags = tags
 	m.mu.Lock()
@@ -148,6 +168,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		current.profile.MaxPlayers = settings.MaxPlayers
 		current.profile.FriendsOnly = privacy != config.PrivacyEveryone
 		current.profile.Privacy = &privacy
+		current.profile.DisallowPC = disallowPC
 		current.profile.PlayerAuth = &playerAuth
 		// PvP is a creation-time marker (TanCreateRoomRequest.PvP) and is not
 		// part of CHANGE_ROOMINFO, so it deliberately keeps the profile value.
@@ -158,6 +179,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		stored.RoomTags = append([]uint8(nil), tags...)
 		stored.Privacy = &privacy
 		stored.FriendsOnly = privacy != config.PrivacyEveryone
+		stored.DisallowPC = &disallowPC
 		m.status.Rooms[index].Settings = &stored
 	}
 	revision := m.config.Revision()

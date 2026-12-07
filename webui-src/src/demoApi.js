@@ -7,6 +7,7 @@ const future = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
 
 const profileDefaults = {
   lobby_protocol_id: 43,
+  lobby_platform: 0,
   room_game_version: '1.21.130.0',
   room_password: '',
   room_tags: [],

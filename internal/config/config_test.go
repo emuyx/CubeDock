@@ -369,3 +369,22 @@ func TestPrivacyDefaultsAndMapping(t *testing.T) {
 		t.Fatal("DisallowPC did not block PC")
 	}
 }
+
+func TestLobbyPlatformValidationAndNormalize(t *testing.T) {
+	profile := DefaultProfile()
+	if profile.LobbyPlatform != 0 {
+		t.Fatalf("default lobby platform = %d", profile.LobbyPlatform)
+	}
+	profile.LobbyPlatform = 2
+	if err := profile.Validate(); err != nil {
+		t.Fatalf("platform 2 rejected: %v", err)
+	}
+	profile.LobbyPlatform = 3
+	if err := profile.Validate(); err == nil {
+		t.Fatal("platform 3 accepted")
+	}
+	profile.Normalize(0)
+	if profile.LobbyPlatform != 0 {
+		t.Fatalf("normalized lobby platform = %d", profile.LobbyPlatform)
+	}
+}

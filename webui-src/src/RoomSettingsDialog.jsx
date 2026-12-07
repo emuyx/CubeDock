@@ -30,6 +30,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
   const [minLevel, setMinLevel] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(10);
   const [privacy, setPrivacy] = useState(0);
+  const [disallowPC, setDisallowPC] = useState(false);
   const [playerAuth, setPlayerAuth] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -45,6 +46,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
     setMinLevel(source.min_level ?? 0);
     setMaxPlayers(source.max_players ?? 10);
     setPrivacy(source.privacy ?? (source.friends_only ? 1 : 0));
+    setDisallowPC(!!(source.disallow_pc ?? profile?.disallow_pc));
     setPlayerAuth(source.player_auth ?? profile?.player_auth ?? 1);
     setError('');
     // Only seed the form when it opens. The dashboard refreshes the profile
@@ -90,6 +92,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
           max_players: players,
           privacy: Number(privacy),
           friends_only: Number(privacy) !== 0,
+          disallow_pc: !!disallowPC,
           player_auth: Number(playerAuth),
         },
         account,
@@ -197,6 +200,13 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
             <MenuItem value="1">好友可见</MenuItem>
             <MenuItem value="2">仅受邀</MenuItem>
           </TextField>
+          <FormControlLabel
+            control={<Switch checked={!disallowPC} onChange={event => setDisallowPC(!event.target.checked)} />}
+            label="允许电脑版玩家进入"
+          />
+          <Typography variant="caption" color="text.secondary" component="p">
+            关闭后会写入「仅 PE」平台位；在线修改通过房间隐私包生效。
+          </Typography>
           <TextField
             select
             label="默认成员权限"

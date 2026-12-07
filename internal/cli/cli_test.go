@@ -573,6 +573,17 @@ func TestConfigGetSetField(t *testing.T) {
 	if profile["game_type"].(float64) != 1 {
 		t.Fatalf("unexpected game_type: %#v", profile)
 	}
+	run("config", "get", "profiles.default.lobby_platform")
+	if strings.TrimSpace(out.String()) != "0" {
+		t.Fatalf("unexpected lobby_platform: %q", out.String())
+	}
+	run("config", "set", "profiles.default.lobby_platform", "2")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["lobby_platform"].(float64) != 2 {
+		t.Fatalf("unexpected lobby_platform: %#v", profile)
+	}
 	run("config", "get", "profiles.default.privacy")
 	if strings.TrimSpace(out.String()) != "0" {
 		t.Fatalf("unexpected privacy: %q", out.String())
@@ -648,6 +659,7 @@ func TestConfigSetValidation(t *testing.T) {
 		{"config", "set", "profiles.default.player_auth", "3"},
 		{"config", "set", "profiles.default.game_type", "3"},
 		{"config", "set", "profiles.default.privacy", "3"},
+		{"config", "set", "profiles.default.lobby_platform", "3"},
 		{"config", "set", "profiles.default.ready_broadcast_seconds", "301"},
 		{"config", "set", "profiles.default.room_password", "12345"},
 		{"config", "set", "profiles.default.room_tags", "1,2,3"},

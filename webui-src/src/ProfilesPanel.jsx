@@ -613,7 +613,7 @@ export default function ProfilesPanel({ status, active }) {
                         label="允许电脑版玩家进入（创建时生效）"
                       />
                       <Typography variant="caption" color="text.secondary" display="block">
-                        关闭后会在大厅写入「仅 PE」平台位；在线修改不支持平台位。
+                        关闭后会在大厅写入「仅 PE」平台位；创建后可在房间设置里在线修改。
                       </Typography>
                     </Box>
 
@@ -802,6 +802,19 @@ export default function ProfilesPanel({ status, active }) {
                           slotProps={{ htmlInput: { min: 5, max: 300 } }}
                           helperText={<FieldHint help="房间掉线后等待多久重连，默认 10 秒。">5–300 秒</FieldHint>}
                         />
+                        <TextField
+                          select
+                          label="登录平台字节（实验）"
+                          value={String(profile.lobby_platform ?? 0)}
+                          onChange={event => updateProfile(profile.id, 'lobby_platform', Number(event.target.value))}
+                          disabled={running}
+                          fullWidth
+                          helperText="官方客户端会在 TanLobby 登录包末尾发送 1(PC)/2(PE)；默认不发送"
+                        >
+                          <MenuItem value="0">不发送（默认）</MenuItem>
+                          <MenuItem value="2">2 · PE（CubeDock）</MenuItem>
+                          <MenuItem value="1">1 · PC</MenuItem>
+                        </TextField>
                         <NumericField
                           label="就绪广播间隔（秒）"
                           value={profile.ready_broadcast_seconds ?? 0}

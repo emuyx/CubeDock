@@ -46,6 +46,20 @@ func (h *Host) ChangeRoomInfo(ctx context.Context, settings RoomSettings) error 
 	return nil
 }
 
+// ChangePrivacy updates the room privacy byte, including the platform bit
+// (PLATFORM_ONLY_PE / PLATFORM_ONLY_PC). The server does not send a dedicated
+// response; the room change is reflected by UPDATE_ROOMINFO. The official
+// client uses this packet for the in-room "allow PC/PE" switch.
+func (h *Host) ChangePrivacy(ctx context.Context, privacy uint8) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if h.trace != nil {
+		h.trace(fmt.Sprintf("请求在线修改房间公开性/平台位：0x%02x", privacy))
+	}
+	return h.send(&packet.TanChangeRoomPrivacyRequest{Privacy: privacy})
+}
+
 // SetTags replaces the room tag list. An empty list clears it.
 func (h *Host) SetTags(ctx context.Context, tags []uint8) error {
 	reply, err := h.request(ctx, &packet.TanSetTagListRequest{TagList: tags}, packet.IDTanSetTagListResponse)

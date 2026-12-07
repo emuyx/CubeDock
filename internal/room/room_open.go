@@ -42,7 +42,7 @@ func Open(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace
 	}
 	defer stopCancel()
 
-	if err = host.authenticateControl(info); err != nil {
+	if err = host.authenticateControl(info, profile.LobbyPlatform); err != nil {
 		return nil, err
 	}
 	if err = host.createRoom(profile, info); err != nil {
@@ -107,7 +107,7 @@ func (h *Host) connectControl(ctx context.Context, info auth.RoomInfo) (func(), 
 	return func() { stop() }, nil
 }
 
-func (h *Host) authenticateControl(info auth.RoomInfo) error {
+func (h *Host) authenticateControl(info auth.RoomInfo, lobbyPlatform uint8) error {
 	h.encoder = packet.NewEncoder(h.control)
 	decoder, err := packet.NewDecoder(h.control)
 	if err != nil {
@@ -115,10 +115,18 @@ func (h *Host) authenticateControl(info auth.RoomInfo) error {
 	}
 	h.decoder = decoder
 
-	if err := h.send(&packet.TanLoginRequest{
+	loginRequest := &packet.TanLoginRequest{
 		PlayerID: info.UserID, Rand: info.RaknetRand, AESRand: info.RaknetAESRand,
 		PlayerName: info.PlayerName,
-	}); err != nil {
+	}
+	if lobbyPlatform != 0 {
+		platform := lobbyPlatform
+		loginRequest.Platform = &platform
+		if h.trace != nil {
+			h.trace(fmt.Sprintf("TanLobby 登录携带 platform=%d", lobbyPlatform))
+		}
+	}
+	if err := h.send(loginRequest); err != nil {
 		return err
 	}
 	reply, err := h.receive()

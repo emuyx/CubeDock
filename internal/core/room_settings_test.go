@@ -4,14 +4,22 @@ import (
 	"context"
 	"testing"
 
+	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/room"
 )
 
 type recordingSettingsHost struct {
 	*fakeRoomHost
-	changes []room.RoomSettings
-	tags    [][]uint8
-	order   []string
+	changes   []room.RoomSettings
+	privacies []uint8
+	tags      [][]uint8
+	order     []string
+}
+
+func (h *recordingSettingsHost) ChangePrivacy(_ context.Context, privacy uint8) error {
+	h.privacies = append(h.privacies, privacy)
+	h.order = append(h.order, "privacy")
+	return nil
 }
 
 func (h *recordingSettingsHost) ChangeRoomInfo(_ context.Context, settings room.RoomSettings) error {
@@ -297,5 +305,60 @@ func TestUpdateRoomSettingsRejectsInvalidPrivacy(t *testing.T) {
 	}
 	if len(host.changes) != 0 {
 		t.Fatalf("host was called: %+v", host.changes)
+	}
+}
+
+func TestUpdateRoomSettingsChangesPlatformBit(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	profile.DisallowPC = false
+	host := &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)}
+	runtime := &roomRuntime{index: 0, profile: profile}
+	manager.rooms.runtimes[0] = runtime
+	manager.rooms.hosts[0] = host
+	invited := uint8(2)
+	disallowPC := true
+
+	if _, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "x", RoomPassword: "123456", MaxPlayers: 8,
+		Privacy: &invited, DisallowPC: &disallowPC,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.privacies) != 1 || host.privacies[0] != invited|config.PlatformOnlyPE {
+		t.Fatalf("privacy calls = %v, want [%d]", host.privacies, invited|config.PlatformOnlyPE)
+	}
+	if !runtime.profile.DisallowPC {
+		t.Fatal("runtime profile did not keep DisallowPC")
+	}
+	snapshot := manager.Snapshot()
+	if snapshot.Rooms[0].Settings == nil || snapshot.Rooms[0].Settings.DisallowPC == nil ||
+		!*snapshot.Rooms[0].Settings.DisallowPC {
+		t.Fatalf("snapshot settings = %+v", snapshot.Rooms[0].Settings)
+	}
+}
+
+func TestUpdateRoomSettingsClearsPlatformBit(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	profile.DisallowPC = true
+	host := &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+	allowPC := false
+
+	if _, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "x", RoomPassword: "123456", MaxPlayers: 8, DisallowPC: &allowPC,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.privacies) != 1 || host.privacies[0] != config.PrivacyEveryone {
+		t.Fatalf("privacy calls = %v, want [0]", host.privacies)
 	}
 }

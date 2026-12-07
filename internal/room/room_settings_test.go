@@ -64,3 +64,37 @@ func TestChangeRoomInfoResponseLayout(t *testing.T) {
 		t.Fatalf("error code = %d", decoded.ErrorCode)
 	}
 }
+
+func TestChangeRoomPrivacyRequestRoundTrip(t *testing.T) {
+	request := &packet.TanChangeRoomPrivacyRequest{Privacy: 0x12}
+	var buffer bytes.Buffer
+	request.Marshal(encoding.NewWriter(&buffer, 0))
+	var decoded packet.TanChangeRoomPrivacyRequest
+	decoded.Marshal(encoding.NewReader(&buffer))
+	if decoded.Privacy != 0x12 {
+		t.Fatalf("decoded privacy = %#x", decoded.Privacy)
+	}
+	if request.ID() != packet.IDTanChangeRoomPrivacyRequest {
+		t.Fatalf("packet id = %d", request.ID())
+	}
+}
+
+func TestTanLoginRequestOptionalPlatformByte(t *testing.T) {
+	request := &packet.TanLoginRequest{
+		PlayerID: 42, Rand: make([]byte, 16), AESRand: make([]byte, 16), PlayerName: "x",
+	}
+	var buffer bytes.Buffer
+	request.Marshal(encoding.NewWriter(&buffer, 0))
+	baseLength := buffer.Len()
+
+	platform := uint8(2)
+	request.Platform = &platform
+	buffer.Reset()
+	request.Marshal(encoding.NewWriter(&buffer, 0))
+	if buffer.Len() != baseLength+1 {
+		t.Fatalf("length = %d, want %d", buffer.Len(), baseLength+1)
+	}
+	if data := buffer.Bytes(); data[len(data)-1] != 2 {
+		t.Fatalf("platform byte = %d, want 2", data[len(data)-1])
+	}
+}

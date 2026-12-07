@@ -12,6 +12,7 @@ func NewClientPool() Pool {
 		IDTanEnterRoomRequest:             &TanEnterRoomRequest{},
 		IDTanLeaveRoomRequest:             &TanLeaveRoomRequest{},
 		IDTanKickOutRequest:               &TanKickOutRequest{},
+		IDTanChangeRoomPrivacyRequest:     &TanChangeRoomPrivacyRequest{},
 		IDTanNotifyServerReady:            &TanNotifyServerReady{},
 		IDTanSetTagListRequest:            &TanSetTagListRequest{},
 		IDTanExtendWhiteListRequest:       &TanExtendWhitelistRequest{},

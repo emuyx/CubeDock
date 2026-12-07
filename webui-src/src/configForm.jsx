@@ -24,6 +24,7 @@ export function newProfile(index, profiles = []) {
     limbo_form_content: '点击下方按钮进入服务器。',
     limbo_form_button: '进入服务器',
     lobby_protocol_id: 43,
+    lobby_platform: 0,
     room_name: '来和我一起玩吧！',
     room_game_version: '1.21.130.0',
     room_password: '',

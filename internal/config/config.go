@@ -105,20 +105,24 @@ type Profile struct {
 	// ProxyProtocolV2 prepends a HAProxy PROXY v2 header to proxy-mode
 	// upstream connections so the server sees the player's address. It is
 	// ignored in transfer mode, where the client connects directly.
-	ProxyProtocolV2    bool     `json:"proxy_protocol_v2,omitempty"`
-	LimboUpstream      string   `json:"limbo_upstream"`
-	LimboPacksDir      string   `json:"limbo_packs_dir,omitempty"`
-	LimboAutoPullPacks bool     `json:"limbo_auto_pull_packs"`
-	LimboFormTitle     string   `json:"limbo_form_title,omitempty"`
-	LimboFormContent   string   `json:"limbo_form_content,omitempty"`
-	LimboFormButton    string   `json:"limbo_form_button,omitempty"`
-	LobbyProtocolID    uint8    `json:"lobby_protocol_id"`
-	RoomName           string   `json:"room_name"`
-	RoomGameVersion    string   `json:"room_game_version"`
-	RoomPassword       string   `json:"room_password"`
-	RoomTags           RoomTags `json:"room_tags,omitempty"`
-	MinLevel           uint32   `json:"min_level"`
-	MaxPlayers         int      `json:"max_players"`
+	ProxyProtocolV2    bool   `json:"proxy_protocol_v2,omitempty"`
+	LimboUpstream      string `json:"limbo_upstream"`
+	LimboPacksDir      string `json:"limbo_packs_dir,omitempty"`
+	LimboAutoPullPacks bool   `json:"limbo_auto_pull_packs"`
+	LimboFormTitle     string `json:"limbo_form_title,omitempty"`
+	LimboFormContent   string `json:"limbo_form_content,omitempty"`
+	LimboFormButton    string `json:"limbo_form_button,omitempty"`
+	LobbyProtocolID    uint8  `json:"lobby_protocol_id"`
+	// LobbyPlatform optionally appends the TanLobby login platform byte:
+	// 0 omits it (legacy verified shape), 1 = PC, 2 = PE. CubeDock is a PE
+	// client, so 2 is the useful value when the byte is needed.
+	LobbyPlatform   uint8    `json:"lobby_platform,omitempty"`
+	RoomName        string   `json:"room_name"`
+	RoomGameVersion string   `json:"room_game_version"`
+	RoomPassword    string   `json:"room_password"`
+	RoomTags        RoomTags `json:"room_tags,omitempty"`
+	MinLevel        uint32   `json:"min_level"`
+	MaxPlayers      int      `json:"max_players"`
 	// Privacy is the TanLobby room visibility: 0 everyone, 1 friends,
 	// 2 invited only. Nil derives the legacy FriendsOnly flag.
 	Privacy *uint8 `json:"privacy,omitempty"`
@@ -268,6 +272,10 @@ func (p *Profile) Normalize(index int) bool {
 	}
 	if p.LobbyProtocolID == 0 {
 		p.LobbyProtocolID = 43
+		changed = true
+	}
+	if p.LobbyPlatform > 2 {
+		p.LobbyPlatform = 0
 		changed = true
 	}
 	if strings.TrimSpace(p.RoomName) == "" {
@@ -465,6 +473,9 @@ func (p Profile) Validate() error {
 	}
 	if p.LobbyProtocolID == 0 {
 		return fmt.Errorf("房间协议版本不能为 0")
+	}
+	if p.LobbyPlatform > 2 {
+		return fmt.Errorf("登录平台字节必须为 0（不发送）、1（PC）或 2（PE）")
 	}
 	if p.RetrySeconds < 5 || p.RetrySeconds > 300 {
 		return fmt.Errorf("重连间隔必须为 5–300 秒")
