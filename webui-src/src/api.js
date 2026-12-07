@@ -28,6 +28,20 @@ export async function api(path, data, method = 'POST', options = {}) {
 export const getStatus = () => api('status', undefined, 'GET');
 export const getDiagnostics = profileId =>
   api(`diagnostics${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`, undefined, 'GET');
+
+export async function getDiagnosticsBundle() {
+  const response = await fetch('/api/diagnostics/bundle', { credentials: 'same-origin' });
+  if (response.status === 401) {
+    if (window.location.pathname !== '/login') {
+      window.location.replace('/login');
+    }
+    throw new Error('登录已过期，请重新登录');
+  }
+  if (!response.ok) {
+    throw new Error((await response.text()) || `HTTP ${response.status}`);
+  }
+  return response.blob();
+}
 export const getBackup = includePassword =>
   api(`backup?include_password=${includePassword ? 'true' : 'false'}`, undefined, 'GET');
 export const restoreConfig = (config, revision) =>

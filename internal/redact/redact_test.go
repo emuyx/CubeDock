@@ -51,3 +51,17 @@ func TestSanitizeClipsLongText(t *testing.T) {
 		t.Fatalf("clipped length = %d", len([]rune(got)))
 	}
 }
+
+func TestSanitizeTextMasksEmailsWithoutClip(t *testing.T) {
+	input := "account a@example.com failed; " + strings.Repeat("x ", maxReportRunes+50)
+	got := SanitizeText(input)
+	if strings.Contains(got, "a@example.com") {
+		t.Fatalf("email survived: %q", got)
+	}
+	if !strings.Contains(got, "***@***") {
+		t.Fatalf("email was not masked: %q", got)
+	}
+	if len([]rune(got)) <= maxReportRunes {
+		t.Fatalf("SanitizeText must not clip long text")
+	}
+}

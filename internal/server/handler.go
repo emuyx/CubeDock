@@ -108,6 +108,7 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/social/profile/head-frame", h.socialSetHeadFrame)
 	mux.HandleFunc("POST /api/social/profile/visible", h.socialSetVisible)
 	mux.HandleFunc("GET /api/diagnostics", h.diagnostics)
+	mux.HandleFunc("GET /api/diagnostics/bundle", h.diagnosticsBundle)
 	mux.HandleFunc("GET /api/backup", h.backup)
 	mux.HandleFunc("POST /api/restore", h.restore)
 	mux.HandleFunc("GET /api/packs", h.resourcePacks)

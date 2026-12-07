@@ -13,7 +13,7 @@ import {
   SettingsSuggest,
   WarningAmber,
 } from '@mui/icons-material';
-import { getDiagnostics } from './api.js';
+import { getDiagnostics, getDiagnosticsBundle } from './api.js';
 import { copyText, downloadText, timestamp } from './util.js';
 import { useToast } from './App.jsx';
 import { StatusDot } from './StatusDot.jsx';
@@ -109,6 +109,7 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('全部');
+  const [bundleBusy, setBundleBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -172,6 +173,26 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
     notify('诊断报告已下载', 'success');
   };
 
+  const downloadBundle = async () => {
+    setBundleBusy(true);
+    try {
+      const blob = await getDiagnosticsBundle();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `cubedock-diagnostics-${timestamp()}.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      notify('诊断包已下载（已脱敏）', 'success');
+    } catch (failure) {
+      notify(failure.message || '导出诊断包失败', 'error');
+    } finally {
+      setBundleBusy(false);
+    }
+  };
+
   const summary = data?.summary || {};
   const overall = summary.fail ? STATUS.fail : summary.warn ? STATUS.warn : STATUS.ok;
   const groups = data ? groupChecks(data.checks) : [];
@@ -219,6 +240,9 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
               </Button>
               <Button variant="outlined" startIcon={<Download />} onClick={downloadReport} disabled={!data}>
                 下载报告
+              </Button>
+              <Button variant="outlined" startIcon={<Download />} onClick={downloadBundle} disabled={bundleBusy}>
+                {bundleBusy ? '打包中…' : '导出诊断包'}
               </Button>
             </Stack>
           </Stack>

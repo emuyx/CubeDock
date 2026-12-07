@@ -33,7 +33,7 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
   cubedock accounts [import|login|remove] ... [选项]
   cubedock config [export|apply|get|set] ... [选项]
-  cubedock diagnostics [--json] [选项]
+  cubedock diagnostics [--json] [--out FILE] [选项]
   cubedock logs [-f] [--room N] [--limit N] [--json] [--log-file FILE|auto] [选项]
   cubedock backup [--out FILE] [选项]
   cubedock help
@@ -49,7 +49,8 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   --limit N            显示最近 N 条事件/日志行（事件默认 100、最大 300）
   --log-file FILE       直接 tail 日志文件；auto 表示从 --data-dir 或
                         /api/diagnostics 的 data_dir 推导 logs/cubedock.log
-  --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）
+  --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）；
+                        diagnostics --out 导出脱敏诊断包 zip
   --captcha-id ID       4399 图形验证码 ID（与 --captcha 一起使用）
   --captcha CODE        4399 图形验证码
   --captcha-out FILE    保存 4399 验证码图片的路径（默认当前目录 PNG）
@@ -656,6 +657,17 @@ func printEvents(out io.Writer, events []core.Event, asJSON bool) error {
 }
 
 func runDiagnostics(c *client, opts options, out io.Writer) error {
+	if path := strings.TrimSpace(opts.out); path != "" {
+		raw, err := c.do(http.MethodGet, "/api/diagnostics/bundle", nil)
+		if err != nil {
+			return err
+		}
+		if err := fileutil.Replace(path, raw, 0600); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "已写入 %s\n", path)
+		return nil
+	}
 	raw, err := c.do(http.MethodGet, "/api/diagnostics", nil)
 	if err != nil {
 		return err

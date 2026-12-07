@@ -214,6 +214,12 @@ func (m *Manager) Dir() string { return m.dir }
 // Config returns a defensive copy of the active configuration.
 func (m *Manager) Config() config.Config { return m.config.Config() }
 
+// LogPath returns the default desktop log path. Engine overrides it when the
+// host supplies a separate log directory (for example Android's cache dir).
+func (m *Manager) LogPath() string {
+	return filepath.Join(m.dir, "logs", "cubedock.log")
+}
+
 // SecretStore returns the host-provided credential store.
 func (m *Manager) SecretStore() platform.SecretStore { return m.store.Secrets() }
 

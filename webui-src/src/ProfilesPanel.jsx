@@ -27,6 +27,7 @@ import {
 } from '@mui/material';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
+import NumericField from './NumericField.jsx';
 import {
   Add,
   Casino,
@@ -461,11 +462,10 @@ export default function ProfilesPanel({ status, active }) {
                         />
                       </Box>
                     )}
-                    <TextField
+                    <NumericField
                       label="房间协议版本"
-                      type="number"
                       value={profile.lobby_protocol_id ?? 43}
-                      onChange={event => updateProfile(profile.id, 'lobby_protocol_id', Number(event.target.value))}
+                      onValueChange={value => updateProfile(profile.id, 'lobby_protocol_id', value)}
                       disabled={running}
                       sx={{ maxWidth: 260 }}
                       slotProps={{ htmlInput: { min: 1, max: 255 } }}
@@ -728,11 +728,10 @@ export default function ProfilesPanel({ status, active }) {
                             </FieldHint>
                           }
                         />
-                        <TextField
+                        <NumericField
                           label="掉线重试间隔（秒）"
-                          type="number"
                           value={profile.retry_seconds ?? 10}
-                          onChange={event => updateProfile(profile.id, 'retry_seconds', Number(event.target.value))}
+                          onValueChange={value => updateProfile(profile.id, 'retry_seconds', value)}
                           disabled={running}
                           fullWidth
                           slotProps={{ htmlInput: { min: 5, max: 300 } }}

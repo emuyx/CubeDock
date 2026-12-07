@@ -1,10 +1,14 @@
 package server
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -344,5 +348,81 @@ func TestDiagnosticsRequiresAdminSession(t *testing.T) {
 	handler.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestDiagnosticsBundleRedactsSecrets(t *testing.T) {
+	manager := newDiagnosticsTestManager(t)
+	cfg := manager.Config()
+	cfg.Profiles[0].RoomPassword = "room-secret-value"
+	if err := manager.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.AddAccount("token-secret-value", core.AccountMeta{
+		Name: "Alice", Email: "a@example.com", UID: "123456789", AuthMethod: "interop",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
+	recorder := httptest.NewRecorder()
+	handler.diagnosticsBundle(recorder, httptest.NewRequest(http.MethodGet, "/api/diagnostics/bundle", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	if contentType := recorder.Header().Get("Content-Type"); contentType != "application/zip" {
+		t.Fatalf("content type = %q", contentType)
+	}
+	reader, err := zip.NewReader(bytes.NewReader(recorder.Body.Bytes()), int64(recorder.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := map[string]string{}
+	for _, file := range reader.File {
+		entry, err := file.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(entry)
+		_ = entry.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents[file.Name] = string(data)
+	}
+	for _, name := range []string{
+		"README.txt", "summary.json", "config.json", "status.json",
+		"diagnostics.json", "cubedock.log.tail",
+	} {
+		if _, ok := contents[name]; !ok {
+			t.Fatalf("bundle is missing %s", name)
+		}
+	}
+	for _, secret := range []string{
+		"a@example.com", "room-secret-value", "token-secret-value", "123456789",
+	} {
+		for name, data := range contents {
+			if strings.Contains(data, secret) {
+				t.Fatalf("%s leaked %q", name, secret)
+			}
+		}
+	}
+}
+
+func TestReadRecentLogIncludesBackups(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cubedock.log")
+	if err := os.WriteFile(path+".1", []byte("older-line\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("newer-line\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readRecentLog(path, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := strings.Index(got, "older-line")
+	newer := strings.Index(got, "newer-line")
+	if older < 0 || newer < 0 || older > newer {
+		t.Fatalf("recent log order/content = %q", got)
 	}
 }

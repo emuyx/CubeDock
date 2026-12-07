@@ -1,19 +1,25 @@
 package server
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/core"
+	"github.com/emuyx/cubedock/internal/redact"
 	"github.com/emuyx/cubedock/internal/webui"
 )
 
@@ -74,6 +80,178 @@ func (h *consoleHandler) diagnostics(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+const diagnosticsLogTailBytes int64 = 2 << 20
+
+// diagnosticsBundle returns a redacted zip with the information needed to
+// diagnose a user report: runtime/version, config, status, diagnostic checks
+// and a recent log tail. It never includes tokens, passwords, account emails
+// or full UIDs.
+func (h *consoleHandler) diagnosticsBundle(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+
+	snapshot := h.state.Snapshot()
+	snapshot.Config = snapshot.Config.WithoutRoomPasswords()
+	for index := range snapshot.Accounts {
+		account := &snapshot.Accounts[index]
+		account.Email = "***@***"
+		account.Label = ""
+		account.UID = maskBundleID(account.UID)
+		account.AvatarURL = ""
+	}
+	checks := h.diagnosticsAPI.Diagnose(ctx, "")
+	checks = append(checks, h.consoleChecks()...)
+	summary := map[string]int{}
+	for _, check := range checks {
+		summary[check.Status]++
+	}
+
+	logTail := "未找到日志文件\n"
+	if path := h.system.LogPath(); path != "" {
+		tail, err := readRecentLog(path, diagnosticsLogTailBytes)
+		if err != nil {
+			logTail = "无法读取日志文件：" + err.Error() + "\n"
+		} else {
+			logTail = redact.SanitizeText(tail)
+		}
+	}
+
+	var buffer bytes.Buffer
+	zipWriter := zip.NewWriter(&buffer)
+	add := func(name string, data []byte) error {
+		entry, err := zipWriter.Create(name)
+		if err != nil {
+			return err
+		}
+		_, err = entry.Write(data)
+		return err
+	}
+	files := []struct {
+		name  string
+		value any
+	}{
+		{"summary.json", map[string]any{
+			"generated_at": time.Now().Format(time.RFC3339),
+			"runtime": runtimeView{
+				RuntimeInfo: h.runtime.withDefaults(),
+				DataDir:     h.system.Dir(),
+				WebPort:     snapshot.Config.WebPort,
+			},
+			"config_revision": snapshot.ConfigRevision,
+			"running":         snapshot.Running,
+			"accounts":        len(snapshot.Accounts),
+			"rooms":           len(snapshot.Rooms),
+			"diagnostics":     summary,
+		}},
+		{"config.json", snapshot.Config},
+		{"status.json", snapshot},
+		{"diagnostics.json", map[string]any{"checks": checks, "summary": summary}},
+	}
+	for _, file := range files {
+		raw, err := json.MarshalIndent(file.value, "", "  ")
+		if err != nil {
+			http.Error(w, "生成诊断包失败："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if err := add(file.name, []byte(redact.SanitizeText(string(raw)))); err != nil {
+			http.Error(w, "生成诊断包失败："+err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	readme := `CubeDock 诊断包
+- summary.json：版本/平台/数据目录/配置版本/账号与房间数量/诊断摘要
+- config.json：配置方案（已移除房间密码）
+- status.json：状态快照（账号邮箱/UID/头像已脱敏，事件已脱敏）
+- diagnostics.json：诊断检查项
+- cubedock.log.tail：最近约 2 MiB 日志（已脱敏）
+
+本包不包含：网易登录令牌、房间密码、管理员密码、账号密码。
+分享前请自行检查内容。
+`
+	if err := add("README.txt", []byte(readme)); err != nil {
+		http.Error(w, "生成诊断包失败："+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := add("cubedock.log.tail", []byte(logTail)); err != nil {
+		http.Error(w, "生成诊断包失败："+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := zipWriter.Close(); err != nil {
+		http.Error(w, "生成诊断包失败："+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	filename := fmt.Sprintf("cubedock-diagnostics-%s.zip", time.Now().Format("20060102-150405"))
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+	w.Header().Set("Content-Length", strconv.Itoa(buffer.Len()))
+	_, _ = w.Write(buffer.Bytes())
+}
+
+func maskBundleID(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	if len(value) <= 2 {
+		return "***"
+	}
+	return "***" + value[len(value)-2:]
+}
+
+// readRecentLog collects the tail of the current log and, if there is room,
+// the numbered rotation backups so a recently rotated incident is still
+// included in the bundle.
+func readRecentLog(path string, limit int64) (string, error) {
+	parts := make([]string, 0, 4)
+	remaining := limit
+	for index := 0; index <= 3 && remaining > 0; index++ {
+		name := path
+		if index > 0 {
+			name = path + "." + strconv.Itoa(index)
+		}
+		tail, err := readLogTail(name, remaining)
+		if err != nil {
+			if index == 0 {
+				return "", err
+			}
+			break
+		}
+		parts = append([]string{tail}, parts...)
+		remaining -= int64(len(tail))
+	}
+	return strings.Join(parts, ""), nil
+}
+
+func readLogTail(path string, limit int64) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	offset := info.Size() - limit
+	if offset < 0 {
+		offset = 0
+	}
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return "", err
+	}
+	data, err := io.ReadAll(io.LimitReader(file, limit))
+	if err != nil {
+		return "", err
+	}
+	if offset > 0 {
+		if index := bytes.IndexByte(data, '\n'); index >= 0 {
+			data = data[index+1:]
+		}
+	}
+	return string(data), nil
+}
+
 // consoleChecks covers the parts of the deployment only the HTTP layer knows
 // about. It never reads credentials.
 func (h *consoleHandler) consoleChecks() []core.DiagnosticCheck {
@@ -102,6 +280,9 @@ func (h *consoleHandler) consoleChecks() []core.DiagnosticCheck {
 		checks = append(checks, check)
 	}
 	logDir := filepath.Join(h.system.Dir(), "logs")
+	if logPath := h.system.LogPath(); logPath != "" {
+		logDir = filepath.Dir(logPath)
+	}
 	check := core.DiagnosticCheck{ID: "logs", Category: "控制台", Label: "日志目录"}
 	if info, err := os.Stat(logDir); err != nil || !info.IsDir() {
 		check.Status = core.DiagnosticWarn

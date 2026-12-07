@@ -99,9 +99,11 @@ type DiagnosticsAPI interface {
 	Diagnose(ctx context.Context, profileID string) []core.DiagnosticCheck
 }
 
-// SystemAPI exposes the data directory and the host credential store.
+// SystemAPI exposes the data directory, active log path and the host
+// credential store.
 type SystemAPI interface {
 	Dir() string
+	LogPath() string
 	SecretStore() platform.SecretStore
 }
 

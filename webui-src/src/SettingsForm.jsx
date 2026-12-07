@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { isAppMode } from './appMode.js';
+import NumericField from './NumericField.jsx';
 import {
   Alert,
   Box,
@@ -22,29 +23,6 @@ import { useConfirm, useToast } from './App.jsx';
 import { FieldHint } from './HelpTip.jsx';
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
-
-// NumericField keeps the raw text while editing so clearing the last digit does
-// not immediately snap back to a parsed value, and only writes finite numbers
-// into the shared config draft.
-function NumericField({ value, onValueChange, ...props }) {
-  const [draft, setDraft] = useState(null);
-  const display = draft ?? String(value ?? '');
-  return (
-    <TextField
-      {...props}
-      type="number"
-      value={display}
-      onChange={event => {
-        const raw = event.target.value;
-        setDraft(raw);
-        if (raw === '') return;
-        const parsed = Number(raw);
-        if (Number.isFinite(parsed)) onValueChange(parsed);
-      }}
-      onBlur={() => setDraft(null)}
-    />
-  );
-}
 
 export default function SettingsForm({ status, onChanged }) {
   const appMode = isAppMode();

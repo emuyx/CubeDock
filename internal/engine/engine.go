@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"strings"
 	"time"
 
@@ -41,9 +40,9 @@ type Options struct {
 // Engine owns one CubeDock runtime. It embeds the core manager so the HTTP and
 // Android adapters share the same domain API without a second delegation layer.
 type Engine struct {
-	dir     string
-	logger  *log.Logger
-	logFile *os.File
+	dir       string
+	logger    *log.Logger
+	logWriter *rotatingLog
 	*core.Manager
 }
 
@@ -60,7 +59,7 @@ func New(opts Options) (*Engine, error) {
 		return nil, fmt.Errorf("engine: invalid config: %w", err)
 	}
 
-	logger, logFile, err := openLog(dir, opts.LogDir)
+	logger, logWriter, err := openLog(dir, opts.LogDir)
 	if err != nil {
 		return nil, err
 	}
@@ -83,14 +82,14 @@ func New(opts Options) (*Engine, error) {
 		Locker:  opts.Locker,
 	})
 	if err != nil {
-		_ = logFile.Close()
+		_ = logWriter.Close()
 		return nil, err
 	}
 	return &Engine{
-		dir:     dir,
-		logger:  logger,
-		logFile: logFile,
-		Manager: manager,
+		dir:       dir,
+		logger:    logger,
+		logWriter: logWriter,
+		Manager:   manager,
 	}, nil
 }
 
@@ -103,6 +102,14 @@ func (e *Engine) Config() config.Config { return e.Manager.Config() }
 // Logger returns the engine logger.
 func (e *Engine) Logger() *log.Logger { return e.logger }
 
+// LogPath returns the active log file path.
+func (e *Engine) LogPath() string {
+	if e.logWriter == nil {
+		return ""
+	}
+	return e.logWriter.Path()
+}
+
 // Shutdown asks every room to stop and waits for the runtime map to drain.
 func (e *Engine) Shutdown(timeout time.Duration) {
 	stopManager(e.Manager, timeout)
@@ -114,11 +121,11 @@ func (e *Engine) Close() error {
 	if e.Manager != nil {
 		e.Manager.Close()
 	}
-	if e.logFile == nil {
+	if e.logWriter == nil {
 		return nil
 	}
-	err := e.logFile.Close()
-	e.logFile = nil
+	err := e.logWriter.Close()
+	e.logWriter = nil
 	return err
 }
 
