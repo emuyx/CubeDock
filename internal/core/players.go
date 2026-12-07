@@ -132,17 +132,17 @@ func (r *playerRegistry) noteLogin(player *livePlayer, name string) {
 	}
 }
 
-// noteLoginUID fills the TanLobby/PE player ID from the Bedrock login identity
-// when the transfer node never delivered NEW_GUEST. The official client treats
-// the low 31 bits as the PE UID, which is the namespace used by TanLobby
-// player IDs, friend matching and whitelists.
+// noteLoginUID fills the TanLobby player ID from the Bedrock login identity
+// when the transfer node never delivered NEW_GUEST. The real NEW_GUEST player
+// ID matches the raw login UID (2026-12-07 real account); the low 31 bits are
+// only used for friend/chat matching and whitelists.
 func (r *playerRegistry) noteLoginUID(player *livePlayer, uid string) (uint32, bool) {
 	value, err := strconv.ParseUint(strings.TrimSpace(uid), 10, 64)
 	if err != nil || value == 0 {
 		return 0, false
 	}
-	pe := uint32(value & 0x7fffffff)
-	if pe == 0 {
+	playerID := uint32(value)
+	if playerID == 0 {
 		return 0, false
 	}
 	r.mu.Lock()
@@ -153,8 +153,8 @@ func (r *playerRegistry) noteLoginUID(player *livePlayer, uid string) (uint32, b
 	if player.tanPlayerID != 0 {
 		return player.tanPlayerID, false
 	}
-	player.tanPlayerID = pe
-	return pe, true
+	player.tanPlayerID = playerID
+	return playerID, true
 }
 
 func (r *playerRegistry) notePlayStatus(player *livePlayer, status int32) {

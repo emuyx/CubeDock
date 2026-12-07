@@ -251,15 +251,15 @@ func TestPlayerRegistryFillsPEUIDFromLogin(t *testing.T) {
 	registry := &playerRegistry{}
 	player := registry.register(0, 1, "account", func() {})
 	id, filled := registry.noteLoginUID(player, "2648243903")
-	if !filled || id != 500760255 {
+	if !filled || id != 2648243903 {
 		t.Fatalf("filled=%v id=%d", filled, id)
 	}
 	status := registry.list()[0]
-	if status.UID != "500760255" || status.RoomPlayerID != 500760255 {
+	if status.UID != "2648243903" || status.RoomPlayerID != 2648243903 {
 		t.Fatalf("status = %+v", status)
 	}
 	id, filled = registry.noteLoginUID(player, "7")
-	if filled || id != 500760255 {
+	if filled || id != 2648243903 {
 		t.Fatalf("second fill overwrote: filled=%v id=%d", filled, id)
 	}
 }
