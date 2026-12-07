@@ -381,10 +381,9 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 		if host == "" {
 			logf("auto transfer requested but no target configured; showing form")
 		} else {
-			if hasPacks && packSettle > 0 {
-				logf("resource packs accepted by %s; waiting %s before auto transfer", conn.RemoteAddr(), packSettle)
-				time.Sleep(packSettle)
-			}
+			// The client must finish spawning before it accepts Transfer;
+			// sending it earlier disconnects the client. Do not wait for
+			// PacksSettle here: cached clients do not need it.
 			if err := conn.WritePacket(&packet.Transfer{
 				Address:     host,
 				Port:        port,
@@ -393,6 +392,7 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 				logf("auto transfer: %v", err)
 				return
 			}
+			_ = conn.Flush()
 			logf("auto transferred to %s", net.JoinHostPort(host, strconv.Itoa(int(port))))
 			return
 		}
