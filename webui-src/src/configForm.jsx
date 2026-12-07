@@ -20,6 +20,7 @@ export function newProfile(index, profiles = []) {
     limbo_upstream: `127.0.0.1:${port}`,
     limbo_packs_dir: '',
     limbo_auto_pull_packs: true,
+    auto_transfer: false,
     limbo_form_title: 'CubeDock Limbo',
     limbo_form_content: '点击下方按钮进入服务器。',
     limbo_form_button: '进入服务器',

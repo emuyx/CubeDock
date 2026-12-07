@@ -116,7 +116,11 @@ type Profile struct {
 	// LobbyPlatform optionally appends the TanLobby login platform byte:
 	// 0 omits it (legacy verified shape), 1 = PC, 2 = PE. CubeDock is a PE
 	// client, so 2 is the useful value when the byte is needed.
-	LobbyPlatform   uint8    `json:"lobby_platform,omitempty"`
+	LobbyPlatform uint8 `json:"lobby_platform,omitempty"`
+	// AutoTransfer skips the limbo form and sends the Transfer packet as soon
+	// as the resource pack stage completes, before the client loads chunks.
+	// Default false keeps the clickable form.
+	AutoTransfer    bool     `json:"auto_transfer,omitempty"`
 	RoomName        string   `json:"room_name"`
 	RoomGameVersion string   `json:"room_game_version"`
 	RoomPassword    string   `json:"room_password"`

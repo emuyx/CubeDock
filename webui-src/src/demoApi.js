@@ -24,6 +24,7 @@ const profileDefaults = {
   ready_broadcast_seconds: 0,
   retry_seconds: 10,
   limbo_auto_pull_packs: true,
+  auto_transfer: false,
   limbo_form_title: 'CubeDock Limbo',
   limbo_form_content: '点击下方按钮进入服务器。',
   limbo_form_button: '进入服务器',

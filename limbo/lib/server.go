@@ -45,8 +45,11 @@ type Options struct {
 	FormTitle     string
 	FormContent   string
 	FormButton    string
-	Logger        *slog.Logger
-	Logf          func(format string, args ...any)
+	// AutoTransfer sends the Transfer packet right after the resource pack
+	// stage instead of waiting for the player to click the form button.
+	AutoTransfer bool
+	Logger       *slog.Logger
+	Logf         func(format string, args ...any)
 }
 
 // Server is a running limbo listener.
@@ -186,7 +189,7 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 	s.listener = listener
 	opts.Logf("limbo listening on %s; target=%s; packs-mode=%s", opts.Listen,
 		net.JoinHostPort(host, strconv.Itoa(int(port))), opts.PacksMode)
-	go s.acceptLoop(host, port, opts.PacksSettle, formData)
+	go s.acceptLoop(host, port, opts.PacksSettle, opts.AutoTransfer, formData)
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -212,7 +215,7 @@ func (s *Server) Close() error {
 	return s.closeErr
 }
 
-func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, formData []byte) {
+func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, autoTransfer bool, formData []byte) {
 	defer close(s.done)
 	for {
 		c, err := s.listener.Accept()
@@ -230,7 +233,7 @@ func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, 
 			_ = c.Close()
 			continue
 		}
-		go serve(conn, host, port, s.hasPacks(), packSettle, formData, s.logf)
+		go serve(conn, host, port, s.hasPacks(), packSettle, autoTransfer, formData, s.logf)
 	}
 }
 
@@ -346,7 +349,7 @@ func buildSimpleForm(title, content, button string) ([]byte, error) {
 	})
 }
 
-func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSettle time.Duration, formData []byte, logf func(string, ...any)) {
+func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSettle time.Duration, autoTransfer bool, formData []byte, logf func(string, ...any)) {
 	defer conn.Close()
 	if logf == nil {
 		logf = log.Printf
@@ -373,6 +376,26 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 	}
 	if hasPacks {
 		logf("[packs] resource pack stage completed for %s", conn.RemoteAddr())
+	}
+	if autoTransfer {
+		if host == "" {
+			logf("auto transfer requested but no target configured; showing form")
+		} else {
+			if hasPacks && packSettle > 0 {
+				logf("resource packs accepted by %s; waiting %s before auto transfer", conn.RemoteAddr(), packSettle)
+				time.Sleep(packSettle)
+			}
+			if err := conn.WritePacket(&packet.Transfer{
+				Address:     host,
+				Port:        port,
+				ReloadWorld: false,
+			}); err != nil {
+				logf("auto transfer: %v", err)
+				return
+			}
+			logf("auto transferred to %s", net.JoinHostPort(host, strconv.Itoa(int(port))))
+			return
+		}
 	}
 	if err := sendEmptyChunk(conn); err != nil {
 		logf("empty chunk: %v", err)

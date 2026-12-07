@@ -50,15 +50,16 @@ func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logg
 		}
 	}
 	server, err := limboruntime.Start(context.Background(), limboruntime.Options{
-		Listen:      profile.LimboUpstream,
-		Target:      profile.Upstream,
-		PacksDir:    packsDir,
-		PacksMode:   "netease",
-		PacksSettle: 3 * time.Second,
-		FormTitle:   profile.LimboFormTitle,
-		FormContent: profile.LimboFormContent,
-		FormButton:  profile.LimboFormButton,
-		Logger:      slog.New(slog.NewTextHandler(emitWriter{emit: emit}, nil)),
+		Listen:       profile.LimboUpstream,
+		Target:       profile.Upstream,
+		PacksDir:     packsDir,
+		PacksMode:    "netease",
+		PacksSettle:  3 * time.Second,
+		FormTitle:    profile.LimboFormTitle,
+		FormContent:  profile.LimboFormContent,
+		FormButton:   profile.LimboFormButton,
+		AutoTransfer: profile.AutoTransfer,
+		Logger:       slog.New(slog.NewTextHandler(emitWriter{emit: emit}, nil)),
 		Logf: func(format string, args ...any) {
 			emit(fmt.Sprintf(format, args...))
 		},

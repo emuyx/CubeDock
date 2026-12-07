@@ -27,6 +27,7 @@ func main() {
 	formTitle := flag.String("form-title", "CubeDock Limbo", "SimpleForm title")
 	formContent := flag.String("form-content", "点击下方按钮进入服务器。", "SimpleForm content")
 	formButton := flag.String("form-button", "进入服务器", "SimpleForm button text")
+	autoTransfer := flag.Bool("auto-transfer", false, "send Transfer as soon as packs are done instead of showing the form")
 	pull := flag.Bool("pull", false, "download resource packs from -target and exit")
 	pullNetwork := flag.String("pull-network", "netease-v8", "pull transport: netease-v8 or raknet (local testing)")
 	identityName := flag.String("identity-name", "CubeDockPackBot", "bot display name used for the pack pull login")
@@ -64,6 +65,7 @@ func main() {
 		FormTitle:     *formTitle,
 		FormContent:   *formContent,
 		FormButton:    *formButton,
+		AutoTransfer:  *autoTransfer,
 		Logger:        slog.New(slog.NewTextHandler(os.Stderr, nil)),
 		Logf:          log.Printf,
 	})

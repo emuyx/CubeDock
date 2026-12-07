@@ -983,6 +983,21 @@ export default function ProfilesPanel({ status, active }) {
                 {tab === 3 &&
                   (transfer ? (
                     <Stack spacing={2.2}>
+                      <Box>
+                        <FormControlLabel
+                          control={
+                            <Switch
+                              checked={!profile.auto_transfer}
+                              onChange={event => updateProfile(profile.id, 'auto_transfer', !event.target.checked)}
+                              disabled={running}
+                            />
+                          }
+                          label="显示转服菜单"
+                        />
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          关闭后，资源包下载完成即自动转服，不再显示按钮菜单。
+                        </Typography>
+                      </Box>
                       <Box sx={grid}>
                         <TextField
                           label="表单标题"

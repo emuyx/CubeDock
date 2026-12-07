@@ -141,7 +141,7 @@ func TestPullResourcePacksFromStandardServer(t *testing.T) {
 		if err != nil {
 			return
 		}
-		serve(accepted.(*minecraft.Conn), "", 0, true, 0, form, t.Logf)
+		serve(accepted.(*minecraft.Conn), "", 0, true, 0, false, form, t.Logf)
 	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -249,4 +249,62 @@ func writePackZip(path, manifest string) error {
 		return err
 	}
 	return file.Close()
+}
+
+func TestAutoTransferSkipsForm(t *testing.T) {
+	listener, err := (&minecraft.ListenConfig{
+		AuthenticationDisabled: true,
+		AllowUnknownPackets:    true,
+		AllowInvalidPackets:    true,
+		TexturePacksRequired:   false,
+		ErrorLog:               slog.New(slog.NewTextHandler(os.Stderr, nil)),
+	}).Listen("raknet", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	form, err := buildSimpleForm("test", "test", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		accepted, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, true, form, func(string, ...any) {})
+	}()
+
+	dialer := minecraft.Dialer{
+		IdentityData: login.IdentityData{Identity: uuid.NewString(), DisplayName: "AutoTransfer"},
+	}
+	conn, err := dialer.Dial("raknet", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	transferred := make(chan *packet.Transfer, 1)
+	go func() {
+		for {
+			pk, err := conn.ReadPacket()
+			if err != nil {
+				return
+			}
+			if transfer, ok := pk.(*packet.Transfer); ok {
+				transferred <- transfer
+				return
+			}
+		}
+	}()
+
+	select {
+	case transfer := <-transferred:
+		if transfer.Address != "127.0.0.1" || transfer.Port != 19132 || transfer.ReloadWorld {
+			t.Fatalf("transfer = %+v", transfer)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("no automatic Transfer packet")
+	}
 }
