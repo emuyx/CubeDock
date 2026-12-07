@@ -333,3 +333,39 @@ func TestPlayerAuthGameTypeAndReadyInterval(t *testing.T) {
 		t.Fatalf("normalized tags = %v", normalized.RoomTags)
 	}
 }
+
+func TestPrivacyDefaultsAndMapping(t *testing.T) {
+	profile := DefaultProfile()
+	if got := profile.EffectivePrivacy(); got != PrivacyEveryone {
+		t.Fatalf("default privacy = %d", got)
+	}
+	if !profile.EffectiveAllowPC() {
+		t.Fatal("PC should be allowed by default")
+	}
+	profile.FriendsOnly = true
+	if got := profile.EffectivePrivacy(); got != PrivacyFriends {
+		t.Fatalf("legacy friends privacy = %d", got)
+	}
+	invited := PrivacyInvited
+	profile.Privacy = &invited
+	profile.FriendsOnly = false
+	if got := profile.EffectivePrivacy(); got != PrivacyInvited {
+		t.Fatalf("explicit invited privacy = %d", got)
+	}
+	if err := profile.Validate(); err != nil && strings.Contains(err.Error(), "公开性") {
+		t.Fatalf("valid privacy rejected: %v", err)
+	}
+	invalid := uint8(3)
+	profile.Privacy = &invalid
+	if err := profile.Validate(); err == nil {
+		t.Fatal("privacy 3 accepted")
+	}
+	profile.Normalize(0)
+	if profile.Privacy == nil || *profile.Privacy != PrivacyInvited || !profile.FriendsOnly {
+		t.Fatalf("normalized privacy = %v friends=%v", profile.Privacy, profile.FriendsOnly)
+	}
+	profile.DisallowPC = true
+	if profile.EffectiveAllowPC() {
+		t.Fatal("DisallowPC did not block PC")
+	}
+}

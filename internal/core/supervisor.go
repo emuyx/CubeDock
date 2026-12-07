@@ -1092,8 +1092,8 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		// Keep the social session warm and notice code 10/22 even when
 		// automatic friend acceptance is disabled.
 		friends.WatchSession(sessionCtx, info.Credentials, rl.event, rl.debug)
-		if profile.AutoAcceptFriends && profile.FriendsOnly {
-			rl.event("已跳过好友申请自动同意：房间设置为仅好友可进")
+		if profile.AutoAcceptFriends && profile.EffectivePrivacy() != config.PrivacyEveryone {
+			rl.event("已跳过好友申请自动同意：房间设置为好友或仅受邀可进")
 		}
 	}()
 	defer func() { cancel(); <-friendsDone }()

@@ -20,7 +20,11 @@ type RoomSettings struct {
 	RoomTags     []uint8 `json:"room_tags"`
 	MinLevel     uint32  `json:"min_level"`
 	MaxPlayers   int     `json:"max_players"`
-	FriendsOnly  bool    `json:"friends_only"`
+	// Privacy is the TanLobby visibility: 0 everyone, 1 friends, 2 invited.
+	// Nil falls back to the legacy FriendsOnly flag.
+	Privacy *uint8 `json:"privacy,omitempty"`
+	// FriendsOnly is kept for older consoles.
+	FriendsOnly bool `json:"friends_only"`
 	// PlayerAuth is the default member permission: 0 visitor, 1 member,
 	// 2 admin. Nil keeps the room's current value.
 	PlayerAuth *uint32 `json:"player_auth,omitempty"`
@@ -73,6 +77,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	}
 	currentPassword := runtime.profile.RoomPassword
 	currentPlayerAuth := runtime.profile.EffectivePlayerAuth()
+	currentPrivacy := runtime.profile.EffectivePrivacy()
 	currentTags := append([]uint8(nil), runtime.profile.RoomTags...)
 	m.mu.Unlock()
 
@@ -89,9 +94,21 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	if !ok {
 		return m.ConfigRevision(), fmt.Errorf("当前房间不支持在线修改")
 	}
-	privacy := uint8(0)
-	if settings.FriendsOnly {
-		privacy = 1
+	privacy := currentPrivacy
+	switch {
+	case settings.Privacy != nil:
+		privacy = *settings.Privacy
+	case settings.FriendsOnly:
+		// Older consoles only know the two-state flag. Preserve an
+		// invited-only room instead of silently downgrading it to friends.
+		if currentPrivacy != config.PrivacyInvited {
+			privacy = config.PrivacyFriends
+		}
+	default:
+		privacy = config.PrivacyEveryone
+	}
+	if privacy > config.PrivacyInvited {
+		return m.ConfigRevision(), fmt.Errorf("房间公开性必须为 0（所有人）、1（好友）或 2（仅受邀）")
 	}
 	tags := append([]uint8(nil), settings.RoomTags...)
 	tagsChanged := !equalRoomTags(currentTags, tags)
@@ -129,7 +146,8 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		current.profile.RoomTags = config.RoomTags(append([]uint8(nil), tags...))
 		current.profile.MinLevel = settings.MinLevel
 		current.profile.MaxPlayers = settings.MaxPlayers
-		current.profile.FriendsOnly = settings.FriendsOnly
+		current.profile.FriendsOnly = privacy != config.PrivacyEveryone
+		current.profile.Privacy = &privacy
 		current.profile.PlayerAuth = &playerAuth
 		// PvP is a creation-time marker (TanCreateRoomRequest.PvP) and is not
 		// part of CHANGE_ROOMINFO, so it deliberately keeps the profile value.
@@ -138,6 +156,8 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	if index >= 0 && index < len(m.status.Rooms) {
 		stored := settings
 		stored.RoomTags = append([]uint8(nil), tags...)
+		stored.Privacy = &privacy
+		stored.FriendsOnly = privacy != config.PrivacyEveryone
 		m.status.Rooms[index].Settings = &stored
 	}
 	revision := m.config.Revision()

@@ -232,3 +232,70 @@ func TestUpdateRoomSettingsRejectsClearingTags(t *testing.T) {
 		t.Fatalf("host was called: %d/%d", len(host.tags), len(host.changes))
 	}
 }
+
+func TestUpdateRoomSettingsPrivacyInvited(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	host := &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)}
+	runtime := &roomRuntime{index: 0, profile: profile}
+	manager.rooms.runtimes[0] = runtime
+	manager.rooms.hosts[0] = host
+	invited := uint8(2)
+
+	if _, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "x", RoomPassword: "123456", MaxPlayers: 8, Privacy: &invited,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.changes) != 1 || host.changes[0].Privacy != 2 {
+		t.Fatalf("change = %+v", host.changes)
+	}
+	if runtime.profile.EffectivePrivacy() != 2 || !runtime.profile.FriendsOnly {
+		t.Fatalf("runtime profile = %+v", runtime.profile)
+	}
+}
+
+func TestUpdateRoomSettingsLegacyFriendsFlagPreservesInvited(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	invited := uint8(2)
+	profile := manager.config.Config().Profiles[0]
+	profile.Privacy = &invited
+	profile.FriendsOnly = true
+	host := &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+
+	if _, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "x", RoomPassword: "123456", MaxPlayers: 8, FriendsOnly: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(host.changes) != 1 || host.changes[0].Privacy != 2 {
+		t.Fatalf("change = %+v", host.changes)
+	}
+}
+
+func TestUpdateRoomSettingsRejectsInvalidPrivacy(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	host := &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: manager.config.Config().Profiles[0]}
+	manager.rooms.hosts[0] = host
+	invalid := uint8(3)
+	if _, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "x", RoomPassword: "123456", MaxPlayers: 8, Privacy: &invalid,
+	}); err == nil {
+		t.Fatal("invalid privacy accepted")
+	}
+	if len(host.changes) != 0 {
+		t.Fatalf("host was called: %+v", host.changes)
+	}
+}

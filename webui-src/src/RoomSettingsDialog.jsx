@@ -29,7 +29,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
   const [tags, setTags] = useState([]);
   const [minLevel, setMinLevel] = useState(0);
   const [maxPlayers, setMaxPlayers] = useState(10);
-  const [friendsOnly, setFriendsOnly] = useState(false);
+  const [privacy, setPrivacy] = useState(0);
   const [playerAuth, setPlayerAuth] = useState(1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -44,7 +44,7 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
     setTags(Array.isArray(source.room_tags) ? source.room_tags.map(Number) : []);
     setMinLevel(source.min_level ?? 0);
     setMaxPlayers(source.max_players ?? 10);
-    setFriendsOnly(!!source.friends_only);
+    setPrivacy(source.privacy ?? (source.friends_only ? 1 : 0));
     setPlayerAuth(source.player_auth ?? profile?.player_auth ?? 1);
     setError('');
     // Only seed the form when it opens. The dashboard refreshes the profile
@@ -88,7 +88,8 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
           room_tags: tags,
           min_level: level,
           max_players: players,
-          friends_only: friendsOnly,
+          privacy: Number(privacy),
+          friends_only: Number(privacy) !== 0,
           player_auth: Number(playerAuth),
         },
         account,
@@ -184,10 +185,18 @@ export default function RoomSettingsDialog({ open, index, account, profile, sett
               fullWidth
             />
           </Stack>
-          <FormControlLabel
-            control={<Switch checked={friendsOnly} onChange={event => setFriendsOnly(event.target.checked)} />}
-            label="仅好友可见"
-          />
+          <TextField
+            select
+            label="公开性"
+            value={String(privacy)}
+            onChange={event => setPrivacy(Number(event.target.value))}
+            helperText="仅受邀房间邀请好友时会自动加入白名单；平台位（允许电脑版）仅创建时生效"
+            fullWidth
+          >
+            <MenuItem value="0">所有人</MenuItem>
+            <MenuItem value="1">好友可见</MenuItem>
+            <MenuItem value="2">仅受邀</MenuItem>
+          </TextField>
           <TextField
             select
             label="默认成员权限"

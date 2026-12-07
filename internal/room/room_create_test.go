@@ -44,3 +44,33 @@ func TestCreateRoomRequestDefaultsPlayerAuth(t *testing.T) {
 		t.Fatalf("default game type = %d, want 0", request.Tips.GameType)
 	}
 }
+
+func TestCreateRoomRequestPrivacyAndPlatform(t *testing.T) {
+	invited := config.PrivacyInvited
+	profile := config.DefaultProfile()
+	profile.Privacy = &invited
+	profile.DisallowPC = true
+	request := createRoomRequest(profile, auth.RoomInfo{ProtocolID: 43})
+	want := config.PrivacyInvited | config.PlatformOnlyPE
+	if request.Privacy != want {
+		t.Fatalf("privacy = %d, want %d", request.Privacy, want)
+	}
+
+	everyone := config.PrivacyEveryone
+	profile.Privacy = &everyone
+	profile.DisallowPC = false
+	request = createRoomRequest(profile, auth.RoomInfo{ProtocolID: 43})
+	if request.Privacy != config.PrivacyEveryone {
+		t.Fatalf("privacy = %d, want everyone without platform bits", request.Privacy)
+	}
+}
+
+func TestCreateRoomRequestLegacyFriendsOnly(t *testing.T) {
+	profile := config.DefaultProfile()
+	profile.Privacy = nil
+	profile.FriendsOnly = true
+	request := createRoomRequest(profile, auth.RoomInfo{ProtocolID: 43})
+	if request.Privacy != config.PrivacyFriends {
+		t.Fatalf("privacy = %d, want friends", request.Privacy)
+	}
+}

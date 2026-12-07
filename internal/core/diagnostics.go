@@ -276,8 +276,8 @@ func diagnosticAccounts(accounts []AccountStatus) DiagnosticCheck {
 func diagnosticMode(profiles []config.Profile) DiagnosticCheck {
 	var notes []string
 	for _, profile := range profiles {
-		if profile.FriendsOnly && profile.AutoAcceptFriends {
-			notes = append(notes, fmt.Sprintf("「%s」仅好友可见与自动同意好友申请同时开启；为避免陌生人进入，自动同意会被跳过",
+		if profile.EffectivePrivacy() != config.PrivacyEveryone && profile.AutoAcceptFriends {
+			notes = append(notes, fmt.Sprintf("「%s」房间非公开与自动同意好友申请同时开启；为避免陌生人进入，自动同意会被跳过",
 				profile.Name))
 		}
 	}

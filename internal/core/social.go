@@ -85,10 +85,11 @@ func (m *Manager) InviteFriends(ctx context.Context, index int, uids []uint64) (
 	m.mu.Lock()
 	runtime := m.rooms.runtimes[index]
 	session := m.rooms.friendSessions[index]
-	friendsOnly := runtime != nil && runtime.profile.FriendsOnly
+	privacy := config.PrivacyEveryone
 	profile := config.Profile{}
 	if runtime != nil {
 		profile = runtime.profile
+		privacy = profile.EffectivePrivacy()
 	}
 	account := accountRecord{}
 	if index >= 0 && index < len(m.accounts) {
@@ -111,10 +112,7 @@ func (m *Manager) InviteFriends(ctx context.Context, index int, uids []uint64) (
 		MaxPlayers:  profile.MaxPlayers,
 		PlayerCount: players,
 		LevelID:     "CubeDock",
-		PrivacyType: 0,
-	}
-	if friendsOnly {
-		card.PrivacyType = 1
+		PrivacyType: int(privacy),
 	}
 	if session.chat == nil {
 		result.Warnings = append(result.Warnings,
@@ -137,7 +135,9 @@ func (m *Manager) InviteFriends(ctx context.Context, index int, uids []uint64) (
 				fmt.Sprintf("%d 位好友的聊天邀请卡片发送失败", cardErrors))
 		}
 	}
-	if !friendsOnly {
+	// The official client extends the whitelist only for invited-only rooms
+	// (privacy 2). Friends-only rooms do not need explicit UIDs.
+	if privacy != config.PrivacyInvited {
 		return result, nil
 	}
 	whitelistHost, ok := host.(roomWhitelistHost)

@@ -83,7 +83,11 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 	case "max_players":
 		return strconv.Itoa(profile.MaxPlayers), nil
 	case "friends_only":
-		return strconv.FormatBool(profile.FriendsOnly), nil
+		return strconv.FormatBool(profile.EffectivePrivacy() != config.PrivacyEveryone), nil
+	case "privacy":
+		return strconv.Itoa(int(profile.EffectivePrivacy())), nil
+	case "allow_pc":
+		return strconv.FormatBool(profile.EffectiveAllowPC()), nil
 	case "auto_accept_friends":
 		return strconv.FormatBool(profile.AutoAcceptFriends), nil
 	case "allow_pvp":
@@ -248,6 +252,25 @@ func setProfileField(profile *config.Profile, field, value string) error {
 			return fmt.Errorf("friends_only: %w", err)
 		}
 		profile.FriendsOnly = parsed
+		privacy := config.PrivacyEveryone
+		if parsed {
+			privacy = config.PrivacyFriends
+		}
+		profile.Privacy = &privacy
+	case "privacy":
+		privacy, err := parseConfigInt(value, 0, 2)
+		if err != nil {
+			return fmt.Errorf("privacy: %w", err)
+		}
+		parsed := uint8(privacy)
+		profile.Privacy = &parsed
+		profile.FriendsOnly = parsed != config.PrivacyEveryone
+	case "allow_pc":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("allow_pc: %w", err)
+		}
+		profile.DisallowPC = !parsed
 	case "auto_accept_friends":
 		parsed, err := parseConfigBool(value)
 		if err != nil {

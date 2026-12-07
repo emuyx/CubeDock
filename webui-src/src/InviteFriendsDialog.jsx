@@ -20,7 +20,7 @@ import Stack from './Stack.jsx';
 import { getFriendList, inviteRoomFriends } from './api.js';
 import { peUID } from './util.js';
 
-export default function InviteFriendsDialog({ open, index, account, friendsOnly, onClose, onInvited }) {
+export default function InviteFriendsDialog({ open, index, account, invitedOnly, onClose, onInvited }) {
   const [friends, setFriends] = useState([]);
   const [selected, setSelected] = useState(() => new Set());
   const [loading, setLoading] = useState(false);
@@ -107,8 +107,8 @@ export default function InviteFriendsDialog({ open, index, account, friendsOnly,
       </DialogTitle>
       <DialogContent>
         <Stack spacing={1.5} sx={{ pt: 1 }}>
-          <Alert severity="info">邀请会发送网易房间通知；房间为“仅好友可见”时会同时把这些好友加入白名单。</Alert>
-          {friendsOnly && <Alert severity="success">当前房间为好友可见，邀请时会自动加入白名单。</Alert>}
+          <Alert severity="info">邀请会发送网易房间通知；仅受邀房间会把邀请的好友加入白名单。</Alert>
+          {invitedOnly && <Alert severity="success">当前房间为仅受邀，邀请的好友会自动加入白名单。</Alert>}
           {loading ? (
             <Stack alignItems="center" sx={{ py: 4 }}>
               <CircularProgress size={28} />

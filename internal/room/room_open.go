@@ -139,7 +139,12 @@ func (h *Host) authenticateControl(info auth.RoomInfo) error {
 }
 
 func (h *Host) createRoom(profile config.Profile, info auth.RoomInfo) error {
-	if err := h.send(createRoomRequest(profile, info)); err != nil {
+	request := createRoomRequest(profile, info)
+	if h.trace != nil {
+		h.trace(fmt.Sprintf("创建房间请求：人数=%d 公开性=0x%02x（含平台位） PvP=%t 默认权限=%d 游戏模式=%d 准入=%d",
+			request.Capacity, request.Privacy, request.PvP, request.PlayerAuth, request.Tips.GameType, request.MinLevel))
+	}
+	if err := h.send(request); err != nil {
 		return err
 	}
 	reply, err := h.receive()
@@ -206,9 +211,9 @@ func (h *Host) startListener(ctx context.Context, trace func(string)) error {
 }
 
 func createRoomRequest(profile config.Profile, info auth.RoomInfo) *packet.TanCreateRoomRequest {
-	privacy := uint8(0)
-	if profile.FriendsOnly {
-		privacy = 1
+	privacy := profile.EffectivePrivacy()
+	if !profile.EffectiveAllowPC() {
+		privacy |= config.PlatformOnlyPE
 	}
 	return &packet.TanCreateRoomRequest{
 		Capacity: uint8(profile.MaxPlayers), Privacy: privacy, Slogan: profile.RoomName, Password: profile.RoomPassword,

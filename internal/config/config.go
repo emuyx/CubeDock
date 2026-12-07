@@ -39,6 +39,17 @@ const (
 	// lobby does not retain room readiness, so a newly joined client has to
 	// wait for the next broadcast; 2s was verified on a real client.
 	DefaultReadyBroadcastSeconds = 2
+
+	// Room privacy as sent on the TanLobby wire. The official UI uses the
+	// inverse order (0 invited, 1 friends, 2 everyone); see Profile.Privacy.
+	PrivacyEveryone uint8 = 0
+	PrivacyFriends  uint8 = 1
+	PrivacyInvited  uint8 = 2
+
+	// Platform bits OR'ed into the create-room privacy byte. CubeDock is a PE
+	// client, so only ONLY_PE is ever set.
+	PlatformOnlyPE uint8 = 16
+	PlatformOnlyPC uint8 = 32
 )
 
 var profileIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -108,10 +119,17 @@ type Profile struct {
 	RoomTags           RoomTags `json:"room_tags,omitempty"`
 	MinLevel           uint32   `json:"min_level"`
 	MaxPlayers         int      `json:"max_players"`
-	FriendsOnly        bool     `json:"friends_only"`
-	AutoAcceptFriends  bool     `json:"auto_accept_friends"`
-	AllowPvP           bool     `json:"allow_pvp"`
-	RetrySeconds       int      `json:"retry_seconds"`
+	// Privacy is the TanLobby room visibility: 0 everyone, 1 friends,
+	// 2 invited only. Nil derives the legacy FriendsOnly flag.
+	Privacy *uint8 `json:"privacy,omitempty"`
+	// DisallowPC sets the ONLY_PE platform bit when the room is created.
+	DisallowPC bool `json:"disallow_pc,omitempty"`
+	// FriendsOnly is the legacy two-state room visibility. New writes keep it
+	// in sync with Privacy; old configs still drive Privacy when it is nil.
+	FriendsOnly       bool `json:"friends_only"`
+	AutoAcceptFriends bool `json:"auto_accept_friends"`
+	AllowPvP          bool `json:"allow_pvp"`
+	RetrySeconds      int  `json:"retry_seconds"`
 	// PlayerAuth is the room's default member permission: 0 visitor,
 	// 1 member, 2 admin. Nil keeps the verified default (1) for configs
 	// written before this field existed.
@@ -168,6 +186,26 @@ func (c Config) KeepOnlineEnabled() bool {
 func boolPointer(value bool) *bool { return &value }
 
 func uint32Pointer(value uint32) *uint32 { return &value }
+
+func uint8Pointer(value uint8) *uint8 { return &value }
+
+// EffectivePrivacy returns the room visibility, mapping the legacy FriendsOnly
+// flag when the profile predates the three-state field.
+func (p Profile) EffectivePrivacy() uint8 {
+	if p.Privacy != nil {
+		return *p.Privacy
+	}
+	if p.FriendsOnly {
+		return PrivacyFriends
+	}
+	return PrivacyEveryone
+}
+
+// EffectiveAllowPC reports whether PC players may join. Older profiles allow
+// them; only an explicit DisallowPC sets the ONLY_PE platform bit.
+func (p Profile) EffectiveAllowPC() bool {
+	return !p.DisallowPC
+}
 
 // DefaultProfile returns the profile used by a fresh installation.
 func DefaultProfile() Profile {
@@ -262,6 +300,18 @@ func (p *Profile) Normalize(index int) bool {
 	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
 		p.PlayerAuth = uint32Pointer(2)
 		changed = true
+	}
+	if p.Privacy != nil {
+		if *p.Privacy > PrivacyInvited {
+			p.Privacy = uint8Pointer(PrivacyInvited)
+			changed = true
+		}
+		// Keep the legacy flag in sync for consoles and code paths that still
+		// read it.
+		if p.FriendsOnly != (*p.Privacy != PrivacyEveryone) {
+			p.FriendsOnly = *p.Privacy != PrivacyEveryone
+			changed = true
+		}
 	}
 	if p.GameType > 2 {
 		p.GameType = 0
@@ -385,6 +435,9 @@ func (p Profile) Validate() error {
 	}
 	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
 		return fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
+	}
+	if p.Privacy != nil && *p.Privacy > PrivacyInvited {
+		return fmt.Errorf("房间公开性必须为 0（所有人）、1（好友）或 2（仅受邀）")
 	}
 	if p.GameType > 2 {
 		return fmt.Errorf("游戏模式必须为 0（生存）、1（创造）或 2（冒险）")

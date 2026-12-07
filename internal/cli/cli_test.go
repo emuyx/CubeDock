@@ -573,6 +573,28 @@ func TestConfigGetSetField(t *testing.T) {
 	if profile["game_type"].(float64) != 1 {
 		t.Fatalf("unexpected game_type: %#v", profile)
 	}
+	run("config", "get", "profiles.default.privacy")
+	if strings.TrimSpace(out.String()) != "0" {
+		t.Fatalf("unexpected privacy: %q", out.String())
+	}
+	run("config", "set", "profiles.default.privacy", "2")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["privacy"].(float64) != 2 || profile["friends_only"] != true {
+		t.Fatalf("unexpected privacy: %#v", profile)
+	}
+	run("config", "get", "profiles.default.allow_pc")
+	if strings.TrimSpace(out.String()) != "true" {
+		t.Fatalf("unexpected allow_pc: %q", out.String())
+	}
+	run("config", "set", "profiles.default.allow_pc", "false")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["disallow_pc"] != true {
+		t.Fatalf("unexpected disallow_pc: %#v", profile)
+	}
 	run("config", "get", "profiles.default.ready_broadcast_seconds")
 	if strings.TrimSpace(out.String()) != "0" {
 		t.Fatalf("unexpected profile ready_broadcast_seconds: %q", out.String())
@@ -625,6 +647,7 @@ func TestConfigSetValidation(t *testing.T) {
 		{"config", "set", "profiles.default.max_players", "99"},
 		{"config", "set", "profiles.default.player_auth", "3"},
 		{"config", "set", "profiles.default.game_type", "3"},
+		{"config", "set", "profiles.default.privacy", "3"},
 		{"config", "set", "profiles.default.ready_broadcast_seconds", "301"},
 		{"config", "set", "profiles.default.room_password", "12345"},
 		{"config", "set", "profiles.default.room_tags", "1,2,3"},

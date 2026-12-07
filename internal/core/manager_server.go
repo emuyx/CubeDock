@@ -11,7 +11,7 @@ import (
 // accepted. Accepting them while the room is friends-only would let any
 // stranger join the supposedly private room, so that combination is skipped.
 func shouldAutoAcceptFriends(profile config.Profile) bool {
-	return profile.AutoAcceptFriends && !profile.FriendsOnly
+	return profile.AutoAcceptFriends && profile.EffectivePrivacy() == config.PrivacyEveryone
 }
 
 // friendCredentials let the console list and accept pending friend requests

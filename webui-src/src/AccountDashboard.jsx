@@ -121,6 +121,8 @@ export default function AccountDashboard({
     profiles.find(item => item.id === (account?.profile_id || status.config?.profiles?.[0]?.id)) || profiles[0];
   const roomSettings = room.settings || null;
   const effectiveRoom = roomSettings || profile;
+  const roomPrivacy = effectiveRoom?.privacy ?? (effectiveRoom?.friends_only ? 1 : 0);
+  const roomPrivacyLabel = roomPrivacy === 2 ? '仅受邀' : roomPrivacy === 1 ? '好友可见' : '所有人可见';
   const proxy = (room.connection_mode || account?.connection_mode || 'proxy') === 'proxy';
   const transfer = profile?.connection_mode === 'transfer';
   const roomTagText = roomTagValues(effectiveRoom?.room_tags)
@@ -513,7 +515,7 @@ export default function AccountDashboard({
                 </Typography>
                 <Stack direction="row" spacing={1.2} flexWrap="wrap" useFlexGap sx={{ mt: 0.4 }}>
                   <Typography variant="caption" color="text.secondary">
-                    {effectiveRoom?.friends_only ? '好友可见' : '所有人可见'}
+                    {roomPrivacyLabel}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
                     {proxy ? `${room.players ?? 0} / ${effectiveRoom?.max_players ?? 10} 人` : '转服模式'}
@@ -1017,7 +1019,7 @@ export default function AccountDashboard({
         open={inviteOpen}
         index={accountIndex}
         account={account}
-        friendsOnly={!!effectiveRoom?.friends_only}
+        invitedOnly={roomPrivacy === 2}
         onClose={() => setInviteOpen(false)}
         onInvited={result => {
           const parts = [`后端通知 ${result.invited || 0} 位`, `聊天邀请卡 ${result.cards || 0} 位`];

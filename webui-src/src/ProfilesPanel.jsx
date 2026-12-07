@@ -585,17 +585,35 @@ export default function ProfilesPanel({ status, active }) {
                       <ToggleButtonGroup
                         exclusive
                         size="small"
-                        value={profile.friends_only ? 'friends' : 'all'}
+                        value={String(profile.privacy ?? (profile.friends_only ? 1 : 0))}
                         onChange={(_, value) => {
-                          if (value) updateProfile(profile.id, 'friends_only', value === 'friends');
+                          if (value !== null) {
+                            updateProfile(profile.id, 'privacy', Number(value));
+                            updateProfile(profile.id, 'friends_only', value !== '0');
+                          }
                         }}
                         disabled={running}
                       >
-                        <ToggleButton value="all">所有人</ToggleButton>
-                        <ToggleButton value="friends">好友可见</ToggleButton>
+                        <ToggleButton value="0">所有人</ToggleButton>
+                        <ToggleButton value="1">好友可见</ToggleButton>
+                        <ToggleButton value="2">仅受邀</ToggleButton>
                       </ToggleButtonGroup>
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                        仅受邀模式需要协议验证，暂未开放。
+                        仅受邀房间需要邀请好友；邀请时会自动加入白名单。
+                      </Typography>
+                      <FormControlLabel
+                        sx={{ mt: 0.8 }}
+                        control={
+                          <Switch
+                            checked={!profile.disallow_pc}
+                            onChange={event => updateProfile(profile.id, 'disallow_pc', !event.target.checked)}
+                            disabled={running}
+                          />
+                        }
+                        label="允许电脑版玩家进入（创建时生效）"
+                      />
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        关闭后会在大厅写入「仅 PE」平台位；在线修改不支持平台位。
                       </Typography>
                     </Box>
 

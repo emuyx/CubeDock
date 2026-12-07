@@ -103,6 +103,8 @@ func TestInviteFriendsSendsNoticeAndWhitelists(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile := manager.config.Config().Profiles[0]
+	invited := config.PrivacyInvited
+	profile.Privacy = &invited
 	profile.FriendsOnly = true
 	social := &fakeSocial{}
 	host := &inviteHost{fakeRoomHost: newFakeRoomHost(4321)}
@@ -219,5 +221,29 @@ func TestSocialFriendsMergesOnlineStatus(t *testing.T) {
 	}
 	if err := manager.SocialDeleteFriend(context.Background(), 0, 7); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInviteFriendsFriendsRoomSkipsWhitelist(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	friends := config.PrivacyFriends
+	profile.Privacy = &friends
+	profile.FriendsOnly = true
+	social := &fakeSocial{}
+	host := &inviteHost{fakeRoomHost: newFakeRoomHost(4321)}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+	manager.rooms.friendSessions[0] = friendCredentials{social: social}
+
+	result, err := manager.InviteFriends(context.Background(), 0, []uint64{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Invited != 1 || result.Whitelisted != 0 || len(host.extended) != 0 {
+		t.Fatalf("result = %+v extended=%+v", result, host.extended)
 	}
 }
