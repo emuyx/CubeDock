@@ -112,6 +112,18 @@ func (s *roomSupervisor) anyRunningLocked() bool {
 	return len(s.runtimes) > 0
 }
 
+// runningProfileIDsLocked returns the profiles currently bound to a room
+// runtime (starting, online or stopping).
+func (s *roomSupervisor) runningProfileIDsLocked() map[string]bool {
+	ids := make(map[string]bool, len(s.runtimes))
+	for _, runtime := range s.runtimes {
+		if runtime.profile.ID != "" {
+			ids[runtime.profile.ID] = true
+		}
+	}
+	return ids
+}
+
 func (s *roomSupervisor) hostsCopyLocked() map[int]RoomHost {
 	hosts := make(map[int]RoomHost, len(s.hosts))
 	for index, host := range s.hosts {

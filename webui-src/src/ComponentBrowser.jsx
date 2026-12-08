@@ -85,6 +85,7 @@ export default function ComponentBrowser({
   accountIndex = 0,
   onAccountChange,
   profiles = [],
+  disabledProfileIDs = [],
   onAddToProfile,
 }) {
   const notify = useToast();
@@ -662,6 +663,7 @@ export default function ComponentBrowser({
         open={!!detail}
         component={detail}
         profiles={profiles}
+        disabledProfileIDs={disabledProfileIDs}
         profileNames={namesFor(detail)}
         owned={detail ? ownedIds.has(String(detail.item_id)) : false}
         claiming={!!detail && claiming === String(detail.item_id)}

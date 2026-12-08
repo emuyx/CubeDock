@@ -14,7 +14,15 @@ export default function ComponentCenterPage({ status, active = false, onOpenProf
   const { form, updateProfile, save, busy, dirty, error } = useConfigForm();
   const accounts = status?.accounts || [];
   const profiles = form?.profiles || status?.config?.profiles || [];
-  const running = !!status?.running;
+  const fallbackProfile = profiles[0]?.id || status?.config?.profiles?.[0]?.id || 'default';
+  const runningProfileIDs = new Set(
+    accounts
+      .filter(account => {
+        const phase = status?.rooms?.[account.index]?.phase;
+        return !!phase && phase !== 'stopped';
+      })
+      .map(account => account.profile_id || fallbackProfile),
+  );
   const [accountIndex, setAccountIndex] = useState(0);
 
   useEffect(() => {
@@ -22,8 +30,8 @@ export default function ComponentCenterPage({ status, active = false, onOpenProf
   }, [accounts.length]);
 
   const addToProfile = (profileID, component) => {
-    if (running) {
-      notify('请先停止所有房间，再修改配置方案', 'warning');
+    if (runningProfileIDs.has(profileID)) {
+      notify('该方案有房间正在运行，请先停止该方案绑定的房间', 'warning');
       return;
     }
     const target = profiles.find(profile => profile.id === profileID);
@@ -62,7 +70,9 @@ export default function ComponentCenterPage({ status, active = false, onOpenProf
         )}
       </Stack>
 
-      {running && <Alert severity="warning">请先停止所有房间，再修改配置方案中的组件。</Alert>}
+      {runningProfileIDs.size > 0 && (
+        <Alert severity="warning">有房间运行的方案暂不可修改；其他未运行的方案仍可加入组件。</Alert>
+      )}
       {error && <Alert severity="error">{error}</Alert>}
       {dirty && (
         <Alert
@@ -84,6 +94,7 @@ export default function ComponentCenterPage({ status, active = false, onOpenProf
         accountIndex={accountIndex}
         onAccountChange={setAccountIndex}
         profiles={profiles}
+        disabledProfileIDs={[...runningProfileIDs]}
         onAddToProfile={addToProfile}
       />
     </Stack>

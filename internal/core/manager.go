@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -477,8 +478,14 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 	if expected != nil && *expected != revision {
 		return ErrConfigChanged
 	}
-	if m.anyRunningLocked() {
-		return fmt.Errorf("请先停止所有房间，再修改配置")
+	if globalConfigChanged(cfg, next) && m.anyRunningLocked() {
+		return fmt.Errorf("请先停止所有房间，再修改全局设置")
+	}
+	runningProfiles := m.rooms.runningProfileIDsLocked()
+	for id := range changedProfileIDs(cfg, next) {
+		if runningProfiles[id] {
+			return fmt.Errorf("配置方案「%s」有房间正在运行，请先停止该房间再修改", profileDisplayName(next, id))
+		}
 	}
 	if next.WebPort != cfg.WebPort {
 		return fmt.Errorf("控制台端口需关闭程序后在 config.json 修改")
@@ -494,6 +501,43 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 	m.packCheckedAt = make(map[string]time.Time)
 	m.syncRoomsLocked()
 	return nil
+}
+
+// profileDisplayName returns a friendly name for config errors.
+func profileDisplayName(cfg config.Config, id string) string {
+	if profile, ok := cfg.Profile(id); ok && profile.Name != "" {
+		return profile.Name
+	}
+	return id
+}
+
+// globalConfigChanged reports whether non-profile settings changed.
+func globalConfigChanged(current, next config.Config) bool {
+	current.Profiles = nil
+	next.Profiles = nil
+	return !reflect.DeepEqual(current, next)
+}
+
+// changedProfileIDs compares profiles by id; removed profiles count as changed.
+func changedProfileIDs(current, next config.Config) map[string]bool {
+	changed := make(map[string]bool)
+	currentByID := make(map[string]config.Profile, len(current.Profiles))
+	for _, profile := range current.Profiles {
+		currentByID[profile.ID] = profile
+	}
+	nextByID := make(map[string]config.Profile, len(next.Profiles))
+	for _, profile := range next.Profiles {
+		nextByID[profile.ID] = profile
+		if old, ok := currentByID[profile.ID]; !ok || !reflect.DeepEqual(old, profile) {
+			changed[profile.ID] = true
+		}
+	}
+	for id := range currentByID {
+		if _, ok := nextByID[id]; !ok {
+			changed[id] = true
+		}
+	}
+	return changed
 }
 
 // ConfigureForRestore applies a restored config and reassigns accounts whose

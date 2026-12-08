@@ -46,6 +46,7 @@ export default function ComponentDetailDialog({
   open,
   component,
   profiles = [],
+  disabledProfileIDs = [],
   profileNames = [],
   owned = false,
   claiming = false,
@@ -70,7 +71,13 @@ export default function ComponentDetailDialog({
     if (!open) return;
     setImageIndex(0);
     setPickerOpen(false);
-    setProfileID(current => (profiles.some(profile => profile.id === current) ? current : profiles[0]?.id || ''));
+    setProfileID(current => {
+      if (profiles.some(profile => profile.id === current) && !disabledProfileIDs.includes(current)) {
+        return current;
+      }
+      const first = profiles.find(profile => !disabledProfileIDs.includes(profile.id));
+      return first?.id || profiles[0]?.id || '';
+    });
   }, [open, component?.item_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!component) return null;
@@ -230,9 +237,13 @@ export default function ComponentDetailDialog({
             variant="contained"
             disabled={!profiles.length}
             onClick={() => {
-              setProfileID(current =>
-                profiles.some(profile => profile.id === current) ? current : profiles[0]?.id || '',
-              );
+              setProfileID(current => {
+                if (profiles.some(profile => profile.id === current) && !disabledProfileIDs.includes(current)) {
+                  return current;
+                }
+                const first = profiles.find(profile => !disabledProfileIDs.includes(profile.id));
+                return first?.id || profiles[0]?.id || '';
+              });
               setPickerOpen(true);
             }}
           >
@@ -247,16 +258,24 @@ export default function ComponentDetailDialog({
           <List dense disablePadding>
             {profiles.map(profile => {
               const contains = (profile.item_ids || []).map(String).includes(String(component.item_id));
+              const busy = disabledProfileIDs.includes(profile.id);
               return (
                 <ListItemButton
                   key={profile.id}
                   selected={profileID === profile.id}
+                  disabled={busy}
                   onClick={() => setProfileID(profile.id)}
                 >
-                  <Radio checked={profileID === profile.id} tabIndex={-1} sx={{ mr: 0.5 }} />
+                  <Radio checked={profileID === profile.id} tabIndex={-1} disabled={busy} sx={{ mr: 0.5 }} />
                   <ListItemText
                     primary={profile.name}
-                    secondary={contains ? '已包含该组件' : `${(profile.item_ids || []).length} 个组件`}
+                    secondary={
+                      busy
+                        ? '该方案有房间正在运行'
+                        : contains
+                          ? '已包含该组件'
+                          : `${(profile.item_ids || []).length} 个组件`
+                    }
                   />
                 </ListItemButton>
               );
@@ -267,7 +286,7 @@ export default function ComponentDetailDialog({
           <Button onClick={() => setPickerOpen(false)}>取消</Button>
           <Button
             variant="contained"
-            disabled={!selectedProfile || selectedContains}
+            disabled={!selectedProfile || selectedContains || disabledProfileIDs.includes(selectedProfile.id)}
             onClick={() => {
               onAdd?.(profileID, component);
               setPickerOpen(false);

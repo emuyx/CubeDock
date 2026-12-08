@@ -85,7 +85,6 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
   } = useConfigForm();
   const profiles = form?.profiles || [];
   const accounts = status.accounts || [];
-  const running = !!status.running;
   const [selectedId, setSelectedId] = useState(null);
   const [tab, setTab] = useState(0);
   const [packs, setPacks] = useState(null);
@@ -109,6 +108,15 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
   const fallbackProfile = status.config?.profiles?.[0]?.id || 'default';
   const assignedCount = id => accounts.filter(account => (account.profile_id || fallbackProfile) === id).length;
   const selectedAccounts = profile ? assignedCount(profile.id) : 0;
+  // Only the profile whose own room is running is locked; unrelated profiles
+  // remain editable while another room keeps running.
+  const profileRunning = id =>
+    accounts.some(account => {
+      const assigned = account.profile_id || fallbackProfile;
+      const phase = status.rooms?.[account.index]?.phase;
+      return assigned === id && !!phase && phase !== 'stopped';
+    });
+  const profileBusy = profile ? profileRunning(profile.id) : false;
 
   useEffect(() => {
     setPacks(null);
@@ -272,14 +280,14 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
               variant="contained"
               startIcon={<Add />}
               onClick={add}
-              disabled={running || profiles.length >= 32}
+              disabled={profiles.length >= 32}
               sx={{ whiteSpace: 'nowrap', flexGrow: { xs: 1, sm: 0 } }}
             >
               添加方案
             </Button>
             <Tooltip title="复制当前方案">
               <span>
-                <IconButton onClick={duplicate} disabled={!profile || running} aria-label="复制当前方案">
+                <IconButton onClick={duplicate} disabled={!profile} aria-label="复制当前方案">
                   <ContentCopy />
                 </IconButton>
               </span>
@@ -290,7 +298,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                   color="error"
                   onClick={remove}
                   aria-label="删除当前方案"
-                  disabled={!profile || running || profiles.length <= 1 || selectedAccounts > 0}
+                  disabled={!profile || profileBusy || profiles.length <= 1 || selectedAccounts > 0}
                 >
                   <DeleteOutlined />
                 </IconButton>
@@ -298,9 +306,9 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
             </Tooltip>
           </Stack>
         </Stack>
-        {running && (
+        {profileBusy && (
           <Alert severity="info" sx={{ mt: 1.6 }}>
-            有房间运行中，停止全部房间后才能修改配置方案。
+            该方案有房间正在运行，当前方案暂不可修改；其他未运行的方案仍可编辑。
           </Alert>
         )}
         {externalChanged && (
@@ -401,7 +409,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         label="方案名称"
                         value={profile.name || ''}
                         onChange={event => updateProfile(profile.id, 'name', event.target.value)}
-                        disabled={running}
+                        disabled={profileBusy}
                         required
                         fullWidth
                         slotProps={{ htmlInput: { maxLength: 64 } }}
@@ -412,7 +420,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         label="连接方式"
                         value={profile.connection_mode || 'proxy'}
                         onChange={event => updateProfile(profile.id, 'connection_mode', event.target.value)}
-                        disabled={running}
+                        disabled={profileBusy}
                         fullWidth
                         helperText={
                           <FieldHint help="两种方式都要求服务器支持网易协议。CubeDock 不会把网易协议转换成标准 Bedrock。">
@@ -428,7 +436,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                       label="服务器地址"
                       value={profile.upstream || ''}
                       onChange={event => updateProfile(profile.id, 'upstream', event.target.value)}
-                      disabled={running}
+                      disabled={profileBusy}
                       required
                       fullWidth
                       helperText={
@@ -444,7 +452,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             <Switch
                               checked={!!profile.proxy_protocol_v2}
                               onChange={event => updateProfile(profile.id, 'proxy_protocol_v2', event.target.checked)}
-                              disabled={running}
+                              disabled={profileBusy}
                             />
                           }
                           label="向上游发送 PROXY Protocol v2（玩家真实 IP）"
@@ -461,7 +469,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="中转房间监听地址"
                           value={limboHost}
                           onChange={event => updateLimbo(event.target.value, limboPort)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           helperText={
                             <FieldHint help="每个转服方案使用独立端口，不能与其他方案重复。">
@@ -474,7 +482,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           type="number"
                           value={limboPort}
                           onChange={event => updateLimbo(limboHost, event.target.value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           slotProps={{ htmlInput: { min: 1, max: 65535 } }}
                           helperText="每个转服方案独立监听"
@@ -485,7 +493,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                       label="房间协议版本"
                       value={profile.lobby_protocol_id ?? 43}
                       onValueChange={value => updateProfile(profile.id, 'lobby_protocol_id', value)}
-                      disabled={running}
+                      disabled={profileBusy}
                       sx={{ maxWidth: 260 }}
                       slotProps={{ htmlInput: { min: 1, max: 255 } }}
                       helperText={
@@ -514,7 +522,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           value={profile.room_name || ''}
                           inputValue={profile.room_name || ''}
                           onInputChange={(_, value) => updateProfile(profile.id, 'room_name', value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           noOptionsText="没有匹配的内置名称，可直接输入"
                           sx={{ flexGrow: 1, minWidth: 0 }}
                           renderInput={params => (
@@ -540,7 +548,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             <IconButton
                               size="small"
                               aria-label="随机内置房间名"
-                              disabled={running}
+                              disabled={profileBusy}
                               onClick={() => updateProfile(profile.id, 'room_name', randomRoomName())}
                               sx={{ mt: 1 }}
                             >
@@ -553,7 +561,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             <IconButton
                               size="small"
                               aria-label="复位为内置房间名"
-                              disabled={running || profile.room_name === BUILT_IN_ROOM_NAME}
+                              disabled={profileBusy || profile.room_name === BUILT_IN_ROOM_NAME}
                               onClick={() => updateProfile(profile.id, 'room_name', BUILT_IN_ROOM_NAME)}
                               sx={{ mt: 1 }}
                             >
@@ -569,7 +577,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         onChange={event =>
                           updateProfile(profile.id, 'room_password', event.target.value.replace(/\D/g, '').slice(0, 6))
                         }
-                        disabled={running}
+                        disabled={profileBusy}
                         fullWidth
                         autoComplete="off"
                         slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6, pattern: '[0-9]*' } }}
@@ -593,7 +601,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             updateProfile(profile.id, 'friends_only', value !== '0');
                           }
                         }}
-                        disabled={running}
+                        disabled={profileBusy}
                       >
                         <ToggleButton value="0">所有人</ToggleButton>
                         <ToggleButton value="1">好友可见</ToggleButton>
@@ -608,7 +616,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           <Switch
                             checked={!profile.disallow_pc}
                             onChange={event => updateProfile(profile.id, 'disallow_pc', !event.target.checked)}
-                            disabled={running}
+                            disabled={profileBusy}
                           />
                         }
                         label="允许电脑版玩家进入（创建时生效）"
@@ -624,7 +632,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         label="默认成员权限"
                         value={String(profile.player_auth ?? 1)}
                         onChange={event => updateProfile(profile.id, 'player_auth', Number(event.target.value))}
-                        disabled={running}
+                        disabled={profileBusy}
                         fullWidth
                         helperText="写入大厅房间字段；实际权限仍由后端服务器决定"
                       >
@@ -637,7 +645,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         label="游戏模式（大厅标记）"
                         value={String(profile.game_type ?? 0)}
                         onChange={event => updateProfile(profile.id, 'game_type', Number(event.target.value))}
-                        disabled={running}
+                        disabled={profileBusy}
                         fullWidth
                         helperText="创建房间时写入；实际游戏规则由后端服务器决定"
                       >
@@ -661,7 +669,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           step={1}
                           value={profile.max_players ?? 10}
                           onChange={(_, value) => updateProfile(profile.id, 'max_players', value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           valueLabelDisplay="auto"
                           marks={[
                             { value: 2, label: '2' },
@@ -685,7 +693,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           step={1}
                           value={Math.min(profile.min_level ?? 0, 50)}
                           onChange={(_, value) => updateProfile(profile.id, 'min_level', value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           valueLabelDisplay="auto"
                           marks={[
                             { value: 0, label: '0' },
@@ -721,7 +729,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                               color={selected ? 'primary' : 'default'}
                               variant={selected ? 'filled' : 'outlined'}
                               onClick={() => toggleTag(tag)}
-                              disabled={running || (!selected && roomTags.length >= MAX_ROOM_TAGS)}
+                              disabled={profileBusy || (!selected && roomTags.length >= MAX_ROOM_TAGS)}
                             />
                           );
                         })}
@@ -746,7 +754,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             <Switch
                               checked={!!profile.allow_pvp}
                               onChange={event => updateProfile(profile.id, 'allow_pvp', event.target.checked)}
-                              disabled={running}
+                              disabled={profileBusy}
                             />
                           }
                           label="允许 PvP（大厅标记）"
@@ -765,7 +773,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             <Switch
                               checked={!!profile.auto_accept_friends}
                               onChange={event => updateProfile(profile.id, 'auto_accept_friends', event.target.checked)}
-                              disabled={running}
+                              disabled={profileBusy}
                             />
                           }
                           label="自动同意好友申请"
@@ -784,7 +792,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         <RoomComponentsField
                           profile={profile}
                           accounts={accounts}
-                          disabled={running}
+                          disabled={profileBusy}
                           onChange={ids => updateProfile(profile.id, 'item_ids', ids)}
                           onOpenComponentCenter={onOpenComponentCenter}
                         />
@@ -802,7 +810,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="房间版本"
                           value={profile.room_game_version || ''}
                           onChange={event => updateProfile(profile.id, 'room_game_version', event.target.value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           required
                           fullWidth
                           helperText={
@@ -815,7 +823,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="掉线重试间隔（秒）"
                           value={profile.retry_seconds ?? 10}
                           onValueChange={value => updateProfile(profile.id, 'retry_seconds', value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           slotProps={{ htmlInput: { min: 5, max: 300 } }}
                           helperText={<FieldHint help="房间掉线后等待多久重连，默认 10 秒。">5–300 秒</FieldHint>}
@@ -825,7 +833,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="登录平台字节（实验）"
                           value={String(profile.lobby_platform ?? 0)}
                           onChange={event => updateProfile(profile.id, 'lobby_platform', Number(event.target.value))}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           helperText="官方客户端会在 TanLobby 登录包末尾发送 1(PC)/2(PE)；默认不发送"
                         >
@@ -837,7 +845,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="就绪广播间隔（秒）"
                           value={profile.ready_broadcast_seconds ?? 0}
                           onValueChange={value => updateProfile(profile.id, 'ready_broadcast_seconds', value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           slotProps={{ htmlInput: { min: 0, max: 300 } }}
                           helperText={
@@ -850,7 +858,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="定时刷新房间（分钟）"
                           value={profile.room_refresh_minutes ?? 0}
                           onValueChange={value => updateProfile(profile.id, 'room_refresh_minutes', value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           slotProps={{ htmlInput: { min: 0, max: 1440 } }}
                           helperText={
@@ -871,7 +879,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         label="资源包目录"
                         value={profile.limbo_packs_dir || ''}
                         onChange={event => updateProfile(profile.id, 'limbo_packs_dir', event.target.value)}
-                        disabled={running}
+                        disabled={profileBusy}
                         fullWidth
                         helperText={
                           <FieldHint help="留空时使用数据目录下 packs/<方案ID>/，避免不同服务器的资源包混在一起。">
@@ -887,7 +895,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                               onChange={event =>
                                 updateProfile(profile.id, 'limbo_auto_pull_packs', event.target.checked)
                               }
-                              disabled={running}
+                              disabled={profileBusy}
                             />
                           }
                           label="开房时自动从服务器拉取资源包"
@@ -1020,7 +1028,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                             <Switch
                               checked={!profile.auto_transfer}
                               onChange={event => updateProfile(profile.id, 'auto_transfer', !event.target.checked)}
-                              disabled={running}
+                              disabled={profileBusy}
                             />
                           }
                           label="显示转服菜单"
@@ -1034,7 +1042,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="表单标题"
                           value={profile.limbo_form_title || ''}
                           onChange={event => updateProfile(profile.id, 'limbo_form_title', event.target.value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           helperText="默认 CubeDock Limbo"
                         />
@@ -1042,7 +1050,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="按钮文字"
                           value={profile.limbo_form_button || ''}
                           onChange={event => updateProfile(profile.id, 'limbo_form_button', event.target.value)}
-                          disabled={running}
+                          disabled={profileBusy}
                           fullWidth
                           helperText="表单固定包含「断开连接」按钮"
                         />
@@ -1051,7 +1059,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         label="表单内容"
                         value={profile.limbo_form_content || ''}
                         onChange={event => updateProfile(profile.id, 'limbo_form_content', event.target.value)}
-                        disabled={running}
+                        disabled={profileBusy}
                         fullWidth
                         multiline
                         minRows={3}
@@ -1071,7 +1079,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                       取消修改
                     </Button>
                   )}
-                  <Button type="submit" variant="contained" startIcon={<Save />} disabled={running || busy}>
+                  <Button type="submit" variant="contained" startIcon={<Save />} disabled={busy}>
                     {busy ? '保存中…' : '保存配置方案'}
                   </Button>
                 </Stack>
