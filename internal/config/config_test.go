@@ -191,6 +191,36 @@ func TestReadyBroadcastSecondsDefaultsAndValidation(t *testing.T) {
 	}
 }
 
+func TestRoomRefreshMinutesDefaultsAndValidation(t *testing.T) {
+	profile := DefaultProfile()
+	if profile.RoomRefreshMinutes != 0 {
+		t.Fatalf("default room refresh = %d, want 0", profile.RoomRefreshMinutes)
+	}
+	for _, minutes := range []int{0, 1, 30, 1440} {
+		profile.RoomRefreshMinutes = minutes
+		if err := profile.Validate(); err != nil {
+			t.Fatalf("room_refresh_minutes=%d rejected: %v", minutes, err)
+		}
+	}
+	for _, minutes := range []int{-1, 1441} {
+		profile.RoomRefreshMinutes = minutes
+		if err := profile.Validate(); err == nil {
+			t.Fatalf("room_refresh_minutes=%d accepted", minutes)
+		}
+	}
+
+	profile.RoomRefreshMinutes = -5
+	profile.Normalize(0)
+	if profile.RoomRefreshMinutes != 0 {
+		t.Fatalf("negative refresh normalised to %d", profile.RoomRefreshMinutes)
+	}
+	profile.RoomRefreshMinutes = 2000
+	profile.Normalize(0)
+	if profile.RoomRefreshMinutes != 1440 {
+		t.Fatalf("oversize refresh normalised to %d", profile.RoomRefreshMinutes)
+	}
+}
+
 func TestValidateRejectsDuplicateProfiles(t *testing.T) {
 	second := DefaultProfile()
 	second.ID = "second"

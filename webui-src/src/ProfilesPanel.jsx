@@ -828,6 +828,19 @@ export default function ProfilesPanel({ status, active }) {
                             </FieldHint>
                           }
                         />
+                        <NumericField
+                          label="定时刷新房间（分钟）"
+                          value={profile.room_refresh_minutes ?? 0}
+                          onValueChange={value => updateProfile(profile.id, 'room_refresh_minutes', value)}
+                          disabled={running}
+                          fullWidth
+                          slotProps={{ htmlInput: { min: 0, max: 1440 } }}
+                          helperText={
+                            <FieldHint help="0 关闭（默认）；1–1440 分钟。到期会断开所有玩家并生成新的房间号。">
+                              0 关闭，1–1440 分钟
+                            </FieldHint>
+                          }
+                        />
                       </Box>
                     </Box>
                   </Stack>

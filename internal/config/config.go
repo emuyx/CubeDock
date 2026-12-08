@@ -148,6 +148,10 @@ type Profile struct {
 	// ReadyBroadcastSeconds overrides the installation-wide SAY_READY
 	// interval for this profile. 0 inherits the global setting.
 	ReadyBroadcastSeconds int `json:"ready_broadcast_seconds,omitempty"`
+	// RoomRefreshMinutes rebuilds the room (and therefore requests a new
+	// TanLobby room ID) this many minutes after it comes online. 0 disables
+	// the refresh. Guests are disconnected before the room is recreated.
+	RoomRefreshMinutes int `json:"room_refresh_minutes,omitempty"`
 }
 
 // EffectivePlayerAuth returns the default member permission, preserving the
@@ -337,6 +341,14 @@ func (p *Profile) Normalize(index int) bool {
 		p.ReadyBroadcastSeconds = 300
 		changed = true
 	}
+	if p.RoomRefreshMinutes < 0 {
+		p.RoomRefreshMinutes = 0
+		changed = true
+	}
+	if p.RoomRefreshMinutes > 1440 {
+		p.RoomRefreshMinutes = 1440
+		changed = true
+	}
 	if strings.TrimSpace(p.LimboFormTitle) == "" {
 		p.LimboFormTitle = "CubeDock Limbo"
 		changed = true
@@ -456,6 +468,9 @@ func (p Profile) Validate() error {
 	}
 	if p.ReadyBroadcastSeconds < 0 || p.ReadyBroadcastSeconds > 300 {
 		return fmt.Errorf("就绪广播间隔必须为 0（跟随全局）或 1–300 秒")
+	}
+	if p.RoomRefreshMinutes < 0 || p.RoomRefreshMinutes > 1440 {
+		return fmt.Errorf("定时刷新间隔必须为 0（关闭）或 1–1440 分钟")
 	}
 	if len([]rune(p.LimboFormTitle)) > 64 {
 		return fmt.Errorf("转服表单标题最多 64 字")

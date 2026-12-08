@@ -628,6 +628,17 @@ func TestConfigGetSetField(t *testing.T) {
 	if profile["ready_broadcast_seconds"].(float64) != 5 {
 		t.Fatalf("unexpected profile ready_broadcast_seconds: %#v", profile)
 	}
+	run("config", "get", "profiles.default.room_refresh_minutes")
+	if strings.TrimSpace(out.String()) != "0" {
+		t.Fatalf("unexpected room_refresh_minutes: %q", out.String())
+	}
+	run("config", "set", "profiles.default.room_refresh_minutes", "30")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["room_refresh_minutes"].(float64) != 30 {
+		t.Fatalf("unexpected room_refresh_minutes: %#v", profile)
+	}
 
 	run("config", "set", "keep_alive", "false")
 	cfg = state.configBody["config"].(map[string]any)
@@ -672,6 +683,8 @@ func TestConfigSetValidation(t *testing.T) {
 		{"config", "set", "profiles.default.privacy", "3"},
 		{"config", "set", "profiles.default.lobby_platform", "3"},
 		{"config", "set", "profiles.default.ready_broadcast_seconds", "301"},
+		{"config", "set", "profiles.default.room_refresh_minutes", "-1"},
+		{"config", "set", "profiles.default.room_refresh_minutes", "1441"},
 		{"config", "set", "profiles.default.room_password", "12345"},
 		{"config", "set", "profiles.default.room_tags", "1,2,3"},
 		{"config", "set", "profiles.missing.room_name", "x"},

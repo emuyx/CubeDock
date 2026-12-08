@@ -584,6 +584,17 @@ export default function AccountDashboard({
                 value={room.upstream_online ? '已连接' : phase === 'stopped' ? '—' : '未连接'}
                 hint={room.upstream_version || profile?.upstream || undefined}
               />
+              {room.room_refresh_seconds > 0 && (
+                <Metric
+                  label="定时刷新"
+                  value={`每 ${Math.round(room.room_refresh_seconds / 60)} 分钟`}
+                  hint={
+                    room.next_room_refresh_at
+                      ? `下次 ${new Date(room.next_room_refresh_at).toLocaleTimeString('zh-CN', { hour12: false })}`
+                      : undefined
+                  }
+                />
+              )}
             </Stack>
             {room.retry_at && (
               <Alert severity="warning" sx={{ mt: 1.6 }}>

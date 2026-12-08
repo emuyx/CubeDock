@@ -8,6 +8,7 @@ export const phaseLabels = {
   stopping: '正在停止',
   retrying: '等待重连',
   upstream_offline: '后端离线',
+  refreshing: '正在刷新房间',
 };
 
 export function phaseLabel(phase) {
@@ -34,6 +35,7 @@ export function phaseColor(phase) {
     case 'checking_upstream':
     case 'authenticating':
     case 'creating':
+    case 'refreshing':
       return 'info';
     default:
       return 'default';

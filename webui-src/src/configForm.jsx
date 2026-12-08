@@ -38,6 +38,7 @@ export function newProfile(index, profiles = []) {
     player_auth: 1,
     game_type: 0,
     ready_broadcast_seconds: 0,
+    room_refresh_minutes: 0,
     retry_seconds: 10,
   };
 }

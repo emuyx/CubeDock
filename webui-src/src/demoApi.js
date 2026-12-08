@@ -22,6 +22,7 @@ const profileDefaults = {
   player_auth: 1,
   game_type: 0,
   ready_broadcast_seconds: 0,
+  room_refresh_minutes: 0,
   retry_seconds: 10,
   limbo_auto_pull_packs: true,
   auto_transfer: false,

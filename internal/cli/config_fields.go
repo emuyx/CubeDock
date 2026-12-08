@@ -104,6 +104,8 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 		return strconv.Itoa(int(profile.GameType)), nil
 	case "ready_broadcast_seconds":
 		return strconv.Itoa(profile.ReadyBroadcastSeconds), nil
+	case "room_refresh_minutes":
+		return strconv.Itoa(profile.RoomRefreshMinutes), nil
 	default:
 		return "", fmt.Errorf("未知配置方案字段: %s", field)
 	}
@@ -324,6 +326,12 @@ func setProfileField(profile *config.Profile, field, value string) error {
 			return fmt.Errorf("ready_broadcast_seconds: %w", err)
 		}
 		profile.ReadyBroadcastSeconds = seconds
+	case "room_refresh_minutes":
+		minutes, err := parseConfigInt(value, 0, 1440)
+		if err != nil {
+			return fmt.Errorf("room_refresh_minutes: %w", err)
+		}
+		profile.RoomRefreshMinutes = minutes
 	default:
 		return fmt.Errorf("未知配置方案字段: %s", field)
 	}

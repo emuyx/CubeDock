@@ -67,6 +67,8 @@ keep_online / transfer_status_filter / ready_broadcast_seconds；方案字段使
 profiles.<方案ID>.<字段>，例如 profiles.default.room_name。
 全局 ready_broadcast_seconds 为 1–300 秒（默认 2 秒）；方案级
 profiles.<id>.ready_broadcast_seconds 为 0（跟随全局）或 1–300 秒。
+profiles.<id>.room_refresh_minutes 为 0（关闭）或 1–1440 分钟；到期会断开
+当前玩家并重建房间以刷新房间号。
 方案字段另有 player_auth（0 访客/1 成员/2 管理员）、game_type
 （0 生存/1 创造/2 冒险）、privacy（0 所有人/1 好友/2 仅受邀）、
 allow_pc（是否允许电脑版玩家，创建时写入平台位）、lobby_platform
@@ -747,7 +749,7 @@ func accountLabel(account core.AccountStatus) string {
 func countRunning(rooms []core.RoomStatus) int {
 	count := 0
 	for _, room := range rooms {
-		if room.Phase == "online" || room.Phase == "creating" || room.Phase == "checking_upstream" {
+		if room.Phase == "online" || room.Phase == "creating" || room.Phase == "checking_upstream" || room.Phase == "refreshing" {
 			count++
 		}
 	}
@@ -768,6 +770,10 @@ func printRooms(out io.Writer, rooms []core.RoomStatus) {
 			index+1, room.Phase, room.RoomID, room.Players, account)
 		if room.LastError != "" {
 			fmt.Fprintf(out, "    错误: %s\n", room.LastError)
+		}
+		if room.RoomRefreshSeconds > 0 && room.NextRoomRefreshAt != "" {
+			fmt.Fprintf(out, "    定时刷新: 每 %d 分钟，下次 %s\n",
+				room.RoomRefreshSeconds/60, room.NextRoomRefreshAt)
 		}
 	}
 }

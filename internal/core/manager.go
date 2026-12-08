@@ -62,6 +62,10 @@ type RoomStatus struct {
 	// ReadyBroadcastSeconds is the effective SAY_READY interval (profile
 	// override or global default).
 	ReadyBroadcastSeconds int `json:"ready_broadcast_seconds,omitempty"`
+	// RoomRefreshSeconds / NextRoomRefreshAt describe the per-profile timed
+	// room refresh. Both are zero/empty when the feature is disabled.
+	RoomRefreshSeconds int    `json:"room_refresh_seconds,omitempty"`
+	NextRoomRefreshAt  string `json:"next_room_refresh_at,omitempty"`
 	// OwnerPing / PerfLv mirror the levels last reported to the transfer node
 	// for the official lobby card. 0 means no report has been sent yet.
 	OwnerPing uint8 `json:"owner_ping,omitempty"`
@@ -270,7 +274,7 @@ func (m *Manager) Close() {
 // phaseRank orders room phases; a joinable room outranks one still connecting.
 var phaseRank = map[string]int{
 	"online": 0, "creating": 1, "authenticating": 2, "checking_upstream": 3,
-	"starting": 3, "stopping": 4, "retrying": 5, "upstream_offline": 6,
+	"refreshing": 3, "starting": 3, "stopping": 4, "retrying": 5, "upstream_offline": 6,
 	"stopped": 7,
 }
 

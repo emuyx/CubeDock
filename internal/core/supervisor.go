@@ -87,6 +87,10 @@ type roomSupervisor struct {
 	// prepMu serializes per-profile pack preparation.
 	prepMu    sync.Mutex
 	prepLocks map[string]*sync.Mutex
+
+	// refreshOverride shortens the timed room refresh in tests; zero means
+	// derive the interval from the profile.
+	refreshOverride time.Duration
 }
 
 func newRoomSupervisor(manager *Manager) *roomSupervisor {
@@ -597,6 +601,8 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 			status.LastError = ""
 			status.OwnerPing = 0
 			status.PerfLv = 0
+			status.RoomRefreshSeconds = 0
+			status.NextRoomRefreshAt = ""
 			status.Settings = nil
 			status.AutoFriendMembers = false
 		}
@@ -650,6 +656,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 		profile.Name))
 
 	failures := 0
+	refreshing := false
 	for ctx.Err() == nil {
 		// Keep temporary online settings across retries; a stopped room starts
 		// again from the configured profile.
@@ -658,13 +665,21 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			profile = runtime.profile
 		}
 		s.manager.mu.Unlock()
+		isRefresh := refreshing
+		refreshing = false
 		attempts := 0
 		s.manager.updateRoom(index, func(status *RoomStatus) {
-			status.Phase = "checking_upstream"
+			if isRefresh {
+				status.Phase = "refreshing"
+			} else {
+				status.Phase = "checking_upstream"
+				status.Attempts++
+			}
 			status.RoomID = 0
 			status.Players = 0
 			status.RetryAt = ""
-			status.Attempts++
+			status.RoomRefreshSeconds = 0
+			status.NextRoomRefreshAt = ""
 			attempts = status.Attempts
 			status.ProfileID = profile.ID
 			status.ProfileName = profile.Name
@@ -765,6 +780,12 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			rl.debug("房间运行循环结束：已请求停止")
 			return
 		}
+		if errors.Is(err, errRoomRefresh) {
+			failures = 0
+			refreshing = true
+			rl.debug("定时刷新：跳过失败退避，立即重新开房")
+			continue
+		}
 		if err == nil {
 			err = net.ErrClosed
 		}
@@ -810,6 +831,10 @@ const (
 	autoFriendInterval     = 5 * time.Second
 	autoFriendDelay        = 3 * time.Second
 )
+
+// errRoomRefresh tells run that the room was deliberately closed to obtain a
+// new TanLobby room ID. It must not count as a failed attempt or enter backoff.
+var errRoomRefresh = errors.New("room refresh requested")
 
 // keepSessionFresh renews the account's PE/social session while its room is
 // online. The room control connection keeps the keys it authenticated with;
@@ -860,6 +885,26 @@ func readyBroadcastInterval(profile config.Profile, cfg config.Config) time.Dura
 		seconds = config.DefaultReadyBroadcastSeconds
 	}
 	return time.Duration(seconds) * time.Second
+}
+
+// roomRefreshInterval returns how long a room stays online before CubeDock
+// recreates it to obtain a new room ID. Zero disables the feature.
+func roomRefreshInterval(profile config.Profile) time.Duration {
+	if profile.RoomRefreshMinutes <= 0 {
+		return 0
+	}
+	return time.Duration(profile.RoomRefreshMinutes) * time.Minute
+}
+
+func (s *roomSupervisor) refreshInterval(profile config.Profile) time.Duration {
+	configured := roomRefreshInterval(profile)
+	if configured == 0 {
+		return 0
+	}
+	if s.refreshOverride > 0 {
+		return s.refreshOverride
+	}
+	return configured
 }
 
 // autoFriendCandidates filters room members that should receive an automatic
@@ -995,6 +1040,29 @@ func (s *roomSupervisor) autoFriendPass(ctx context.Context, index int, info aut
 	return false
 }
 
+// disconnectRoomGuests asks every roster member to leave and cancels any
+// local relay. Transfer-mode guests may already be direct to the upstream, so
+// the TanLobby kick is the only chance to remove them; host.Close in serveRoom
+// remains the fallback that removes the room itself.
+func (s *roomSupervisor) disconnectRoomGuests(host roomHost, rl roomLog) int {
+	members := host.RoomMembers()
+	count := 0
+	for _, member := range members {
+		if member.PlayerID == 0 {
+			continue
+		}
+		count++
+		if err := host.KickPlayer(member.PlayerID); err != nil {
+			rl.debug(fmt.Sprintf("定时刷新：踢出房间玩家 %d 失败：%s",
+				member.PlayerID, redact.Sanitize(err.Error(), "")))
+		}
+		if cancel := s.manager.players.cancelByTanID(member.PlayerID); cancel != nil {
+			cancel()
+		}
+	}
+	return count
+}
+
 // serveRoom accepts guests for one online room and relays them upstream.
 func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile config.Profile, host roomHost, info auth.RoomInfo, rl roomLog) error {
 	sessionCtx, cancel := context.WithCancel(ctx)
@@ -1026,11 +1094,19 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	// client that leaves and rejoins does not wait for a long stale window.
 	cfg := s.manager.Config()
 	readyInterval := readyBroadcastInterval(profile, cfg)
+	refreshEvery := s.refreshInterval(profile)
+	refreshSeconds := int(roomRefreshInterval(profile).Seconds())
+	nextRefreshAt := ""
+	if refreshEvery > 0 {
+		nextRefreshAt = time.Now().Add(refreshEvery).Format(time.RFC3339)
+	}
 	s.manager.updateRoom(index, func(status *RoomStatus) {
 		status.TransferNodeID = info.TransferNodeID
 		status.TransferNodeType = info.TransferNodeType
 		status.TransferNodeStatus = info.TransferNodeStatus
 		status.ReadyBroadcastSeconds = int(readyInterval.Seconds())
+		status.RoomRefreshSeconds = refreshSeconds
+		status.NextRoomRefreshAt = nextRefreshAt
 	})
 	if ready, ok := host.(interface {
 		BroadcastReadyInfo() (room.ReadyInfo, error)
@@ -1347,6 +1423,12 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	var lastPerformance time.Time
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
+	var refreshC <-chan time.Time
+	if refreshEvery > 0 {
+		refreshTicker := time.NewTicker(refreshEvery)
+		defer refreshTicker.Stop()
+		refreshC = refreshTicker.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -1358,6 +1440,21 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		case err := <-acceptErrors:
 			cancel()
 			return fmt.Errorf("WebRTC 信令断开: %w", err)
+		case <-refreshC:
+			if ctx.Err() != nil {
+				cancel()
+				return ctx.Err()
+			}
+			s.manager.updateRoom(index, func(status *RoomStatus) {
+				status.Phase = "refreshing"
+				status.NextRoomRefreshAt = ""
+				status.RetryAt = ""
+				status.LastError = ""
+			})
+			guests := s.disconnectRoomGuests(host, rl)
+			rl.event(fmt.Sprintf("定时刷新：正在断开 %d 名玩家并重建房间号", guests))
+			cancel()
+			return errRoomRefresh
 		case <-ticker.C:
 			pingStarted := time.Now()
 			version, pingErr := s.manager.ping(sessionCtx, profile)
