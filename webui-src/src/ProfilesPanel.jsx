@@ -28,6 +28,7 @@ import {
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import NumericField from './NumericField.jsx';
+import RoomComponentsField from './RoomComponentsField.jsx';
 import {
   Add,
   Casino,
@@ -64,7 +65,7 @@ function splitLimbo(value) {
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
-export default function ProfilesPanel({ status, active }) {
+export default function ProfilesPanel({ status, active, onOpenComponentCenter }) {
   const appMode = isAppMode();
   const notify = useToast();
   const confirm = useConfirm();
@@ -771,6 +772,23 @@ export default function ProfilesPanel({ status, active }) {
                         />
                         <HelpTip title="开启「好友可见」时会自动跳过，避免陌生人通过好友申请进入房间。" />
                       </Stack>
+                    </Box>
+
+                    <Divider />
+
+                    <Box>
+                      <Typography variant="subtitle2" color="text.secondary">
+                        房间组件
+                      </Typography>
+                      <Box sx={{ mt: 1.2 }}>
+                        <RoomComponentsField
+                          profile={profile}
+                          accounts={accounts}
+                          disabled={running}
+                          onChange={ids => updateProfile(profile.id, 'item_ids', ids)}
+                          onOpenComponentCenter={onOpenComponentCenter}
+                        />
+                      </Box>
                     </Box>
 
                     <Divider />

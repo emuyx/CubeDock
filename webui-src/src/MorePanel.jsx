@@ -1,9 +1,10 @@
 import React from 'react';
 import { List, ListItemButton, ListItemIcon, ListItemText } from '@mui/material';
-import { ChevronRight, HelpOutlined, Settings, Tune, Troubleshoot } from '@mui/icons-material';
+import { ChevronRight, Extension, HelpOutlined, Settings, Tune, Troubleshoot } from '@mui/icons-material';
 
 export const MORE_ITEMS = [
   { key: 'profiles', label: '配置方案', icon: <Tune /> },
+  { key: 'components', label: '组件中心', icon: <Extension /> },
   { key: 'diagnostics', label: '诊断', icon: <Troubleshoot /> },
   { key: 'settings', label: '全局设置', icon: <Settings /> },
   { key: 'faq', label: '常见问题', icon: <HelpOutlined /> },

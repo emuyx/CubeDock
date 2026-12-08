@@ -664,6 +664,19 @@ func TestConfigGetSetField(t *testing.T) {
 	if len(tags) != 2 || tags[0].(float64) != 1 || tags[1].(float64) != 3 {
 		t.Fatalf("unexpected tags: %#v", tags)
 	}
+
+	run("config", "get", "profiles.default.item_ids")
+	if strings.TrimSpace(out.String()) != "" {
+		t.Fatalf("unexpected item_ids: %q", out.String())
+	}
+	run("config", "set", "profiles.default.item_ids", "123456789,987654321")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	ids := profile["item_ids"].([]any)
+	if len(ids) != 2 || ids[0].(string) != "123456789" || ids[1].(string) != "987654321" {
+		t.Fatalf("unexpected item_ids: %#v", ids)
+	}
 }
 
 func TestConfigSetValidation(t *testing.T) {
@@ -687,6 +700,9 @@ func TestConfigSetValidation(t *testing.T) {
 		{"config", "set", "profiles.default.room_refresh_minutes", "1441"},
 		{"config", "set", "profiles.default.room_password", "12345"},
 		{"config", "set", "profiles.default.room_tags", "1,2,3"},
+		{"config", "set", "profiles.default.item_ids", "abc"},
+		{"config", "set", "profiles.default.item_ids", "0"},
+		{"config", "set", "profiles.default.item_ids", "1,2,3,4,5,6,7,8,9"},
 		{"config", "set", "profiles.missing.room_name", "x"},
 	}
 	for _, args := range cases {

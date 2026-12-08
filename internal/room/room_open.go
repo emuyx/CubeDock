@@ -229,7 +229,7 @@ func createRoomRequest(profile config.Profile, info auth.RoomInfo) *packet.TanCr
 			LevelID: levelID, GameType: profile.GameType, ConstantTestString: "test",
 			ProtocolID: info.ProtocolID, GameVersion: profile.RoomGameVersion,
 		},
-		ItemIDs:  profile.ItemIDs,
+		ItemIDs:  []uint64(profile.ItemIDs),
 		MinLevel: profile.MinLevel,
 		PvP:      profile.AllowPvP, PlayerAuth: profile.EffectivePlayerAuth(),
 		EnableWebRTC: true, OwnerPing: 3, PerfLv: 1,

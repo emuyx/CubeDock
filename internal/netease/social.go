@@ -74,6 +74,7 @@ type SocialAdmin interface {
 type socialEnvelope struct {
 	Code     int             `json:"code"`
 	Message  string          `json:"message"`
+	Total    flexibleInt     `json:"total"`
 	Entity   json.RawMessage `json:"entity"`
 	Entities json.RawMessage `json:"entities"`
 }
@@ -91,9 +92,10 @@ func (c *Client) socialGateway() (string, error) {
 	return strings.TrimRight(gateway, "/"), nil
 }
 
-// socialRequest posts a signed JSON request and refreshes the session once on
-// code 10/22.
-func (c *Client) socialRequest(ctx context.Context, gateway, path string, body []byte) (socialEnvelope, error) {
+// socialCall posts a signed JSON request and refreshes the session once on
+// code 10/22. It returns the decoded envelope even for non-zero business codes;
+// callers that want the usual error conversion use socialRequest.
+func (c *Client) socialCall(ctx context.Context, gateway, path string, body []byte) (socialEnvelope, error) {
 	var envelope socialEnvelope
 	for attempt := 0; attempt < 2; attempt++ {
 		c.mu.RLock()
@@ -134,6 +136,16 @@ func (c *Client) socialRequest(ctx context.Context, gateway, path string, body [
 			continue
 		}
 		break
+	}
+	return envelope, nil
+}
+
+// socialRequest wraps socialCall and turns a non-zero business code into an
+// error.
+func (c *Client) socialRequest(ctx context.Context, gateway, path string, body []byte) (socialEnvelope, error) {
+	envelope, err := c.socialCall(ctx, gateway, path, body)
+	if err != nil {
+		return envelope, err
 	}
 	if envelope.Code != 0 {
 		message := strings.TrimSpace(envelope.Message)

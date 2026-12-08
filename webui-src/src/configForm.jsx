@@ -29,6 +29,7 @@ export function newProfile(index, profiles = []) {
     room_name: '来和我一起玩吧！',
     room_game_version: '1.21.130.0',
     room_password: '',
+    item_ids: [],
     max_players: 10,
     privacy: 0,
     friends_only: false,

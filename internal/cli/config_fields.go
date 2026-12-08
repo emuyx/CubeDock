@@ -82,6 +82,12 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 			parts[index] = strconv.Itoa(int(tag))
 		}
 		return strings.Join(parts, ","), nil
+	case "item_ids":
+		parts := make([]string, len(profile.ItemIDs))
+		for index, id := range profile.ItemIDs {
+			parts[index] = strconv.FormatUint(id, 10)
+		}
+		return strings.Join(parts, ","), nil
 	case "min_level":
 		return strconv.FormatUint(uint64(profile.MinLevel), 10), nil
 	case "max_players":
@@ -252,6 +258,12 @@ func setProfileField(profile *config.Profile, field, value string) error {
 			return err
 		}
 		profile.RoomTags = tags
+	case "item_ids":
+		ids, err := parseConfigItemIDs(value)
+		if err != nil {
+			return err
+		}
+		profile.ItemIDs = ids
 	case "min_level":
 		level, err := parseConfigInt(value, 0, 1000)
 		if err != nil {
@@ -387,6 +399,34 @@ func parseConfigTags(value string) (config.RoomTags, error) {
 		return nil, fmt.Errorf("房间标签最多选择 2 个")
 	}
 	return tags, nil
+}
+
+// parseConfigItemIDs parses the room component list. Ids are 64-bit values and
+// at most eight may be configured; an empty value clears the list.
+func parseConfigItemIDs(value string) (config.ItemIDs, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || strings.EqualFold(trimmed, "none") || trimmed == "[]" {
+		return nil, nil
+	}
+	trimmed = strings.NewReplacer(",", " ", ";", " ").Replace(trimmed)
+	fields := strings.Fields(trimmed)
+	ids := make(config.ItemIDs, 0, len(fields))
+	seen := make(map[uint64]bool, len(fields))
+	for _, field := range fields {
+		parsed, err := strconv.ParseUint(field, 10, 64)
+		if err != nil || parsed == 0 {
+			return nil, fmt.Errorf("组件 ID 必须是正整数: %s", field)
+		}
+		if seen[parsed] {
+			continue
+		}
+		seen[parsed] = true
+		ids = append(ids, parsed)
+	}
+	if len(ids) > 8 {
+		return nil, fmt.Errorf("房间组件最多选择 8 个")
+	}
+	return ids, nil
 }
 
 func isSixDigitPassword(value string) bool {

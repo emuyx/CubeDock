@@ -418,3 +418,29 @@ func TestLobbyPlatformValidationAndNormalize(t *testing.T) {
 		t.Fatalf("normalized lobby platform = %d", profile.LobbyPlatform)
 	}
 }
+
+func TestItemIDsKeep64BitPrecisionInJSON(t *testing.T) {
+	raw := []byte(`{"profiles":[{"id":"default","name":"d","connection_mode":"proxy","upstream":"127.0.0.1:19132","limbo_upstream":"127.0.0.1:19133","lobby_protocol_id":43,"room_name":"x","room_game_version":"1.21.130.0","room_password":"","min_level":0,"max_players":10,"friends_only":false,"auto_accept_friends":true,"allow_pvp":true,"retry_seconds":10,"item_ids":["4692104640081306708",4652730413455927007]}]}`)
+	cfg, _, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ItemIDs{4692104640081306708, 4652730413455927007}
+	if got := cfg.Profiles[0].ItemIDs; !reflect.DeepEqual(got, want) {
+		t.Fatalf("item ids = %v, want %v", got, want)
+	}
+	out, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"4692104640081306708"`) {
+		t.Fatalf("item ids must marshal as strings: %s", out)
+	}
+
+	cfg.Profiles[0].ItemIDs = ItemIDs{1, 1, 0, 2, 3, 4, 5, 6, 7, 8, 9}
+	cfg.Normalize()
+	got := cfg.Profiles[0].ItemIDs
+	if len(got) != 8 || got[0] != 1 || got[1] != 2 {
+		t.Fatalf("normalized item ids = %v", got)
+	}
+}

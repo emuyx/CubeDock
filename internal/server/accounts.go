@@ -288,37 +288,9 @@ func (h *consoleHandler) accountProfileID(index int) string {
 	return accounts[index].ProfileID
 }
 
-// setAccountDisplayMods stores the account-level component list shown on the
-// lobby room card. It only labels the card; it never sets ItemIDs, so clients
-// do not download or apply components the backend cannot serve.
-func (h *consoleHandler) setAccountDisplayMods(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Index int      `json:"index"`
-		IDs   []string `json:"ids"`
-		UID   string   `json:"uid"`
-		Email string   `json:"email"`
-	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil {
-		http.Error(w, "请求数据无效", http.StatusBadRequest)
-		return
-	}
-	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
-		h.accountError(w, err)
-		return
-	}
-	if err := h.accounts.SetAccountDisplayMods(body.Index, body.IDs); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	ids := h.accounts.AccountDisplayMods(body.Index)
-	h.state.Record("账号", fmt.Sprintf("房间 %d 展示组件已更新（%d 个）", body.Index+1, len(ids)))
-	respond(w, map[string]any{"ok": true, "display_mod_ids": ids})
-}
-
-// accountComponents lists the account's owned component-center items for the
-// lobby-card display picker. It is read-only and never triggers a download.
+// accountComponents lists the account's owned component-center items. It is a
+// read-only "favorites" source for the room component picker; a room does not
+// require those items to be owned.
 func (h *consoleHandler) accountComponents(w http.ResponseWriter, r *http.Request) {
 	index, err := strconv.Atoi(r.URL.Query().Get("index"))
 	if err != nil || index < 0 {
@@ -333,4 +305,150 @@ func (h *consoleHandler) accountComponents(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	respond(w, map[string]any{"index": index, "components": components})
+}
+
+// componentSearch performs a read-only component-center search. The account
+// index selects the signed session used for the request; the metadata itself is
+// public.
+func (h *consoleHandler) componentSearch(w http.ResponseWriter, r *http.Request) {
+	queryArgs := r.URL.Query()
+	index, err := strconv.Atoi(queryArgs.Get("index"))
+	if err != nil || index < 0 {
+		http.Error(w, "账号序号无效", http.StatusBadRequest)
+		return
+	}
+	query := netease.ComponentQuery{
+		Keyword: strings.TrimSpace(queryArgs.Get("keyword")),
+	}
+	if query.FirstType, err = strconv.Atoi(queryArgs.Get("first_type")); err != nil && queryArgs.Get("first_type") != "" {
+		http.Error(w, "组件分类无效", http.StatusBadRequest)
+		return
+	}
+	if query.SecondType, err = strconv.Atoi(queryArgs.Get("second_type")); err != nil && queryArgs.Get("second_type") != "" {
+		http.Error(w, "组件子分类无效", http.StatusBadRequest)
+		return
+	}
+	if query.Offset, err = strconv.Atoi(queryArgs.Get("offset")); err != nil && queryArgs.Get("offset") != "" {
+		http.Error(w, "分页偏移无效", http.StatusBadRequest)
+		return
+	}
+	if query.Length, err = strconv.Atoi(queryArgs.Get("length")); err != nil && queryArgs.Get("length") != "" {
+		http.Error(w, "分页大小无效", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	result, err := h.accounts.ComponentSearch(ctx, index, query)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"index": index, "components": result.Components, "total": result.Total, "exact": result.Exact})
+}
+
+// componentDevelopers searches component-center developers by keyword.
+func (h *consoleHandler) componentDevelopers(w http.ResponseWriter, r *http.Request) {
+	queryArgs := r.URL.Query()
+	index, err := strconv.Atoi(queryArgs.Get("index"))
+	if err != nil || index < 0 {
+		http.Error(w, "账号序号无效", http.StatusBadRequest)
+		return
+	}
+	keyword := strings.TrimSpace(queryArgs.Get("keyword"))
+	offset, _ := strconv.Atoi(queryArgs.Get("offset"))
+	length, _ := strconv.Atoi(queryArgs.Get("length"))
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	result, err := h.accounts.ComponentDevelopers(ctx, index, keyword, offset, length)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"index": index, "developers": result.Developers, "total": result.Total})
+}
+
+// developerComponents lists one developer's components.
+func (h *consoleHandler) developerComponents(w http.ResponseWriter, r *http.Request) {
+	queryArgs := r.URL.Query()
+	index, err := strconv.Atoi(queryArgs.Get("index"))
+	if err != nil || index < 0 {
+		http.Error(w, "账号序号无效", http.StatusBadRequest)
+		return
+	}
+	developerID := strings.TrimSpace(queryArgs.Get("developer_id"))
+	var query netease.ComponentQuery
+	query.FirstType, _ = strconv.Atoi(queryArgs.Get("first_type"))
+	query.SecondType, _ = strconv.Atoi(queryArgs.Get("second_type"))
+	query.Offset, _ = strconv.Atoi(queryArgs.Get("offset"))
+	query.Length, _ = strconv.Atoi(queryArgs.Get("length"))
+	if developerID == "" {
+		http.Error(w, "缺少开发者 ID", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	result, err := h.accounts.DeveloperComponents(ctx, index, developerID, query)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"index": index, "components": result.Components, "total": result.Total})
+}
+
+// componentDetails resolves names for item ids configured on a room profile.
+func (h *consoleHandler) componentDetails(w http.ResponseWriter, r *http.Request) {
+	queryArgs := r.URL.Query()
+	index, err := strconv.Atoi(queryArgs.Get("index"))
+	if err != nil || index < 0 {
+		http.Error(w, "账号序号无效", http.StatusBadRequest)
+		return
+	}
+	var ids []string
+	for _, part := range strings.Split(queryArgs.Get("ids"), ",") {
+		if id := strings.TrimSpace(part); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		respond(w, map[string]any{"index": index, "components": []netease.Component{}})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	components, err := h.accounts.ComponentDetails(ctx, index, ids)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"index": index, "components": components})
+}
+
+// claimComponent claims a free (0-diamond) component for the account. Paid
+// items are rejected by the backend before any purchase request is sent.
+func (h *consoleHandler) claimComponent(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index  int    `json:"index"`
+		ItemID string `json:"item_id"`
+		UID    string `json:"uid"`
+		Email  string `json:"email"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	claim, err := h.accounts.ClaimComponent(ctx, body.Index, body.ItemID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	h.state.Record("账号", fmt.Sprintf("账号 %d 免费领取组件 %s", body.Index+1, claim.ItemID))
+	respond(w, map[string]any{"ok": true, "claim": claim})
 }

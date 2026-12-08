@@ -66,8 +66,47 @@ export const setAccountKeepOnline = (index, enabled, account) =>
   api('account/keep-online', { index, enabled, ...accountIdentity(account) });
 export const getAccountComponents = index =>
   api(`account/components/owned?index=${encodeURIComponent(index)}`, undefined, 'GET');
-export const setAccountDisplayMods = (index, ids, account) =>
-  api('account/display-mods', { index, ids, ...accountIdentity(account) });
+export const getComponentDetails = (index, ids) =>
+  api(
+    `components/detail?index=${encodeURIComponent(index)}&ids=${encodeURIComponent(ids.join(','))}`,
+    undefined,
+    'GET',
+  );
+export const searchComponents = (
+  index,
+  { keyword = '', firstType = 0, secondType = 0, offset = 0, length = 20 } = {},
+) => {
+  const query = new URLSearchParams({
+    index: String(index),
+    offset: String(offset),
+    length: String(length),
+  });
+  if (keyword) query.set('keyword', keyword);
+  if (firstType) query.set('first_type', String(firstType));
+  if (secondType) query.set('second_type', String(secondType));
+  return api(`components/search?${query.toString()}`, undefined, 'GET');
+};
+export const searchDevelopers = (index, { keyword = '', offset = 0, length = 30 } = {}) => {
+  const query = new URLSearchParams({ index: String(index), offset: String(offset), length: String(length) });
+  if (keyword) query.set('keyword', keyword);
+  return api(`components/developers?${query.toString()}`, undefined, 'GET');
+};
+export const getDeveloperComponents = (
+  index,
+  { developerId, firstType = 0, secondType = 0, offset = 0, length = 20 } = {},
+) => {
+  const query = new URLSearchParams({
+    index: String(index),
+    developer_id: String(developerId),
+    offset: String(offset),
+    length: String(length),
+  });
+  if (firstType) query.set('first_type', String(firstType));
+  if (secondType) query.set('second_type', String(secondType));
+  return api(`components/developer-items?${query.toString()}`, undefined, 'GET');
+};
+export const claimComponent = (index, itemId, account) =>
+  api('account/components/claim', { index, item_id: itemId, ...accountIdentity(account) });
 export const setAutoFriendMembers = (index, enabled, account) =>
   api('room/auto-friend', { index, enabled, ...accountIdentity(account) });
 export const refreshProfile = (index, account) => api('account/profile', { index, ...accountIdentity(account) });

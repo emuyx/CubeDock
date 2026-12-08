@@ -45,6 +45,7 @@ import FaqPanel from './FaqPanel.jsx';
 import LogsPanel from './LogsPanel.jsx';
 import Overview from './Overview.jsx';
 import ProfilesPanel from './ProfilesPanel.jsx';
+import ComponentCenterPage from './ComponentCenterPage.jsx';
 import SettingsForm from './SettingsForm.jsx';
 import SetupWizard from './SetupWizard.jsx';
 import SidebarNav from './SidebarNav.jsx';
@@ -57,6 +58,7 @@ const APP_TITLES = {
   home: '主页',
   accounts: '账号',
   profiles: '配置方案',
+  components: '组件中心',
   console: '日志',
   diagnostics: '诊断',
   settings: '全局设置',
@@ -141,7 +143,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         return true;
       }
       if (page !== 'home') {
-        setPage(['profiles', 'diagnostics', 'settings', 'faq'].includes(page) ? 'more' : 'home');
+        setPage(['profiles', 'components', 'diagnostics', 'settings', 'faq'].includes(page) ? 'more' : 'home');
         return true;
       }
       return false;
@@ -516,7 +518,24 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                       />
                     </Box>
                     <Box hidden={page !== 'profiles'}>
-                      <ProfilesPanel status={status} active={page === 'profiles'} />
+                      <ProfilesPanel
+                        status={status}
+                        active={page === 'profiles'}
+                        onOpenComponentCenter={() => {
+                          setAccountIndex(null);
+                          setPage('components');
+                        }}
+                      />
+                    </Box>
+                    <Box hidden={page !== 'components'}>
+                      <ComponentCenterPage
+                        status={status}
+                        active={page === 'components'}
+                        onOpenProfiles={() => {
+                          setAccountIndex(null);
+                          setPage('profiles');
+                        }}
+                      />
                     </Box>
                     <Box hidden={page !== 'console'}>
                       <LogsPanel

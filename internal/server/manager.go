@@ -26,9 +26,12 @@ type AccountAPI interface {
 	UpdateAccountProfile(index int, name, uid string, level int, avatarURL, profileErr string) error
 	AssignAccountProfile(index int, profileID string) error
 	SetAccountKeepOnline(index int, enabled bool) error
-	SetAccountDisplayMods(index int, ids []string) error
-	AccountDisplayMods(index int) []string
 	AccountComponents(ctx context.Context, index int) ([]netease.Component, error)
+	ComponentSearch(ctx context.Context, index int, query netease.ComponentQuery) (netease.ComponentSearchResult, error)
+	ComponentDevelopers(ctx context.Context, index int, keyword string, offset, length int) (netease.ComponentDeveloperResult, error)
+	DeveloperComponents(ctx context.Context, index int, developerID string, query netease.ComponentQuery) (netease.ComponentSearchResult, error)
+	ComponentDetails(ctx context.Context, index int, itemIDs []string) ([]netease.Component, error)
+	ClaimComponent(ctx context.Context, index int, itemID string) (netease.ComponentClaim, error)
 	AccountPassword(index int) (string, bool, error)
 	SaveAccountPassword(index int, password string) error
 }

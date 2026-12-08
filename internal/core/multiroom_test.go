@@ -174,13 +174,13 @@ func TestManagerSupervisesSixteenRooms(t *testing.T) {
 		}
 	}
 	openedMu.Unlock()
-	// serveRoom registers the room report and the display mod list after the
-	// status flips to online, so wait for both.
+	// serveRoom registers the room report after the status flips to online,
+	// so wait for it.
 	waitFor(t, 5*time.Second, func() bool {
 		openedMu.Lock()
 		defer openedMu.Unlock()
 		for _, host := range opened {
-			if host.enterReports.Load() != 1 || host.modLists.Load() != 1 {
+			if host.enterReports.Load() != 1 {
 				return false
 			}
 		}

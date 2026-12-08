@@ -11,6 +11,7 @@ const profileDefaults = {
   room_game_version: '1.21.130.0',
   room_password: '',
   room_tags: [],
+  item_ids: [],
   min_level: 0,
   max_players: 10,
   privacy: 0,
@@ -41,6 +42,7 @@ const profiles = [
     limbo_upstream: '127.0.0.1:19133',
     limbo_packs_dir: '',
     room_name: '周末联机',
+    item_ids: ['4632802189343756763'],
   },
   {
     ...profileDefaults,
@@ -55,8 +57,114 @@ const profiles = [
   },
 ];
 
+// Component-center fixtures shared by the owned list and search. Ids stay
+// strings so 19-digit values survive the demo build's JSON.
+const demoComponents = [
+  {
+    item_id: '4632802189343756763',
+    name: '经典材质',
+    size: '1491569',
+    points: 0,
+    diamond: 0,
+    first_type: 3,
+    second_type: 11,
+    normal_number: '1000001',
+    vanity_number: '',
+    developer: '开发组搬运工',
+  },
+  {
+    item_id: '4652730413455927007',
+    name: '新手专属材质包',
+    size: '145795',
+    points: 0,
+    diamond: 0,
+    first_type: 3,
+    second_type: 11,
+    normal_number: '1000002',
+    vanity_number: '',
+    developer: '网易官方',
+  },
+  {
+    item_id: '4652731824186110452',
+    name: '新手教程玩法展示',
+    size: '137498',
+    points: 0,
+    diamond: 0,
+    first_type: 2,
+    second_type: 6,
+    normal_number: '1000003',
+    vanity_number: '',
+    developer: '网易官方',
+  },
+  {
+    item_id: '4692104640081306708',
+    name: '三叉戟趋同原版',
+    size: '27713',
+    points: 0,
+    diamond: 0,
+    first_type: 3,
+    second_type: 11,
+    normal_number: '0682359',
+    vanity_number: '',
+    developer: '吟空学长',
+  },
+  {
+    item_id: '4692052136742230633',
+    name: '极简卡通',
+    size: '2667224',
+    points: 0,
+    diamond: 0,
+    first_type: 3,
+    second_type: 11,
+    normal_number: '1000005',
+    vanity_number: 'CUTE001',
+    developer: '像素奇',
+  },
+  {
+    item_id: '4692052136742230001',
+    name: '星辉材质',
+    size: '880128',
+    points: 500,
+    diamond: 0,
+    first_type: 3,
+    second_type: 11,
+    normal_number: '1000007',
+    vanity_number: '',
+    developer: '像素奇',
+  },
+  {
+    item_id: '4637470219332385336',
+    name: 'S3D立体材质 重制版',
+    size: '22704178',
+    points: 0,
+    diamond: 1000,
+    first_type: 3,
+    second_type: 11,
+    normal_number: '1000006',
+    vanity_number: '',
+    developer: '立体工坊',
+  },
+];
+
+// Owned/developer list endpoints omit codes, developer names and images, like
+// the real APIs; the UI fills them from the detail endpoint.
+const minimalComponent = component => ({
+  item_id: component.item_id,
+  name: component.name,
+  size: component.size,
+  diamond: component.diamond,
+  first_type: component.first_type,
+  second_type: component.second_type,
+});
+
 const state = {
   autoFriend: new Set(),
+  // Owned lists are per account, so switching the browse account changes them.
+  ownedItems: [
+    new Set(['4632802189343756763', '4652730413455927007', '4652731824186110452']),
+    new Set(['4692104640081306708']),
+    new Set(['4652731824186110452', '4692052136742230633']),
+  ],
   config: {
     profiles,
     limbo_path: '',
@@ -77,7 +185,6 @@ const state = {
       platform: 'interop',
       expires_at: future,
       profile_id: 'default',
-      display_mod_ids: [],
     },
     {
       email: 'alt@example.com',
@@ -88,7 +195,6 @@ const state = {
       platform: 'interop',
       expires_at: future,
       profile_id: 'default',
-      display_mod_ids: [],
     },
     {
       email: 'creative@example.com',
@@ -99,7 +205,6 @@ const state = {
       platform: 'interop',
       expires_at: future,
       profile_id: 'creative',
-      display_mod_ids: [],
     },
   ],
   running: new Set(),
@@ -469,9 +574,10 @@ function addDemoAccount({ email = '', name = '', label = '', profile_id = 'defau
     platform: 'interop',
     expires_at: future,
     profile_id,
-    display_mod_ids: [],
   };
   state.accounts.push(account);
+  if (!state.ownedItems) state.ownedItems = [];
+  state.ownedItems.push(new Set());
   const profile = profileOf(account);
   append('账号', `已添加演示账号 ${account.name}（${profile?.name || '默认配置'}）`);
   return account;
@@ -657,10 +763,13 @@ export function installDemoApi() {
           else delete state.savedPasswords[index];
           return json({ ok: true, saved: !!state.savedPasswords[index] });
         }
-        case 'POST account/remove':
+        case 'POST account/remove': {
           if (state.running.size) return failure('请先停止房间，再移除账号');
-          state.accounts.splice(Number(body.index), 1);
+          const removeIndex = Number(body.index);
+          state.accounts.splice(removeIndex, 1);
+          state.ownedItems?.splice(removeIndex, 1);
           return json({ ok: true });
+        }
         case 'POST account/assign-profile': {
           if (state.running.size) return failure('请先停止所有房间，再修改配置方案');
           const account = state.accounts[Number(body.index)];
@@ -716,43 +825,101 @@ export function installDemoApi() {
           if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
           return json({
             index,
-            components: [
-              {
-                item_id: '4632802189343756763',
-                name: '经典材质',
-                size: '1491569',
-                diamond: 0,
-                first_type: 3,
-                second_type: 11,
-                developer: '开花组搬运工',
-              },
-              {
-                item_id: '4652730413455927007',
-                name: '新手专属材质包',
-                size: '145795',
-                diamond: 0,
-                first_type: 3,
-                second_type: 11,
-                developer: '网易官方',
-              },
-              {
-                item_id: '4652731824186110452',
-                name: '新手教程玩法展示',
-                size: '137498',
-                diamond: 0,
-                first_type: 2,
-                second_type: 6,
-                developer: '网易官方',
-              },
-            ],
+            components: demoComponents
+              .filter(component => (state.ownedItems[index] || new Set()).has(component.item_id))
+              .map(minimalComponent),
           });
         }
-        case 'POST account/display-mods': {
-          const account = state.accounts[Number(body.index)];
-          if (!account) return failure('账号序号无效');
-          account.display_mod_ids = (body.ids || []).map(String).slice(0, 8);
-          append('账号', `房间 ${Number(body.index) + 1} 展示组件已更新（${account.display_mod_ids.length} 个）`);
-          return json({ ok: true, display_mod_ids: account.display_mod_ids });
+        case 'GET components/search': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
+          const keywordRaw = (parsed.searchParams.get('keyword') || '').trim();
+          const keyword = keywordRaw.toLowerCase();
+          const firstType = Number(parsed.searchParams.get('first_type') || 0);
+          const offset = Math.max(0, Number(parsed.searchParams.get('offset') || 0));
+          const length = Math.min(50, Math.max(1, Number(parsed.searchParams.get('length') || 20)));
+          if (/^\d+$/.test(keywordRaw)) {
+            const normalize = value => {
+              const text = String(value || '').replace(/^0+/, '');
+              return text || '0';
+            };
+            const match = demoComponents.find(
+              component =>
+                component.item_id === keywordRaw ||
+                (component.normal_number && normalize(component.normal_number) === normalize(keywordRaw)) ||
+                (component.vanity_number && normalize(component.vanity_number) === normalize(keywordRaw)),
+            );
+            return json({
+              index,
+              exact: true,
+              total: match ? 1 : 0,
+              components: match ? [match] : [],
+            });
+          }
+          let items = demoComponents;
+          if (firstType) items = items.filter(component => component.first_type === firstType);
+          if (keyword) {
+            items = items.filter(component =>
+              `${component.name} ${component.developer}`.toLowerCase().includes(keyword),
+            );
+          }
+          return json({ index, total: items.length, components: items.slice(offset, offset + length) });
+        }
+        case 'GET components/detail': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
+          const ids = (parsed.searchParams.get('ids') || '').split(',').filter(Boolean);
+          return json({
+            index,
+            components: demoComponents.filter(component => ids.includes(component.item_id)),
+          });
+        }
+        case 'GET components/developers': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
+          const keyword = (parsed.searchParams.get('keyword') || '').trim().toLowerCase();
+          const offset = Math.max(0, Number(parsed.searchParams.get('offset') || 0));
+          const length = Math.min(50, Math.max(1, Number(parsed.searchParams.get('length') || 30)));
+          const names = [...new Set(demoComponents.map(component => component.developer))];
+          let developers = names.map(name => ({ developer_id: name, name, avatar_url: '' }));
+          if (keyword) developers = developers.filter(developer => developer.name.toLowerCase().includes(keyword));
+          return json({
+            index,
+            total: developers.length,
+            developers: developers.slice(offset, offset + length),
+          });
+        }
+        case 'GET components/developer-items': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
+          const developerID = parsed.searchParams.get('developer_id') || '';
+          const firstType = Number(parsed.searchParams.get('first_type') || 0);
+          const offset = Math.max(0, Number(parsed.searchParams.get('offset') || 0));
+          const length = Math.min(50, Math.max(1, Number(parsed.searchParams.get('length') || 20)));
+          let items = demoComponents.filter(
+            component =>
+              component.developer === developerID && (component.first_type === 2 || component.first_type === 3),
+          );
+          if (firstType) items = items.filter(component => component.first_type === firstType);
+          return json({
+            index,
+            total: items.length,
+            components: items.slice(offset, offset + length).map(minimalComponent),
+          });
+        }
+        case 'POST account/components/claim': {
+          const index = Number(body.index);
+          if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
+          const component = demoComponents.find(item => item.item_id === String(body.item_id));
+          if (!component) return failure('组件不存在');
+          if (component.diamond !== 0) return failure('只支持领取免费组件');
+          if (!state.ownedItems[index]) state.ownedItems[index] = new Set();
+          state.ownedItems[index].add(component.item_id);
+          append('账号', `演示：已免费领取组件 ${component.name}`, 'info', index + 1);
+          return json({
+            ok: true,
+            claim: { item_id: component.item_id, name: component.name, confirmed: true },
+          });
         }
         case 'GET account/password': {
           const index = Number(parsed.searchParams.get('index'));

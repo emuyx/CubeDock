@@ -4,6 +4,7 @@ import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
   ContentCopy,
+  Extension,
   Help,
   Home,
   MonitorHeart,
@@ -23,6 +24,7 @@ export const PAGES = [
   { key: 'home', label: '主页', icon: Home },
   { key: 'accounts', label: '账号与房间', icon: RoomPreferences },
   { key: 'profiles', label: '配置方案', icon: Tune },
+  { key: 'components', label: '组件中心', icon: Extension },
   { key: 'console', label: '控制台', icon: Terminal },
   { key: 'diagnostics', label: '诊断', icon: MonitorHeart },
   { key: 'settings', label: '全局设置', icon: SettingsIcon },

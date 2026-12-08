@@ -96,6 +96,74 @@ func (t *RoomTags) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// ItemIDs is the room's component list. It marshals as a JSON array of strings
+// so 19-digit NetEase ids keep their precision in the WebUI (JavaScript numbers
+// are doubles); older numeric arrays are still accepted on load.
+type ItemIDs []uint64
+
+func (ids ItemIDs) MarshalJSON() ([]byte, error) {
+	if ids == nil {
+		return []byte("null"), nil
+	}
+	out := make([]string, len(ids))
+	for index, id := range ids {
+		out[index] = strconv.FormatUint(id, 10)
+	}
+	return json.Marshal(out)
+}
+
+func (ids *ItemIDs) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.Equal(trimmed, []byte("null")) {
+		*ids = nil
+		return nil
+	}
+	var values []json.RawMessage
+	if err := json.Unmarshal(trimmed, &values); err != nil {
+		return err
+	}
+	out := make(ItemIDs, 0, len(values))
+	for _, raw := range values {
+		text := strings.Trim(strings.TrimSpace(string(raw)), `"`)
+		parsed, err := strconv.ParseUint(text, 10, 64)
+		if err != nil {
+			return fmt.Errorf("组件 ID 无效: %s", text)
+		}
+		if parsed == 0 {
+			continue
+		}
+		out = append(out, parsed)
+	}
+	*ids = out
+	return nil
+}
+
+// normalizeItemIDs drops zero/duplicate ids and caps the list at eight.
+func normalizeItemIDs(ids ItemIDs) (ItemIDs, bool) {
+	if len(ids) == 0 {
+		return ids, false
+	}
+	out := make(ItemIDs, 0, len(ids))
+	seen := make(map[uint64]bool, len(ids))
+	changed := false
+	for _, id := range ids {
+		if id == 0 || seen[id] {
+			changed = true
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	if len(out) > 8 {
+		out = out[:8]
+		changed = true
+	}
+	if !changed {
+		return ids, false
+	}
+	return out, true
+}
+
 // Profile is one named set of upstream, limbo and room settings.
 type Profile struct {
 	ID             string `json:"id"`
@@ -125,12 +193,14 @@ type Profile struct {
 	RoomGameVersion string   `json:"room_game_version"`
 	RoomPassword    string   `json:"room_password"`
 	RoomTags        RoomTags `json:"room_tags,omitempty"`
-	// ItemIDs optionally enables component-center items at room creation.
-	// Empty keeps the room free of components. Normal CubeDock rooms leave it
-	// empty; the local realcheck tool sets it for lobby-card testing.
-	ItemIDs    []uint64 `json:"item_ids,omitempty"`
-	MinLevel   uint32   `json:"min_level"`
-	MaxPlayers int      `json:"max_players"`
+	// ItemIDs is the room's component list. It is written to
+	// TanCreateRoomRequest.ItemIDs when the room is created, so the lobby card
+	// shows the components and joining clients may download/apply them.
+	// Ownership is not required; at most eight ids. Empty keeps the room free
+	// of components.
+	ItemIDs    ItemIDs `json:"item_ids,omitempty"`
+	MinLevel   uint32  `json:"min_level"`
+	MaxPlayers int     `json:"max_players"`
 	// Privacy is the TanLobby room visibility: 0 everyone, 1 friends,
 	// 2 invited only. Nil derives the legacy FriendsOnly flag.
 	Privacy *uint8 `json:"privacy,omitempty"`
@@ -317,8 +387,8 @@ func (p *Profile) Normalize(index int) bool {
 		p.RoomTags = p.RoomTags[:2]
 		changed = true
 	}
-	if len(p.ItemIDs) > 8 {
-		p.ItemIDs = p.ItemIDs[:8]
+	if normalized, adjusted := normalizeItemIDs(p.ItemIDs); adjusted {
+		p.ItemIDs = normalized
 		changed = true
 	}
 	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
@@ -468,6 +538,11 @@ func (p Profile) Validate() error {
 	if len(p.ItemIDs) > 8 {
 		return fmt.Errorf("创建房间组件最多 8 个")
 	}
+	for _, id := range p.ItemIDs {
+		if id == 0 {
+			return fmt.Errorf("组件 ID 必须为正整数")
+		}
+	}
 	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
 		return fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
 	}
@@ -595,6 +670,11 @@ func (c Config) DefaultProfileID() string {
 // Clone deep-copies the configuration so callers cannot mutate manager state.
 func (c Config) Clone() Config {
 	c.Profiles = append([]Profile(nil), c.Profiles...)
+	for index := range c.Profiles {
+		if c.Profiles[index].ItemIDs != nil {
+			c.Profiles[index].ItemIDs = append(ItemIDs(nil), c.Profiles[index].ItemIDs...)
+		}
+	}
 	return c
 }
 
