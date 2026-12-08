@@ -26,6 +26,9 @@ type AccountAPI interface {
 	UpdateAccountProfile(index int, name, uid string, level int, avatarURL, profileErr string) error
 	AssignAccountProfile(index int, profileID string) error
 	SetAccountKeepOnline(index int, enabled bool) error
+	SetAccountDisplayMods(index int, ids []string) error
+	AccountDisplayMods(index int) []string
+	AccountComponents(ctx context.Context, index int) ([]netease.Component, error)
 	AccountPassword(index int) (string, bool, error)
 	SaveAccountPassword(index int, password string) error
 }

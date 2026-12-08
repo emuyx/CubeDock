@@ -77,6 +77,7 @@ const state = {
       platform: 'interop',
       expires_at: future,
       profile_id: 'default',
+      display_mod_ids: [],
     },
     {
       email: 'alt@example.com',
@@ -87,6 +88,7 @@ const state = {
       platform: 'interop',
       expires_at: future,
       profile_id: 'default',
+      display_mod_ids: [],
     },
     {
       email: 'creative@example.com',
@@ -97,6 +99,7 @@ const state = {
       platform: 'interop',
       expires_at: future,
       profile_id: 'creative',
+      display_mod_ids: [],
     },
   ],
   running: new Set(),
@@ -466,6 +469,7 @@ function addDemoAccount({ email = '', name = '', label = '', profile_id = 'defau
     platform: 'interop',
     expires_at: future,
     profile_id,
+    display_mod_ids: [],
   };
   state.accounts.push(account);
   const profile = profileOf(account);
@@ -706,6 +710,49 @@ export function installDemoApi() {
           );
           append('控制台', `演示：已请求从房间踢出玩家 ${playerId}`, 'info', index + 1);
           return json({ ok: true, index, player_id: playerId });
+        }
+        case 'GET account/components/owned': {
+          const index = Number(parsed.searchParams.get('index'));
+          if (!Number.isInteger(index) || !state.accounts[index]) return failure('账号序号无效');
+          return json({
+            index,
+            components: [
+              {
+                item_id: '4632802189343756763',
+                name: '经典材质',
+                size: '1491569',
+                diamond: 0,
+                first_type: 3,
+                second_type: 11,
+                developer: '开花组搬运工',
+              },
+              {
+                item_id: '4652730413455927007',
+                name: '新手专属材质包',
+                size: '145795',
+                diamond: 0,
+                first_type: 3,
+                second_type: 11,
+                developer: '网易官方',
+              },
+              {
+                item_id: '4652731824186110452',
+                name: '新手教程玩法展示',
+                size: '137498',
+                diamond: 0,
+                first_type: 2,
+                second_type: 6,
+                developer: '网易官方',
+              },
+            ],
+          });
+        }
+        case 'POST account/display-mods': {
+          const account = state.accounts[Number(body.index)];
+          if (!account) return failure('账号序号无效');
+          account.display_mod_ids = (body.ids || []).map(String).slice(0, 8);
+          append('账号', `房间 ${Number(body.index) + 1} 展示组件已更新（${account.display_mod_ids.length} 个）`);
+          return json({ ok: true, display_mod_ids: account.display_mod_ids });
         }
         case 'GET account/password': {
           const index = Number(parsed.searchParams.get('index'));

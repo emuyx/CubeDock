@@ -41,6 +41,7 @@ import {
   Search,
   Stop,
   Tune,
+  ViewModule,
 } from '@mui/icons-material';
 import {
   acceptFriendRequest,
@@ -62,6 +63,7 @@ import LiveDuration from './LiveDuration.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
+import DisplayModsDialog from './DisplayModsDialog.jsx';
 import RoomSettingsDialog from './RoomSettingsDialog.jsx';
 import InviteFriendsDialog from './InviteFriendsDialog.jsx';
 import SocialPanel from './SocialPanel.jsx';
@@ -138,6 +140,7 @@ export default function AccountDashboard({
   const [shareOpen, setShareOpen] = useState(false);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [displayModsOpen, setDisplayModsOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
   const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
   const [autoFriendBusy, setAutoFriendBusy] = useState(false);
@@ -504,6 +507,13 @@ export default function AccountDashboard({
                         </IconButton>
                       </span>
                     </Tooltip>
+                    <Tooltip title="房间展示组件（大厅卡片标签）">
+                      <span>
+                        <IconButton size="small" aria-label="房间展示组件" onClick={() => setDisplayModsOpen(true)}>
+                          <ViewModule />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
                   </Stack>
                 ) : (
                   <Typography variant="h5" color="text.disabled" sx={{ mt: 1 }}>
@@ -563,6 +573,15 @@ export default function AccountDashboard({
                   onClick={() => act('restart', restartRoom, '正在重连房间')}
                 >
                   重连
+                </Button>
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  startIcon={<ViewModule />}
+                  onClick={() => setDisplayModsOpen(true)}
+                  sx={{ gridColumn: { xs: '1 / -1', sm: '1 / -1' } }}
+                >
+                  房间展示组件
                 </Button>
               </Box>
             </Stack>
@@ -1008,6 +1027,13 @@ export default function AccountDashboard({
         }}
       />
 
+      <DisplayModsDialog
+        open={displayModsOpen}
+        index={accountIndex}
+        account={account}
+        onClose={() => setDisplayModsOpen(false)}
+        onSaved={onChanged}
+      />
       <ShareRoomDialog
         open={shareOpen}
         onClose={() => setShareOpen(false)}

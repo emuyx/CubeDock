@@ -31,6 +31,8 @@ type fakeRoomHost struct {
 	enterReports atomic.Int32
 	perfReports  atomic.Int32
 	modLists     atomic.Int32
+	displayMu    sync.Mutex
+	displayMods  []uint64
 }
 
 func newFakeRoomHost(id uint32) *fakeRoomHost {
@@ -61,9 +63,18 @@ func (h *fakeRoomHost) UpdatePerformance(uint8, uint8) error {
 	return nil
 }
 
-func (h *fakeRoomHost) SetDisplayModList(context.Context, []uint64) error {
+func (h *fakeRoomHost) SetDisplayModList(_ context.Context, mods []uint64) error {
+	h.displayMu.Lock()
+	h.displayMods = append([]uint64(nil), mods...)
+	h.displayMu.Unlock()
 	h.modLists.Add(1)
 	return nil
+}
+
+func (h *fakeRoomHost) DisplayMods() []uint64 {
+	h.displayMu.Lock()
+	defer h.displayMu.Unlock()
+	return append([]uint64(nil), h.displayMods...)
 }
 
 func addTestAccounts(t *testing.T, manager *Manager, count int) {

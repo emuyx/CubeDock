@@ -2,6 +2,8 @@ package core
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/platform"
@@ -10,38 +12,40 @@ import (
 // AccountStatus is the non-secret account metadata exposed to the console.
 // The session token itself lives in the protected room-token file.
 type AccountStatus struct {
-	Index          int    `json:"index"`
-	Email          string `json:"email"`
-	Label          string `json:"label,omitempty"`
-	Name           string `json:"name,omitempty"`
-	UID            string `json:"uid,omitempty"`
-	Level          int    `json:"level,omitempty"`
-	AvatarURL      string `json:"avatar_url,omitempty"`
-	Platform       string `json:"platform,omitempty"`    // legacy label
-	AuthMethod     string `json:"auth_method,omitempty"` // interop / mobile_netease / mobile_4399
-	ExpiresAt      string `json:"expires_at,omitempty"`  // access_token 到期时间
-	ProfileError   string `json:"profile_error,omitempty"`
-	VerifiedAt     string `json:"verified_at,omitempty"`
-	ProfileID      string `json:"profile_id,omitempty"`
-	ProfileName    string `json:"profile_name,omitempty"`
-	ConnectionMode string `json:"connection_mode,omitempty"`
-	KeepOnline     bool   `json:"keep_online"`
+	Index          int      `json:"index"`
+	Email          string   `json:"email"`
+	Label          string   `json:"label,omitempty"`
+	Name           string   `json:"name,omitempty"`
+	UID            string   `json:"uid,omitempty"`
+	Level          int      `json:"level,omitempty"`
+	AvatarURL      string   `json:"avatar_url,omitempty"`
+	Platform       string   `json:"platform,omitempty"`    // legacy label
+	AuthMethod     string   `json:"auth_method,omitempty"` // interop / mobile_netease / mobile_4399
+	ExpiresAt      string   `json:"expires_at,omitempty"`  // access_token 到期时间
+	ProfileError   string   `json:"profile_error,omitempty"`
+	VerifiedAt     string   `json:"verified_at,omitempty"`
+	ProfileID      string   `json:"profile_id,omitempty"`
+	ProfileName    string   `json:"profile_name,omitempty"`
+	ConnectionMode string   `json:"connection_mode,omitempty"`
+	KeepOnline     bool     `json:"keep_online"`
+	DisplayModIDs  []string `json:"display_mod_ids,omitempty"`
 }
 
 type accountRecord struct {
-	Email        string `json:"email,omitempty"`
-	Label        string `json:"label,omitempty"`
-	Name         string `json:"name,omitempty"`
-	UID          string `json:"uid,omitempty"`
-	Level        int    `json:"level,omitempty"`
-	AvatarURL    string `json:"avatar_url,omitempty"`
-	Platform     string `json:"platform,omitempty"`
-	AuthMethod   string `json:"auth_method,omitempty"`
-	ExpiresAt    string `json:"expires_at,omitempty"`
-	ProfileError string `json:"profile_error,omitempty"`
-	VerifiedAt   string `json:"verified_at,omitempty"`
-	ProfileID    string `json:"profile_id,omitempty"`
-	KeepOnline   *bool  `json:"keep_online,omitempty"`
+	Email         string   `json:"email,omitempty"`
+	Label         string   `json:"label,omitempty"`
+	Name          string   `json:"name,omitempty"`
+	UID           string   `json:"uid,omitempty"`
+	Level         int      `json:"level,omitempty"`
+	AvatarURL     string   `json:"avatar_url,omitempty"`
+	Platform      string   `json:"platform,omitempty"`
+	AuthMethod    string   `json:"auth_method,omitempty"`
+	ExpiresAt     string   `json:"expires_at,omitempty"`
+	ProfileError  string   `json:"profile_error,omitempty"`
+	VerifiedAt    string   `json:"verified_at,omitempty"`
+	ProfileID     string   `json:"profile_id,omitempty"`
+	KeepOnline    *bool    `json:"keep_online,omitempty"`
+	DisplayModIDs []string `json:"display_mod_ids,omitempty"`
 }
 
 // AccountMeta is supplied when a session is added or replaced.
@@ -72,8 +76,9 @@ func (m *Manager) accountStatusesLocked() []AccountStatus {
 			Platform:  record.Platform, AuthMethod: record.AuthMethod,
 			ExpiresAt:    record.ExpiresAt,
 			ProfileError: record.ProfileError, VerifiedAt: record.VerifiedAt,
-			ProfileID:  record.ProfileID,
-			KeepOnline: m.accountKeepOnlineWithDefaultLocked(index, keepOnlineDefault),
+			ProfileID:     record.ProfileID,
+			KeepOnline:    m.accountKeepOnlineWithDefaultLocked(index, keepOnlineDefault),
+			DisplayModIDs: append([]string(nil), record.DisplayModIDs...),
 		}
 		if status.ProfileID == "" {
 			status.ProfileID = cfg.DefaultProfileID()
@@ -152,4 +157,57 @@ func (m *Manager) Accounts() []AccountStatus {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.accountStatusesLocked()
+}
+
+const maxDisplayMods = 8
+
+// normalizeDisplayMods keeps the account card list bounded and deduplicated.
+func normalizeDisplayMods(ids []string) ([]string, error) {
+	out := make([]string, 0, len(ids))
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		value := strings.TrimSpace(id)
+		parsed, err := strconv.ParseUint(value, 10, 64)
+		if err != nil || parsed == 0 || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+	}
+	if len(out) > maxDisplayMods {
+		return nil, fmt.Errorf("房间展示组件最多 %d 个", maxDisplayMods)
+	}
+	return out, nil
+}
+
+// AccountDisplayMods returns the account's lobby-card component list.
+func (m *Manager) AccountDisplayMods(index int) []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if index < 0 || index >= len(m.accounts) {
+		return nil
+	}
+	return append([]string(nil), m.accounts[index].DisplayModIDs...)
+}
+
+// SetAccountDisplayMods stores the account-level component list shown on the
+// lobby room card. It does not set TanCreateRoomRequest.ItemIDs and therefore
+// does not make the client download or apply the components.
+func (m *Manager) SetAccountDisplayMods(index int, ids []string) error {
+	normalized, err := normalizeDisplayMods(ids)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if index < 0 || index >= len(m.accounts) {
+		return fmt.Errorf("账号序号无效")
+	}
+	next := append([]accountRecord(nil), m.accounts...)
+	next[index].DisplayModIDs = normalized
+	if err := m.store.SaveAccounts(next); err != nil {
+		return err
+	}
+	m.accounts = next
+	return nil
 }

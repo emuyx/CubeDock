@@ -125,8 +125,12 @@ type Profile struct {
 	RoomGameVersion string   `json:"room_game_version"`
 	RoomPassword    string   `json:"room_password"`
 	RoomTags        RoomTags `json:"room_tags,omitempty"`
-	MinLevel        uint32   `json:"min_level"`
-	MaxPlayers      int      `json:"max_players"`
+	// ItemIDs optionally enables component-center items at room creation.
+	// Empty keeps the room free of components. Normal CubeDock rooms leave it
+	// empty; the local realcheck tool sets it for lobby-card testing.
+	ItemIDs    []uint64 `json:"item_ids,omitempty"`
+	MinLevel   uint32   `json:"min_level"`
+	MaxPlayers int      `json:"max_players"`
 	// Privacy is the TanLobby room visibility: 0 everyone, 1 friends,
 	// 2 invited only. Nil derives the legacy FriendsOnly flag.
 	Privacy *uint8 `json:"privacy,omitempty"`
@@ -313,6 +317,10 @@ func (p *Profile) Normalize(index int) bool {
 		p.RoomTags = p.RoomTags[:2]
 		changed = true
 	}
+	if len(p.ItemIDs) > 8 {
+		p.ItemIDs = p.ItemIDs[:8]
+		changed = true
+	}
 	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
 		p.PlayerAuth = uint32Pointer(2)
 		changed = true
@@ -456,6 +464,9 @@ func (p Profile) Validate() error {
 	}
 	if p.MinLevel > 1000 {
 		return fmt.Errorf("准入等级必须在 0–1000 之间")
+	}
+	if len(p.ItemIDs) > 8 {
+		return fmt.Errorf("创建房间组件最多 8 个")
 	}
 	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
 		return fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")

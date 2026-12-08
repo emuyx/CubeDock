@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -1135,18 +1136,26 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	}
 
 	// Keep the official lobby card fresh. REPORT_ENTER_GAME records that this
-	// room really opened (host side counts, per the official client), and the
-	// display mod list is cleared because CubeDock rooms load no components.
+	// room really opened (host side counts, per the official client). The
+	// display list is account-level and only labels the lobby card; CubeDock
+	// deliberately leaves TanCreateRoomRequest.ItemIDs empty so clients do not
+	// download/apply components the backend cannot serve.
 	var stats roomStatsHost
 	if candidate, ok := host.(roomStatsHost); ok {
 		stats = candidate
 		if err := stats.ReportEnterGame(); err != nil {
 			rl.debug("上报房间进服记录失败：" + err.Error())
 		}
+		displayMods := make([]uint64, 0, 8)
+		for _, value := range s.manager.AccountDisplayMods(index) {
+			if parsed, parseErr := strconv.ParseUint(value, 10, 64); parseErr == nil && parsed != 0 {
+				displayMods = append(displayMods, parsed)
+			}
+		}
 		go func() {
 			modCtx, cancel := context.WithTimeout(sessionCtx, 10*time.Second)
 			defer cancel()
-			if err := stats.SetDisplayModList(modCtx, nil); err != nil && sessionCtx.Err() == nil {
+			if err := stats.SetDisplayModList(modCtx, displayMods); err != nil && sessionCtx.Err() == nil {
 				rl.debug("更新房间展示组件列表失败：" + err.Error())
 			}
 		}()

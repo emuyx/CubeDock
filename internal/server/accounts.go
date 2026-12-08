@@ -287,3 +287,50 @@ func (h *consoleHandler) accountProfileID(index int) string {
 	}
 	return accounts[index].ProfileID
 }
+
+// setAccountDisplayMods stores the account-level component list shown on the
+// lobby room card. It only labels the card; it never sets ItemIDs, so clients
+// do not download or apply components the backend cannot serve.
+func (h *consoleHandler) setAccountDisplayMods(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Index int      `json:"index"`
+		IDs   []string `json:"ids"`
+		UID   string   `json:"uid"`
+		Email string   `json:"email"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
+		http.Error(w, "请求数据无效", http.StatusBadRequest)
+		return
+	}
+	if err := h.validateAccount(body.Index, body.UID, body.Email); err != nil {
+		h.accountError(w, err)
+		return
+	}
+	if err := h.accounts.SetAccountDisplayMods(body.Index, body.IDs); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	ids := h.accounts.AccountDisplayMods(body.Index)
+	h.state.Record("账号", fmt.Sprintf("房间 %d 展示组件已更新（%d 个）", body.Index+1, len(ids)))
+	respond(w, map[string]any{"ok": true, "display_mod_ids": ids})
+}
+
+// accountComponents lists the account's owned component-center items for the
+// lobby-card display picker. It is read-only and never triggers a download.
+func (h *consoleHandler) accountComponents(w http.ResponseWriter, r *http.Request) {
+	index, err := strconv.Atoi(r.URL.Query().Get("index"))
+	if err != nil || index < 0 {
+		http.Error(w, "账号序号无效", http.StatusBadRequest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	components, err := h.accounts.AccountComponents(ctx, index)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	respond(w, map[string]any{"index": index, "components": components})
+}

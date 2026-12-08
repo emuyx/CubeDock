@@ -12,6 +12,7 @@ type ReleaseInfo struct {
 	CoreServerURL            string `json:"CoreServerUrl"`
 	AuthServerURL            string `json:"AuthServerUrl"`
 	APIGatewayURL            string `json:"ApiGatewayUrl"`
+	WebServerURL             string `json:"WebServerUrl"`
 	TransferServerURL        string `json:"TransferServerUrl"`
 	TransferServerNewHTTPURL string `json:"TransferServerNewHttpUrl"`
 	ChatServerURL            string `json:"ChatServerUrl"`
@@ -22,6 +23,7 @@ type ReleaseInfo struct {
 // client after PE authentication.
 type X19Release struct {
 	APIGatewayGrayURL string `json:"ApiGatewayGrayUrl"`
+	WebServerURL      string `json:"WebServerUrl"`
 }
 
 // AuthMethod identifies the client/channel whose session was imported.

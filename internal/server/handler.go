@@ -134,6 +134,8 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/account/set-name", h.setAccountName)
 	mux.HandleFunc("POST /api/account/assign-profile", h.assignProfile)
 	mux.HandleFunc("POST /api/account/keep-online", h.setAccountKeepOnline)
+	mux.HandleFunc("POST /api/account/display-mods", h.setAccountDisplayMods)
+	mux.HandleFunc("GET /api/account/components/owned", h.accountComponents)
 	mux.HandleFunc("GET /api/account/password", h.accountPassword)
 	mux.HandleFunc("POST /api/account/password", h.saveAccountPassword)
 	mux.Handle("GET /", http.FileServer(http.FS(webui.Root())))
