@@ -165,7 +165,9 @@
             `main` 开发版提供非交互式 CLI；旧版终端 TUI 已在 v0.5.x 移除。
             此外还有多配置方案、每账号独立房间 runtime、账号头像、房间卡片与网易大厅二维码、
             玩家列表区分（已进服务器 / 仅加入房间）、自动刷新开关、空闲账号保活、可选本地保存密码、
-            房间侧踢人、房间标签、准入等级、网易房间成员列表、手动好友申请、自动好友邀请（默认关闭，有封号风险）、脱敏诊断包、日志轮转和第一方认证链。
+            房间侧踢人、房间标签、准入等级、网易房间成员列表、手动好友申请、自动好友邀请（默认关闭，有封号风险）、
+            PROXY v2 真实 IP（代理模式可选）、三态公开性与平台位、自动转服、定时刷新房间号、
+            脱敏诊断包、日志轮转和第一方认证链。
           </p>
           <div class="doc-callout doc-note">
             <strong>版本提示：</strong>本文档对应当前稳定版 v0.5.7；下载按钮指向 Releases。
@@ -294,6 +296,7 @@ cubedock backup</code></pre>
               <tr><td>方案名称</td><td>用于在账号和仪表盘中识别</td></tr>
               <tr><td>连接方式</td><td>代理模式（推荐）或转服模式（先进中转房间）</td></tr>
               <tr><td>服务器地址</td><td><code>IP:端口</code>，例如 <code>127.0.0.1:19132</code>；必须支持网易 RakNet v8。转服模式下这是最终目标服务器</td></tr>
+              <tr><td>PROXY Protocol v2</td><td>仅代理模式可选；上游需支持 PPv2 并把 CubeDock 出口 IP 加入白名单。转服模式玩家直连，不需要</td></tr>
               <tr><td>中转房间监听地址/端口</td><td>仅转服模式显示；每个转服方案使用独立端口，一般保持 <code>127.0.0.1</code></td></tr>
               <tr><td>房间协议版本</td><td>默认 <code>43</code>；只有确认客户端或服务器版本变化时才需要改</td></tr>
             </tbody>
@@ -308,18 +311,32 @@ cubedock backup</code></pre>
               <tr><td>房间名称</td><td>下拉选择官方 15 个内置名，也可以自由输入；普通账号一般选内置名，方块俱乐部/VIP 账号可自定义</td></tr>
               <tr><td>房间密码</td><td>6 位数字，可选；留空表示无密码</td></tr>
               <tr><td>房间总人数</td><td>2–10 人滑杆，包含 CubeDock 房主账号</td></tr>
-              <tr><td>公开性</td><td>所有人 / 好友可见；「仅受邀」待协议验证，暂未开放</td></tr>
+              <tr><td>公开性</td><td>所有人 / 好友 / 仅受邀；「仅受邀」使用白名单。运行中可在在线房间设置里修改</td></tr>
               <tr><td>房间标签</td><td>大厅标签最多 2 个，例如生存、创造、建筑等</td></tr>
               <tr><td>准入等级</td><td>大厅界面 0–50；0 表示不限制</td></tr>
-              <tr><td>自动同意好友</td><td>开启「好友可见」时会自动跳过，避免陌生人通过好友申请进入</td></tr>
-              <tr><td>允许 PvP（大厅标记）</td><td>只影响网易房间的 PvP 标记；实际 PvP、默认权限、游戏模式、定位栏由后端服务器/存档决定</td></tr>
+              <tr><td>默认成员权限</td><td>访客 / 成员 / 管理员（0/1/2）</td></tr>
+              <tr><td>游戏模式</td><td>生存 / 创造 / 冒险（0/1/2，创建时生效）</td></tr>
+              <tr><td>允许电脑版玩家进入</td><td>创建时写入平台位，运行中也可在线切换</td></tr>
+              <tr><td>房间组件</td><td>最多 8 个 19 位组件 ID；可直接粘贴或到组件中心加入。写入开房请求后大厅卡片会显示，客户端可能下载/应用；<strong>不要求账号已拥有</strong>，保存后重启房间生效</td></tr>
+              <tr><td>定时刷新房间</td><td>0 关闭；1–1440 分钟。到期会踢出成员并生成新的房间号</td></tr>
+              <tr><td>自动同意好友</td><td>只在公开房生效；好友可见 / 仅受邀会跳过，避免陌生人通过好友申请进入</td></tr>
+              <tr><td>允许 PvP（大厅标记）</td><td>只影响网易房间的 PvP 标记；实际 PvP、玩家默认权限、游戏模式和定位栏由后端服务器/存档决定</td></tr>
               <tr><td>房间版本 / 掉线重试间隔</td><td>在「高级（一般不用改）」中；房间版本默认 <code>1.21.130.0</code></td></tr>
+              <tr><td>就绪广播间隔</td><td>0 跟随全局（默认 2 秒），1–300 秒可按方案覆盖</td></tr>
+              <tr><td>登录平台字节（实验）</td><td>0 不发送（默认）/ 1 PC / 2 PE</td></tr>
             </tbody>
           </table>
           <div class="doc-callout doc-note">
-            开启「好友可见」时，CubeDock 会跳过「自动同意好友申请」，避免陌生人通过好友申请进入房间。
+            非公开房（好友可见 / 仅受邀）会跳过「自动同意好友申请」，避免陌生人通过好友申请进入房间。
             PvP、玩家默认权限、游戏模式和定位栏属于后端服务器/存档设置，CubeDock 只发送大厅标记，不控制实际规则。
           </div>
+
+          <p>
+            配置方案「房间 → 房间组件」可设置最多 8 个组件 ID（直接粘贴，或从「组件中心」选择）。
+            组件会写入开房请求并显示在大厅卡片，客户端可能下载/应用，但<strong>不需要账号已拥有</strong>；
+            保存后重启房间生效。「组件中心」（侧栏，手机在「更多」）可按账号搜索关键词 / 组件 ID / 组件码、
+            只看免费并免费领取，详情里可复制 ID 与组件码；能否运行取决于自备后端。
+          </p>
 
           <h3>资源包</h3>
           <p>
@@ -330,7 +347,8 @@ cubedock backup</code></pre>
           <h3>提示页面</h3>
           <p>
             仅转服模式使用：设置 limbo 表单的标题、内容和按钮文字。玩家点击按钮后通过
-            Transfer 进入目标服务器。
+            Transfer 进入目标服务器。关闭「显示转服菜单」时，limbo 在客户端完成资源包与
+            StartGame 后直接 Transfer，不再显示按钮。
           </p>
         </section>
 
@@ -428,7 +446,7 @@ cubedock backup</code></pre>
             <tbody>
               <tr><td>流量路径</td><td>玩家 → CubeDock → 上游</td><td>玩家 → limbo → 目标服</td></tr>
               <tr><td>上游要求</td><td>原生支持网易 RakNet v8</td><td>客户端可直连；资源包需匹配</td></tr>
-              <tr><td>目标看到的 IP</td><td>CubeDock 侧连接</td><td>玩家真实 IP</td></tr>
+              <tr><td>目标看到的 IP</td><td>默认 CubeDock 侧连接；开启 PROXY v2 后透传玩家直连地址（上游需白名单）</td><td>玩家真实 IP</td></tr>
               <tr><td>资源包</td><td>由上游处理</td><td>limbo 预加载，仅未加密静态包</td></tr>
               <tr><td>玩家管理</td><td>支持 <code>list</code> / <code>kick</code> / 房间成员管理</td><td>世界状态由目标服务器管理；TanLobby 房间成员仍可查看并按房间踢出（无法区分是否已进服）</td></tr>
               <tr><td>推荐场景</td><td>长期生产 · 兼容网易上游</td><td>大厅入口 · 静态包 · 真实 IP</td></tr>
@@ -513,6 +531,12 @@ cubedock backup</code></pre>
             <li>本地密码：<code>/api/account/password</code>（GET/POST，仅 loopback）；</li>
             <li>方案：<code>/api/account/assign-profile</code>、<code>/api/packs?profile_id=</code>、<code>/api/diagnostics?profile_id=</code>；</li>
             <li>房间：<code>/api/room/members?index=</code>、<code>/api/room/kick-member</code>；</li>
+            <li>组件：<code>/api/components/search?index=</code>（关键词 / 组件 ID / 组件码）、
+              <code>/api/components/detail?index=&amp;ids=</code>、
+              <code>/api/components/developers?index=</code>、
+              <code>/api/components/developer-items?index=&amp;developer_id=</code>、
+              <code>/api/account/components/owned?index=</code>、
+              <code>/api/account/components/claim</code>（仅免费）；</li>
             <li>好友：<code>/api/friends?index=</code>、<code>/api/friend/accept</code>。</li>
           </ul>
           <p><code>/api/session/*</code> 只允许本机访问；控制台只允许白名单 Host/Origin。</p>
@@ -645,6 +669,10 @@ cubedock backup</code></pre>
               <tr><td>多配置方案 + 每账号仪表盘</td><td>✅ 实机验证</td></tr>
               <tr><td>第一方认证链（PE/资料/开房）</td><td>✅ 本地测试 + 真实账号探针 + 实机</td></tr>
               <tr><td>房间侧踢人 / 标签 / 准入等级</td><td>✅ 实机验证（踢人依赖支持控制通道的 transfer 节点）</td></tr>
+              <tr><td>PROXY v2 / 真实 IP（代理模式可选）</td><td>✅ 实机验证（白名单、TURN 选中时 srflx 回退；<code>main</code>）</td></tr>
+              <tr><td>房间 A 类 / 三态公开性 / 仅 PE 平台位 / 在线平台切换</td><td>✅ 真实账号开房与在线修改（<code>main</code>）</td></tr>
+              <tr><td>自动转服（不显示菜单）/ 定时刷新房间号</td><td>✅ 本地测试 + 真机时序验证（<code>main</code>）</td></tr>
+              <tr><td>房间组件 / 组件中心（可选）</td><td>✅ 实机验证：未拥有组件可显示；客户端下载/应用未单独验证（<code>main</code>）</td></tr>
               <tr><td>网易房间成员列表</td><td>✅ 实机验证</td></tr>
               <tr><td>手动同意好友申请</td><td>✅ 实机验证</td></tr>
               <tr><td>自动好友邀请（房间级一次性开关，默认关闭，有封号风险）</td><td>✅ 真实账号验证（<code>main</code>；已是好友跳过由单测覆盖）</td></tr>
