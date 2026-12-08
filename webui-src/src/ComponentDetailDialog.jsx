@@ -220,7 +220,8 @@ export default function ComponentDetailDialog({
             </Stack>
 
             <Alert severity="info">
-              加入后组件 ID 会写入配置方案的开房请求：大厅卡片会显示，客户端可能下载/应用；不需要账号已拥有。
+              加入后组件 ID 会写入配置方案的开房请求，仅在大厅卡片展示；客户端可能下载但不会加载这些组件，
+              实际加载的只有后端服务器的资源包。不需要账号已拥有。
             </Alert>
           </Stack>
         </DialogContent>

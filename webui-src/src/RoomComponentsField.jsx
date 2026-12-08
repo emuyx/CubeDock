@@ -97,8 +97,8 @@ export default function RoomComponentsField({
       {pasteError && <Alert severity="warning">{pasteError}</Alert>}
 
       <Typography variant="caption" color="text.secondary">
-        组件 ID 会写入开房请求：大厅卡片会显示，加入的客户端可能下载/应用对应组件；不需要账号已拥有。 最多 {MAX_ITEMS}{' '}
-        个，保存后需重启房间生效。
+        组件 ID 会写入开房请求，仅在大厅卡片展示；客户端可能下载但不会加载，实际加载的只有后端资源包。
+        不需要账号已拥有。 最多 {MAX_ITEMS} 个，保存后需重启房间生效。
       </Typography>
     </Stack>
   );

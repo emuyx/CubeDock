@@ -194,8 +194,9 @@ type Profile struct {
 	RoomPassword    string   `json:"room_password"`
 	RoomTags        RoomTags `json:"room_tags,omitempty"`
 	// ItemIDs is the room's component list. It is written to
-	// TanCreateRoomRequest.ItemIDs when the room is created, so the lobby card
-	// shows the components and joining clients may download/apply them.
+	// TanCreateRoomRequest.ItemIDs when the room is created so the lobby card
+	// shows the components. Clients may download them, but NetEase does not
+	// load these room-card components; only backend resource packs load.
 	// Ownership is not required; at most eight ids. Empty keeps the room free
 	// of components.
 	ItemIDs    ItemIDs `json:"item_ids,omitempty"`
