@@ -341,23 +341,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 >
                   电池优化设置
                 </MenuItem>
-                <MenuItem
-                  divider
-                  onClick={() => {
-                    setAppMenuAnchor(null);
-                    setPasswordOpen(true);
-                  }}
-                >
-                  修改管理密码
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setAppMenuAnchor(null);
-                    logoutAction();
-                  }}
-                >
-                  退出登录
-                </MenuItem>
               </Menu>
             </>
           ) : (

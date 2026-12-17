@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.text.Html
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -201,6 +202,16 @@ class MainActivity : ComponentActivity() {
                 if (port > 0) {
                     if (!loaded) {
                         loaded = true
+                        // The host owns console auth on Android: inject the
+                        // per-process session cookie into our own WebView and
+                        // open the console without setup/login.
+                        val cookie = Mobile.sessionCookie()
+                        if (cookie.isNotBlank()) {
+                            val cookies = CookieManager.getInstance()
+                            cookies.setAcceptCookie(true)
+                            cookies.setCookie("http://127.0.0.1:$port", cookie)
+                            cookies.flush()
+                        }
                         webView.loadUrl("http://127.0.0.1:$port/?app=1")
                     }
                     return

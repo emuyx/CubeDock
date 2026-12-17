@@ -20,7 +20,13 @@ import (
 
 const (
 	adminCookieName = "cubedock_admin"
-	adminSessionTTL = 12 * time.Hour
+	// ConsoleCookieName is exported for hosts (Android) that inject a
+	// pre-issued session cookie into their own WebView.
+	ConsoleCookieName = adminCookieName
+	adminSessionTTL   = 12 * time.Hour
+	// hostSessionTTL is used by host-managed WebViews (Android) that cannot
+	// run the normal first-launch admin setup.
+	hostSessionTTL  = 365 * 24 * time.Hour
 	adminMaxTries   = 5
 	adminMaxSession = 256
 )
@@ -44,6 +50,7 @@ type Admin struct {
 	username        string
 	password        []byte
 	setupRequired   bool
+	hostManaged     bool
 	passwordVersion uint64
 
 	sessionMu sync.Mutex
@@ -87,11 +94,68 @@ func LoadAdmin(dir string) (*Admin, error) {
 	return admin, nil
 }
 
+// NewHostAdmin returns a host-managed admin without reading admin.json. It is
+// used by hosts (Android) that cannot run the desktop setup flow and should
+// also tolerate a missing or corrupted legacy admin.json during upgrades.
+func NewHostAdmin() *Admin {
+	return &Admin{
+		username:      "admin",
+		setupRequired: false,
+		hostManaged:   true,
+		sessions:      make(map[string]time.Time),
+		attempts:      make(map[string]*attemptWindow),
+		loginGate:     make(chan struct{}, 2),
+	}
+}
+
 // NeedsSetup reports whether the operator still has to create the account.
 func (a *Admin) NeedsSetup() bool {
 	a.passwordMu.RLock()
 	defer a.passwordMu.RUnlock()
-	return a.setupRequired
+	return a.setupRequired && !a.hostManaged
+}
+
+// HostManaged reports whether a host process (the Android app) owns console
+// authentication instead of the desktop admin password.
+func (a *Admin) HostManaged() bool {
+	a.passwordMu.RLock()
+	defer a.passwordMu.RUnlock()
+	return a.hostManaged
+}
+
+// IssueHostSession switches the console to host-managed authentication and
+// returns a long-lived session token. The host injects it as the console cookie
+// into its own WebView; setup and password login are disabled.
+func (a *Admin) IssueHostSession() (string, error) {
+	token, err := randomText(32)
+	if err != nil {
+		return "", errors.New("创建宿主会话失败")
+	}
+	now := time.Now()
+	a.passwordMu.Lock()
+	a.hostManaged = true
+	a.setupRequired = false
+	a.passwordMu.Unlock()
+
+	a.sessionMu.Lock()
+	for key, expiry := range a.sessions {
+		if !now.Before(expiry) {
+			delete(a.sessions, key)
+		}
+	}
+	if len(a.sessions) >= adminMaxSession {
+		var oldestKey string
+		var oldestExpiry time.Time
+		for key, expiry := range a.sessions {
+			if oldestKey == "" || expiry.Before(oldestExpiry) {
+				oldestKey, oldestExpiry = key, expiry
+			}
+		}
+		delete(a.sessions, oldestKey)
+	}
+	a.sessions[sessionKey(token)] = now.Add(hostSessionTTL)
+	a.sessionMu.Unlock()
+	return token, nil
 }
 
 // Username returns the configured admin name.
@@ -117,6 +181,9 @@ func (a *Admin) CompleteSetup(username, password string) error {
 	}
 	a.passwordMu.Lock()
 	defer a.passwordMu.Unlock()
+	if a.hostManaged {
+		return errors.New("当前控制台由应用宿主管理，不支持初始化管理员")
+	}
 	if !a.setupRequired {
 		return errors.New("管理员账户已经初始化")
 	}

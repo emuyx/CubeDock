@@ -48,11 +48,12 @@ func (a secretStoreAdapter) Load(path string) (string, error) { return a.store.L
 func (a secretStoreAdapter) Description() string              { return a.store.Description() }
 
 type runtimeState struct {
-	engine   *engine.Engine
-	http     *http.Server
-	listener net.Listener
-	port     int
-	dataDir  string
+	engine       *engine.Engine
+	http         *http.Server
+	listener     net.Listener
+	port         int
+	dataDir      string
+	sessionToken string
 }
 
 var (
@@ -156,6 +157,15 @@ func start(dataDir, logDir, configJSON, version string, store SecretStore) error
 	}
 	admin, err := server.LoadAdmin(dataDir)
 	if err != nil {
+		// Android does not use admin.json; tolerate an unreadable legacy file
+		// so upgrades from older builds still start.
+		admin = server.NewHostAdmin()
+	}
+	// Android has no administrator registration: the host injects this
+	// long-lived session into its own WebView and password setup/login stays
+	// disabled. The listener is loopback-only, so other apps cannot reach it.
+	sessionToken, err := admin.IssueHostSession()
+	if err != nil {
 		_ = eng.Close()
 		_ = listener.Close()
 		setLastErr(err)
@@ -181,11 +191,12 @@ func start(dataDir, logDir, configJSON, version string, store SecretStore) error
 
 	mu.Lock()
 	current = &runtimeState{
-		engine:   eng,
-		http:     httpServer,
-		listener: listener,
-		port:     port,
-		dataDir:  dataDir,
+		engine:       eng,
+		http:         httpServer,
+		listener:     listener,
+		port:         port,
+		dataDir:      dataDir,
+		sessionToken: sessionToken,
 	}
 	lastErr = ""
 	mu.Unlock()
@@ -260,6 +271,27 @@ func Port() int {
 		return 0
 	}
 	return current.port
+}
+
+// SessionToken returns the host-managed console session token, or "" when the
+// engine is stopped.
+func SessionToken() string {
+	mu.Lock()
+	defer mu.Unlock()
+	if current == nil {
+		return ""
+	}
+	return current.sessionToken
+}
+
+// SessionCookie returns the Set-Cookie value the Android host injects into its
+// WebView before loading the console.
+func SessionCookie() string {
+	token := SessionToken()
+	if token == "" {
+		return ""
+	}
+	return server.ConsoleCookieName + "=" + token + "; Path=/"
 }
 
 // PackDir returns the profile's resource-pack directory while the engine is

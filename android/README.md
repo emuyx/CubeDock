@@ -18,6 +18,10 @@ keep-alive are implemented.
 - WebUI `MobileAppShell` (bottom navigation + safe-area) when the
   `CubeDockApp` user-agent token or `?app=1` is present
 - Loopback-only HTTP; no LAN console
+- Host-managed console auth: the Go host issues a per-process session cookie
+  and MainActivity injects it into its own WebView, so Android opens straight
+  into the console with no administrator setup/login; password setup and login
+  are disabled in this mode and the admin-password menu is hidden
 
 Built locally on 2026-12-06 with Go 1.27.4, `gomobile`, NDK r27c,
 JDK 21 and Gradle 8.12. The build produces one APK per ABI rather than a
@@ -102,9 +106,8 @@ it still answered `200`.
 
 - Install `app-arm64-v8a-debug.apk` on an arm64 phone; use
   `app-x86_64-debug.apk` on an x86_64 emulator.
-- First launch starts the foreground service and loads the console.
-- Create the administrator account in the WebView (the normal `/login` and
-  setup flow is reused).
+- First launch starts the foreground service and loads the console directly;
+  there is no administrator registration or login step on Android.
 - Add accounts and start rooms as on desktop.
 - The notification has a stop action; the service keeps the engine alive in the
   background.

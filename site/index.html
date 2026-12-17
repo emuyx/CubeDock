@@ -183,8 +183,9 @@
                 <a href="https://github.com/emuyx/CubeDock/releases/latest" target="_blank" rel="noreferrer">Releases</a>
                 下载对应系统的包：Windows 双击 <code>CubeDock.exe</code>；
                 Linux / macOS 在终端运行解压出的程序（必要时先 <code>chmod +x</code>）；
-                Android 安装与手机架构匹配的 APK。第一次启动都会创建管理员，
-                桌面端会自动弹出浏览器，地址一般是 <code>http://127.0.0.1:18321/</code>。
+                Android 安装与手机架构匹配的 APK。桌面端第一次启动会创建管理员并自动弹出浏览器，
+                地址一般是 <code>http://127.0.0.1:18321/</code>；Android 打开后直接进入控制台，
+                无需管理员注册或登录。
               </p>
             </div>
           </li>
@@ -193,7 +194,7 @@
             <div>
               <h3>填好服务器和账号</h3>
               <p>
-                在控制台设置管理员密码，按向导填服务器地址；再到「账号与房间」登录网易账号。
+                桌面端在控制台设置管理员密码（Android 无需），按向导填服务器地址；再到「账号与房间」登录网易账号。
                 不知道选什么方案？先用默认的代理模式就好，之后随时能改。
               </p>
             </div>
@@ -443,7 +444,7 @@
           <details class="faq-item reveal">
             <summary>控制台打不开 / 忘记管理员密码？</summary>
             <div class="faq-body">
-              <p>默认地址是 <code>http://127.0.0.1:18321/</code>。忘记密码时，先停止程序、备份数据目录，再删除里面的 <code>admin.json</code>，重启后重新创建管理员就行。</p>
+              <p>仅桌面端：默认地址是 <code>http://127.0.0.1:18321/</code>。忘记密码时，先停止程序、备份数据目录，再删除里面的 <code>admin.json</code>，重启后重新创建管理员就行。Android 没有管理员登录。</p>
             </div>
           </details>
 

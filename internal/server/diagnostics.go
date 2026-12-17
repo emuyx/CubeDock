@@ -269,7 +269,10 @@ func (h *consoleHandler) consoleChecks() []core.DiagnosticCheck {
 	}
 	if h.admin != nil {
 		check := core.DiagnosticCheck{ID: "admin", Category: "控制台", Label: "管理员密码"}
-		if info, err := os.Stat(h.admin.filePath); err != nil || info.Size() == 0 {
+		if h.admin.HostManaged() {
+			check.Status = core.DiagnosticOK
+			check.Detail = "管理员认证由应用宿主管理（无需密码登录）"
+		} else if info, err := os.Stat(h.admin.filePath); err != nil || info.Size() == 0 {
 			check.Status = core.DiagnosticFail
 			check.Detail = "管理员密码文件缺失或为空"
 			check.Hint = "本机停止程序后备份并删除 admin.json，重启后在控制台重新初始化；没有远程或命令行重置"

@@ -177,3 +177,53 @@ func TestLoopbackRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestHostSessionSkipsSetupAndBlocksPasswordLogin(t *testing.T) {
+	admin, err := LoadAdmin(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !admin.NeedsSetup() {
+		t.Fatal("fresh admin should require setup")
+	}
+	token, err := admin.IssueHostSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(token) != 43 {
+		t.Fatalf("token length = %d", len(token))
+	}
+	if admin.NeedsSetup() || !admin.HostManaged() {
+		t.Fatal("host session should bypass setup")
+	}
+	if err := admin.CompleteSetup("admin", "password123"); err == nil {
+		t.Fatal("setup accepted in host-managed mode")
+	}
+	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "password123"})
+	loginRequest := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(string(body)))
+	loginRequest.RemoteAddr = "127.0.0.1:4000"
+	loginRecord := httptest.NewRecorder()
+	admin.login(loginRecord, loginRequest)
+	if loginRecord.Code == http.StatusOK {
+		t.Fatalf("password login accepted in host-managed mode: %d", loginRecord.Code)
+	}
+	if err := admin.ChangePassword("", "new-password"); err == nil {
+		t.Fatal("password change accepted in host-managed mode")
+	}
+
+	protected := admin.Protect(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	unauthorized := httptest.NewRecorder()
+	protected.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous request = %d", unauthorized.Code)
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	request.AddCookie(&http.Cookie{Name: adminCookieName, Value: token})
+	response := httptest.NewRecorder()
+	protected.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || response.Body.String() != "ok" {
+		t.Fatalf("host session request = %d %q", response.Code, response.Body.String())
+	}
+}

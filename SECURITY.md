@@ -13,6 +13,8 @@
   登录有按 IP 的限速与会话上限；
 - 管理员密码使用 bcrypt 保存；Cookie 为 HttpOnly、SameSite=Strict、12 小时，
   进程重启后失效；修改密码会使全部旧会话失效；
+- Android 没有管理员注册/登录：控制台只监听 `127.0.0.1`，由应用宿主把随机
+  长会话 Cookie 注入自己的 WebView；该模式下 `/api/setup`、密码登录和改密均被禁用；
 - 有 Host 白名单、Origin/Content-Type 校验、登录限速和 CSP；
 - 默认 HTTP **不加密**。限制为可信网络，跨不可信网络使用 SSH 隧道或 HTTPS
   反向代理；

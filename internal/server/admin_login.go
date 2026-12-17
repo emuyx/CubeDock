@@ -14,6 +14,9 @@ import (
 // ChangePassword verifies the current password, writes the new bcrypt hash and
 // drops every existing console session.
 func (a *Admin) ChangePassword(current, next string) error {
+	if a.HostManaged() {
+		return fmt.Errorf("当前控制台由应用宿主管理，不支持修改管理密码")
+	}
 	if err := validateAdminPassword(next); err != nil {
 		return fmt.Errorf("新密码必须为 8–72 字节")
 	}
@@ -42,6 +45,10 @@ func (a *Admin) ChangePassword(current, next string) error {
 }
 
 func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
+	if a.HostManaged() {
+		http.Error(w, "当前控制台由应用宿主管理，不支持密码登录", http.StatusForbidden)
+		return
+	}
 	if a.NeedsSetup() {
 		http.Error(w, "请先在控制台创建管理员账户", http.StatusConflict)
 		return
