@@ -1,5 +1,5 @@
-// In-memory API used by the public demo build. It mirrors the shapes of the
-// real handlers so the demo reuses the exact same Material UI console.
+// In-memory API used by the local demo build. It mirrors the shapes of the
+// real handlers so the demo reuses the same self-built console UI.
 
 const nowISO = () => new Date().toISOString();
 const clock = () => new Date().toTimeString().slice(0, 8);

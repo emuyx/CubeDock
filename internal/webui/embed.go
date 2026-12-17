@@ -6,7 +6,7 @@ import (
 	"io/fs"
 )
 
-// Files contains the built React/Material UI bundle.
+// Files contains the built React console bundle.
 //
 //go:embed dist
 var Files embed.FS
