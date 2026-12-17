@@ -27,6 +27,9 @@ class WebAppBridge(private val activity: MainActivity) {
     }
 
     @JavascriptInterface
+    fun isIgnoringBatteryOptimizations(): Boolean = activity.isIgnoringBatteryOptimizations()
+
+    @JavascriptInterface
     fun openBatterySettings() {
         activity.runOnUiThread { activity.openBatterySettings() }
     }

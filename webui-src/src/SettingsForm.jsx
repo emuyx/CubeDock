@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { isAppMode } from './appMode.js';
 import NumericField from './NumericField.jsx';
 import {
   Alert,
   Box,
   Button,
+  Chip,
   CircularProgress,
   Divider,
   FormControlLabel,
@@ -35,7 +36,39 @@ export default function SettingsForm({ status, onChanged }) {
   const [includePassword, setIncludePassword] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [backupError, setBackupError] = useState('');
+  const [batteryIgnored, setBatteryIgnored] = useState(null);
   const fileInput = useRef(null);
+
+  const checkBatteryOptimization = () => {
+    try {
+      const bridge = typeof window !== 'undefined' ? window.CubeDockNative : null;
+      if (bridge && typeof bridge.isIgnoringBatteryOptimizations === 'function') {
+        setBatteryIgnored(Boolean(bridge.isIgnoringBatteryOptimizations()));
+      } else {
+        setBatteryIgnored(null);
+      }
+    } catch {
+      setBatteryIgnored(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!appMode) return undefined;
+    checkBatteryOptimization();
+    const refresh = () => {
+      if (!document.hidden) checkBatteryOptimization();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    const timer = setInterval(() => {
+      if (!document.hidden) checkBatteryOptimization();
+    }, 2500);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [appMode]);
 
   const backup = async () => {
     setBackupError('');
@@ -124,6 +157,35 @@ export default function SettingsForm({ status, onChanged }) {
             <Typography variant="caption" color="text.secondary">
               当前共有 {(form.profiles || []).length} 个配置方案 · 房间/服务器设置请到「配置方案」页编辑
             </Typography>
+            {appMode && (
+              <Box>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography variant="subtitle2" fontWeight={750}>
+                    后台运行与电池优化
+                  </Typography>
+                  <Chip
+                    size="small"
+                    color={batteryIgnored === null ? 'default' : batteryIgnored ? 'success' : 'warning'}
+                    label={batteryIgnored === null ? '无法检测' : batteryIgnored ? '已忽略电池优化' : '未忽略电池优化'}
+                  />
+                </Stack>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                  锁屏或切换应用时允许 CubeDock 在后台运行，避免系统断开房间连接。
+                  {batteryIgnored === false ? ' 当前尚未授权，建议前往开启。' : ''}
+                </Typography>
+                <Button
+                  variant={batteryIgnored ? 'outlined' : 'contained'}
+                  size="small"
+                  sx={{ mt: 1 }}
+                  onClick={() => {
+                    window.CubeDockNative?.openBatterySettings?.();
+                    setTimeout(checkBatteryOptimization, 800);
+                  }}
+                >
+                  {batteryIgnored ? '查看电池优化设置' : '去开启后台运行'}
+                </Button>
+              </Box>
+            )}
             <Box sx={grid}>
               <TextField
                 label="limbo 程序路径（可选）"

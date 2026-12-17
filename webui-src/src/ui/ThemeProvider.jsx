@@ -32,17 +32,23 @@ export function ThemeProvider({
   }, [mode, background, appMode, glass, animations]);
 
   useEffect(() => {
-    if (glass !== 'liquid' || typeof window === 'undefined') return undefined;
-    const html = document.documentElement;
-    const onMove = event => {
-      html.style.setProperty('--cd-px', `${event.clientX}px`);
-      html.style.setProperty('--cd-py', `${event.clientY}px`);
+    if (glass !== 'liquid' || typeof document === 'undefined') return undefined;
+    const selector =
+      '.cd-glass, .cd-card.cd-glass, .cd-dialog-paper.cd-glass, .cd-appbar, .cd-menu-paper, .cd-popover-paper, .cd-drawer-paper, .cd-bottom-nav, .cd-rail-nav, .cd-toggle-group, .cd-tabs';
+    const update = event => {
+      const point = event.touches?.[0] || event.changedTouches?.[0] || event;
+      if (point.clientX == null || point.clientY == null) return;
+      const target = event.target instanceof Element ? event.target.closest(selector) : null;
+      if (!target) return;
+      const rect = target.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      target.style.setProperty('--cd-px', `${Math.max(0, Math.min(rect.width, point.clientX - rect.left))}px`);
+      target.style.setProperty('--cd-py', `${Math.max(0, Math.min(rect.height, point.clientY - rect.top))}px`);
     };
-    window.addEventListener('pointermove', onMove, { passive: true });
+    const events = ['pointermove', 'pointerdown', 'touchstart', 'touchmove'];
+    events.forEach(name => document.addEventListener(name, update, { passive: true }));
     return () => {
-      window.removeEventListener('pointermove', onMove);
-      html.style.removeProperty('--cd-px');
-      html.style.removeProperty('--cd-py');
+      events.forEach(name => document.removeEventListener(name, update));
     };
   }, [glass]);
 

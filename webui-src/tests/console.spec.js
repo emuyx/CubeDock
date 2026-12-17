@@ -182,3 +182,29 @@ test('mobile account dashboard uses the app bar title', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '账号' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('mobile sub pages show a back button to 更多', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo.html?app=1');
+
+  await page.getByRole('navigation').getByRole('button', { name: '更多', exact: true }).click();
+  await page.getByRole('button', { name: '配置方案', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '配置方案' })).toBeVisible();
+
+  await page.getByRole('banner').getByRole('button', { name: '返回' }).click();
+  await expect(page.getByRole('heading', { name: '更多' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('mobile settings exposes battery optimization status', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo.html?app=1');
+
+  await page.getByRole('navigation').getByRole('button', { name: '更多', exact: true }).click();
+  await page.getByRole('button', { name: '全局设置', exact: true }).click();
+  await expect(page.getByText('后台运行与电池优化')).toBeVisible();
+  await expect(page.getByRole('button', { name: '去开启后台运行' })).toBeVisible();
+  expect(errors).toEqual([]);
+});

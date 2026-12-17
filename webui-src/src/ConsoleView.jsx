@@ -70,12 +70,26 @@ function viewTransitionsEnabled(appMode, animations = true) {
   );
 }
 
-const PAGE_ORDER = ['home', 'accounts', 'profiles', 'components', 'console', 'diagnostics', 'settings', 'faq'];
+const DESKTOP_PAGE_ORDER = ['home', 'accounts', 'profiles', 'components', 'console', 'diagnostics', 'settings', 'faq'];
+const MOBILE_MAIN_ORDER = ['home', 'accounts', 'console', 'more'];
+const SUB_PAGES = ['profiles', 'components', 'diagnostics', 'settings', 'faq'];
 
-function directionForPage(from, to) {
+function directionForPage(from, to, appMode) {
   if (from === to) return 'down';
-  const fromIndex = PAGE_ORDER.indexOf(from);
-  const toIndex = PAGE_ORDER.indexOf(to);
+  if (appMode) {
+    if (from === 'more' && SUB_PAGES.includes(to)) return 'down';
+    if (to === 'more' && SUB_PAGES.includes(from)) return 'up';
+    const fromMain = MOBILE_MAIN_ORDER.indexOf(from);
+    const toMain = MOBILE_MAIN_ORDER.indexOf(to);
+    if (fromMain !== -1 && toMain !== -1) return toMain >= fromMain ? 'down' : 'up';
+    if (SUB_PAGES.includes(from) && SUB_PAGES.includes(to)) {
+      return SUB_PAGES.indexOf(to) >= SUB_PAGES.indexOf(from) ? 'down' : 'up';
+    }
+    if (SUB_PAGES.includes(from)) return 'up';
+    return 'down';
+  }
+  const fromIndex = DESKTOP_PAGE_ORDER.indexOf(from);
+  const toIndex = DESKTOP_PAGE_ORDER.indexOf(to);
   if (fromIndex === -1 || toIndex === -1) return 'down';
   return toIndex >= fromIndex ? 'down' : 'up';
 }
@@ -161,14 +175,14 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
 
   const goPage = useCallback(
     (key, dirOverride) => {
-      const dir = dirOverride || (accountIndex !== null && key === page ? 'up' : directionForPage(page, key));
+      const dir = dirOverride || (accountIndex !== null && key === page ? 'up' : directionForPage(page, key, appMode));
       runTransition(() => {
         setAccountIndex(null);
         setPage(key);
         setMotionDir(dir);
       }, dir);
     },
-    [accountIndex, page, runTransition],
+    [accountIndex, appMode, page, runTransition],
   );
 
   const openAccount = useCallback(
@@ -233,14 +247,16 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       if (!touch) return;
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
-      if (!start.horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        start.horizontal = true;
+      if (!start.horizontal) {
+        if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+          start.horizontal = true;
+        } else if (Math.abs(dy) > 26 && Math.abs(dy) > Math.abs(dx) * 1.2) {
+          // Clearly a vertical scroll: let the page scroll normally.
+          start = null;
+          return;
+        }
       }
-      if (start.horizontal) {
-        if (event.cancelable) event.preventDefault();
-      } else if (Math.abs(dy) > 18) {
-        start = null;
-      }
+      if (start.horizontal && event.cancelable) event.preventDefault();
     };
     const onEnd = event => {
       const session = start;
@@ -251,21 +267,30 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       const dx = touch.clientX - session.x;
       const dy = touch.clientY - session.y;
       const elapsed = Date.now() - session.time;
-      if (elapsed > 800 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      if (elapsed > 900 || Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
       if (event.cancelable) event.preventDefault();
       const forward = dx < 0;
       if (accountIndex !== null) {
-        if (!forward) closeAccount();
+        if (!forward) {
+          window.CubeDockNative?.haptic?.();
+          closeAccount();
+        }
         return;
       }
-      const sequence = ['home', 'accounts', 'console', 'more'];
+      const sequence = MOBILE_MAIN_ORDER;
       if (sequence.includes(page)) {
         const index = sequence.indexOf(page);
         const next = index + (forward ? 1 : -1);
-        if (next >= 0 && next < sequence.length) goPage(sequence[next], forward ? 'down' : 'up');
+        if (next >= 0 && next < sequence.length) {
+          window.CubeDockNative?.haptic?.();
+          goPage(sequence[next], forward ? 'down' : 'up');
+        }
         return;
       }
-      if (!forward) goPage('more', 'up');
+      if (SUB_PAGES.includes(page) && !forward) {
+        window.CubeDockNative?.haptic?.();
+        goPage('more', 'up');
+      }
     };
     const onCancel = () => {
       start = null;
@@ -306,7 +331,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         return true;
       }
       if (page !== 'home') {
-        goPage(['profiles', 'components', 'diagnostics', 'settings', 'faq'].includes(page) ? 'more' : 'home');
+        goPage(SUB_PAGES.includes(page) ? 'more' : 'home', 'up');
         return true;
       }
       return false;
@@ -445,8 +470,13 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         >
           {appMode ? (
             <>
-              {accountIndex !== null && (
-                <IconButton edge="start" aria-label="返回" onClick={() => setAccountIndex(null)} sx={{ ml: -0.5 }}>
+              {(accountIndex !== null || (!isSetup && SUB_PAGES.includes(page))) && (
+                <IconButton
+                  edge="start"
+                  aria-label="返回"
+                  onClick={() => (accountIndex !== null ? closeAccount() : goPage('more', 'up'))}
+                  sx={{ ml: -0.5 }}
+                >
                   <ArrowBack />
                 </IconButton>
               )}
@@ -492,14 +522,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                   }}
                 >
                   {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setAppMenuAnchor(null);
-                    window.CubeDockNative?.openBatterySettings?.();
-                  }}
-                >
-                  电池优化设置
                 </MenuItem>
               </Menu>
             </>
@@ -576,6 +598,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       </AppBar>
 
       <Box
+        className={appMode ? 'cd-swipe-area' : undefined}
         sx={{
           display: 'flex',
           alignItems: 'flex-start',
@@ -615,7 +638,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
           </Box>
         )}
 
-        <Box ref={contentRef} sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Box ref={contentRef} className={appMode ? 'cd-swipe-area' : undefined} sx={{ flexGrow: 1, minWidth: 0 }}>
           <Container
             maxWidth={isSetup ? 'md' : 'xl'}
             sx={{

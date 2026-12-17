@@ -1,4 +1,14 @@
-import React, { Children, cloneElement, createContext, forwardRef, isValidElement, useContext, useState } from 'react';
+import React, {
+  Children,
+  cloneElement,
+  createContext,
+  forwardRef,
+  isValidElement,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { cx, sxClass } from './sx.js';
 
 // ---------------------------------------------------------------------------
@@ -211,13 +221,80 @@ export const Tabs = forwardRef(function Tabs(
   },
   ref,
 ) {
-  const items = Children.toArray(children).map((child, index) =>
-    isValidElement(child) ? cloneElement(child, { __index: index }) : child,
-  );
+  const listRef = useRef(null);
+  const mergedRef = node => {
+    listRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
+  const [indicator, setIndicator] = useState(null);
+  const touch = useRef(null);
+  const descriptors = Children.toArray(children).map((child, index) => ({
+    child,
+    value: isValidElement(child) && child.props.value !== undefined ? child.props.value : index,
+    disabled: !!(isValidElement(child) && child.props.disabled),
+  }));
+  const activeIndex = descriptors.findIndex(item => item.value === value);
+
+  useLayoutEffect(() => {
+    const node = listRef.current;
+    if (!node) return undefined;
+    const measure = () => {
+      const active = node.querySelector('.cd-tab-active');
+      if (!active) {
+        setIndicator(null);
+        return;
+      }
+      const box = node.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      const cs = getComputedStyle(node);
+      const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+      setIndicator({ left: rect.left - box.left + node.scrollLeft - borderLeft, width: rect.width });
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [value, children]);
+
+  const selectIndex = (event, index) => {
+    const target = descriptors[index];
+    if (!target || target.disabled || target.value === value) return;
+    onChange?.(event, target.value);
+  };
+  const onTouchStart = event => {
+    if (event.touches.length !== 1) {
+      touch.current = null;
+      return;
+    }
+    const point = event.touches[0];
+    touch.current = { x: point.clientX, y: point.clientY };
+  };
+  const onTouchEnd = event => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || activeIndex === -1) return;
+    const point = event.changedTouches?.[0];
+    if (!point) return;
+    const dx = point.clientX - start.x;
+    const dy = point.clientY - start.y;
+    if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (event.cancelable) event.preventDefault();
+    selectIndex(event, activeIndex + (dx < 0 ? 1 : -1));
+  };
+
   return (
     <div
-      ref={ref}
+      ref={mergedRef}
       role="tablist"
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
       className={cx(
         'cd-tabs',
         variant === 'fullWidth' && 'cd-tabs-fullwidth',
@@ -227,11 +304,12 @@ export const Tabs = forwardRef(function Tabs(
       )}
       {...rest}
     >
-      {items.map((child, index) => {
+      {descriptors.map((item, index) => {
+        const { child, value: tabValue } = item;
         if (!isValidElement(child)) return child;
-        const tabValue = child.props.value !== undefined ? child.props.value : index;
         const active = value === tabValue;
         return cloneElement(child, {
+          __index: index,
           __selected: active,
           onClick: event => {
             child.props.onClick?.(event);
@@ -239,6 +317,13 @@ export const Tabs = forwardRef(function Tabs(
           },
         });
       })}
+      {indicator ? (
+        <span
+          className="cd-tabs-indicator"
+          aria-hidden="true"
+          style={{ width: indicator.width, transform: `translateX(${indicator.left}px)` }}
+        />
+      ) : null}
     </div>
   );
 });
@@ -289,22 +374,125 @@ export const ToggleButtonGroup = forwardRef(function ToggleButtonGroup(
   const controlled = value !== undefined;
   const [inner, setInner] = useState(() => defaultValue ?? (exclusive ? null : []));
   const current = controlled ? value : inner;
-  const toggle = (event, nextValue) => {
+  const groupRef = useRef(null);
+  const drag = useRef(null);
+  const suppressClick = useRef(false);
+  const [indicator, setIndicator] = useState(null);
+  const mergedRef = node => {
+    groupRef.current = node;
+    if (typeof ref === 'function') ref(node);
+    else if (ref) ref.current = node;
+  };
+
+  const setValue = (event, nextValue, force = false) => {
     let next;
     if (exclusive) {
       if (nextValue === null || nextValue === undefined) next = null;
+      else if (force) next = nextValue;
       else next = current === nextValue ? null : nextValue;
     } else {
       const list = Array.isArray(current) ? current : [];
-      next = list.includes(nextValue) ? list.filter(item => item !== nextValue) : [...list, nextValue];
+      if (force) next = list.includes(nextValue) ? list : [...list, nextValue];
+      else next = list.includes(nextValue) ? list.filter(item => item !== nextValue) : [...list, nextValue];
     }
     if (!controlled) setInner(next);
     onChange?.(event, next);
   };
+  const toggle = (event, nextValue) => {
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    setValue(event, nextValue, false);
+  };
+
+  useLayoutEffect(() => {
+    const node = groupRef.current;
+    if (!node) return undefined;
+    const measure = () => {
+      const active = node.querySelector('.cd-toggle-selected');
+      if (!active) {
+        setIndicator(null);
+        return;
+      }
+      const box = node.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      const cs = getComputedStyle(node);
+      const borderLeft = parseFloat(cs.borderLeftWidth) || 0;
+      const borderTop = parseFloat(cs.borderTopWidth) || 0;
+      setIndicator({
+        left: rect.left - box.left - borderLeft,
+        top: rect.top - box.top - borderTop,
+        width: rect.width,
+        height: rect.height,
+      });
+    };
+    measure();
+    const raf = requestAnimationFrame(measure);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [current, children]);
+
+  const descriptors = Children.toArray(children)
+    .filter(isValidElement)
+    .map(child => ({ value: child.props.value, disabled: !!child.props.disabled }));
+
+  const selectUnderPointer = (clientX, clientY, event) => {
+    const node = groupRef.current;
+    if (!node) return;
+    const hit = document.elementFromPoint(clientX, clientY)?.closest?.('.cd-toggle');
+    if (!hit || !node.contains(hit)) return;
+    const index = Number(hit.getAttribute('data-toggle-index'));
+    const item = Number.isInteger(index) ? descriptors[index] : null;
+    if (!item || item.disabled || item.value === undefined || item.value === current) return;
+    suppressClick.current = true;
+    window.CubeDockNative?.haptic?.();
+    setValue(event, item.value, true);
+  };
+  const onPointerDown = event => {
+    suppressClick.current = false;
+    if (disabled || !exclusive) return;
+    const hit = event.target?.closest?.('.cd-toggle');
+    if (!hit || hit.disabled) return;
+    drag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, active: false };
+  };
+  const onPointerMove = event => {
+    const session = drag.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      drag.current = null;
+      return;
+    }
+    if (!session.active) {
+      const moved = Math.hypot(event.clientX - session.startX, event.clientY - session.startY);
+      if (moved < 8) return;
+      session.active = true;
+    }
+    selectUnderPointer(event.clientX, event.clientY, event);
+  };
+  const endDrag = () => {
+    drag.current = null;
+    if (suppressClick.current) {
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 60);
+    }
+  };
+
   return (
     <div
-      ref={ref}
+      ref={mergedRef}
       role="group"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
       className={cx(
         'cd-toggle-group',
         size === 'small' && 'cd-toggle-group-size-small',
@@ -314,13 +502,28 @@ export const ToggleButtonGroup = forwardRef(function ToggleButtonGroup(
       )}
       {...rest}
     >
-      <ToggleContext.Provider value={{ current, exclusive, disabled, toggle }}>{children}</ToggleContext.Provider>
+      {indicator ? (
+        <span
+          className="cd-toggle-indicator"
+          aria-hidden="true"
+          style={{
+            width: indicator.width,
+            height: indicator.height,
+            transform: `translate(${indicator.left}px, ${indicator.top}px)`,
+          }}
+        />
+      ) : null}
+      <ToggleContext.Provider value={{ current, exclusive, disabled, toggle }}>
+        {Children.map(children, (child, index) =>
+          isValidElement(child) ? cloneElement(child, { __groupIndex: index }) : child,
+        )}
+      </ToggleContext.Provider>
     </div>
   );
 });
 
 export const ToggleButton = forwardRef(function ToggleButton(
-  { value, selected, disabled = false, onClick, sx, className, children, ...rest },
+  { value, selected, disabled = false, onClick, sx, className, children, __groupIndex, ...rest },
   ref,
 ) {
   const ctx = useContext(ToggleContext);
@@ -336,6 +539,7 @@ export const ToggleButton = forwardRef(function ToggleButton(
       type="button"
       aria-pressed={isSelected}
       disabled={isDisabled}
+      data-toggle-index={__groupIndex}
       className={cx('cd-toggle', isSelected && 'cd-toggle-selected', className, sxClass(sx))}
       onClick={event => {
         onClick?.(event);

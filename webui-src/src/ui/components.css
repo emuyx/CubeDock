@@ -1810,6 +1810,7 @@ html[data-effects='off'] .cd-appbar {
 }
 
 .cd-tabs {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: 4px;
@@ -1824,6 +1825,7 @@ html[data-effects='off'] .cd-appbar {
 
 .cd-tab {
   position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1855,24 +1857,26 @@ html[data-effects='off'] .cd-appbar {
 }
 
 .cd-tab::after {
-  content: '';
-  position: absolute;
-  right: 12px;
-  bottom: -1px;
-  left: 12px;
-  height: 3px;
-  border-radius: 3px 3px 0 0;
-  background-color: var(--cd-primary);
-  transform: scaleX(0);
-  transition: transform var(--cd-motion-base) var(--cd-ease);
+  display: none;
 }
 
 .cd-tab-active {
   color: var(--cd-primary);
 }
 
-.cd-tab-active::after {
-  transform: scaleX(1);
+.cd-tabs-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--cd-primary);
+  pointer-events: none;
+  transition:
+    transform 240ms var(--cd-ease-smooth),
+    width 240ms var(--cd-ease-smooth),
+    background-color var(--cd-motion-base) var(--cd-ease);
 }
 
 .cd-tabs-fullwidth .cd-tab {
@@ -1880,12 +1884,14 @@ html[data-effects='off'] .cd-appbar {
 }
 
 .cd-toggle-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 3px;
   border-radius: 12px;
   background-color: var(--cd-surface-2);
+  touch-action: pan-y;
 }
 
 .cd-toggle-group-fullwidth {
@@ -1894,6 +1900,8 @@ html[data-effects='off'] .cd-appbar {
 }
 
 .cd-toggle {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1925,9 +1933,23 @@ html[data-effects='off'] .cd-appbar {
 }
 
 .cd-toggle-selected {
-  background-color: var(--cd-surface);
+  background-color: transparent;
   color: var(--cd-primary);
+}
+
+.cd-toggle-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 9px;
+  background-color: var(--cd-surface);
   box-shadow: var(--cd-shadow-1);
+  pointer-events: none;
+  transition:
+    transform 240ms var(--cd-ease-smooth),
+    width 240ms var(--cd-ease-smooth),
+    height 240ms var(--cd-ease-smooth);
 }
 
 .cd-toggle-group-fullwidth .cd-toggle {
@@ -2285,8 +2307,12 @@ html[data-glass='liquid'] .cd-toggle {
 }
 
 html[data-glass='liquid'] .cd-toggle-selected {
-  background-color: var(--cd-surface);
-  box-shadow: var(--cd-shadow-1);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+html[data-glass='liquid'] .cd-toggle-indicator {
+  border-radius: 999px;
 }
 
 html[data-glass='liquid'] .cd-tabs {
@@ -2318,12 +2344,20 @@ html[data-glass='liquid'] .cd-tab::after {
 }
 
 html[data-glass='liquid'] .cd-tab-active {
-  background-color: var(--cd-surface);
-  box-shadow: var(--cd-shadow-1);
+  background-color: transparent;
 }
 
 html[data-glass='liquid'] .cd-tab-active:hover:not(:disabled) {
+  background-color: transparent;
+}
+
+html[data-glass='liquid'] .cd-tabs-indicator {
+  top: 4px;
+  bottom: 4px;
+  height: auto;
+  border-radius: 999px;
   background-color: var(--cd-surface);
+  box-shadow: var(--cd-shadow-1);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -2613,15 +2647,21 @@ html[data-glass='off'] .cd-rail-nav {
 }
 
 .cd-mobile-savebar {
-  position: sticky;
-  bottom: 12px;
-  z-index: 5;
-  margin: 4px 0 0;
+  position: fixed;
+  right: 12px;
+  bottom: calc(92px + var(--cd-inset-bottom));
+  left: 12px;
+  z-index: 1050;
+  margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--cd-border-strong);
   border-radius: 18px;
   background-color: var(--cd-glass-fallback);
   box-shadow: var(--cd-shadow-2);
+}
+
+.cd-mobile-savebar > button {
+  flex: 1 1 0;
 }
 
 @media (max-width: 599.95px) {
@@ -2670,5 +2710,95 @@ html[data-glass='liquid'] body[data-app='1'] .cd-dialog-paper:not(.cd-dialog-pap
 }
 
 body.cubedock-app .cd-mobile-savebar {
-  bottom: calc(88px + var(--cd-inset-bottom));
+  bottom: calc(92px + var(--cd-inset-bottom));
+}
+
+@media (min-width: 600px) {
+  body.cubedock-app .cd-mobile-savebar {
+    right: 16px;
+    bottom: calc(16px + var(--cd-inset-bottom));
+    left: 98px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Touch adaptation                                                     */
+/* ------------------------------------------------------------------ */
+
+.cd-swipe-area {
+  touch-action: pan-y;
+}
+
+body.cubedock-app button,
+body.cubedock-app [role='button'],
+body.cubedock-app [role='tab'],
+body.cubedock-app [role='option'],
+body.cubedock-app label,
+body.cubedock-app .cd-chip,
+body.cubedock-app .cd-card {
+  touch-action: manipulation;
+}
+
+body.cubedock-app .cd-check,
+body.cubedock-app .cd-radio {
+  width: 40px;
+  height: 40px;
+}
+
+body.cubedock-app .cd-switch {
+  width: 52px;
+  height: 44px;
+}
+
+body.cubedock-app .cd-switch-size-small {
+  width: 46px;
+  height: 40px;
+}
+
+body.cubedock-app .cd-slider-input {
+  height: 40px;
+}
+
+body.cubedock-app .cd-slider {
+  padding: 2px 0 20px;
+}
+
+body.cubedock-app .cd-chip {
+  min-height: 36px;
+}
+
+body.cubedock-app .cd-btn:active:not(:disabled),
+body.cubedock-app .cd-icon-btn:active:not(:disabled),
+body.cubedock-app .cd-toggle:active:not(:disabled),
+body.cubedock-app .cd-tab:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+body.cubedock-app .cd-mobile-account-row:active,
+body.cubedock-app .cd-list-item-button:active,
+body.cubedock-app .cd-menu-item:active,
+body.cubedock-app .cd-chip:active {
+  background-color: var(--cd-selected);
+}
+
+body.cubedock-app .cd-check-box {
+  width: 20px;
+  height: 20px;
+}
+
+body.cubedock-app .cd-radio-box {
+  width: 20px;
+  height: 20px;
+}
+
+body.cubedock-app .cd-tab {
+  touch-action: pan-y;
+}
+
+.cd-switch {
+  touch-action: pan-y;
+}
+
+.cd-switch-thumb {
+  will-change: transform;
 }

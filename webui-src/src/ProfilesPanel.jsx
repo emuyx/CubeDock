@@ -443,7 +443,12 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
 
         {profile ? (
           <Card component="form" onSubmit={save} sx={{ display: mobile && !mobileEditing ? 'none' : undefined }}>
-            <CardContent sx={{ p: { xs: 2.2, sm: 2.8 } }}>
+            <CardContent
+              sx={{
+                p: { xs: 2.2, sm: 2.8 },
+                pb: mobile ? 'calc(104px + var(--cd-inset-bottom))' : undefined,
+              }}
+            >
               <Stack spacing={2.2}>
                 {mobile && (
                   <Stack direction="row" spacing={0.4} alignItems="center" sx={{ mb: -0.8 }}>

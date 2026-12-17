@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.Html
@@ -240,6 +241,11 @@ class MainActivity : ComponentActivity() {
             <p><a style="color:#f2a7c3" href="javascript:location.reload()">重试</a></p>
             </body>"""
         webView.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+    }
+
+    internal fun isIgnoringBatteryOptimizations(): Boolean {
+        val power = getSystemService(PowerManager::class.java) ?: return false
+        return power.isIgnoringBatteryOptimizations(packageName)
     }
 
     internal fun openBatterySettings() {

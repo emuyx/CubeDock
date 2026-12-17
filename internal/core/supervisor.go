@@ -1443,6 +1443,13 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 			return host.Err()
 		case err := <-acceptErrors:
 			cancel()
+			select {
+			case <-host.Done():
+				if hostErr := host.Err(); hostErr != nil {
+					return hostErr
+				}
+			default:
+			}
 			return fmt.Errorf("WebRTC 信令断开: %w", err)
 		case <-refreshC:
 			if ctx.Err() != nil {

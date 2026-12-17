@@ -714,9 +714,60 @@ export const Switch = forwardRef(function Switch(
   ref,
 ) {
   const [isChecked, setInner] = useControllable(checked, defaultChecked);
+  const dragState = useRef(null);
+  const suppressClick = useRef(false);
+  const [dragOffset, setDragOffset] = useState(null);
+  const travel = size === 'small' ? 14 : 16;
+
+  const beginDrag = event => {
+    suppressClick.current = false;
+    if (disabled) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const start = {
+      id: event.pointerId,
+      x: event.clientX,
+      checked: isChecked,
+      moved: false,
+    };
+    dragState.current = start;
+    const move = moveEvent => {
+      const state = dragState.current;
+      if (!state || moveEvent.pointerId !== state.id) return;
+      const dx = moveEvent.clientX - state.x;
+      if (Math.abs(dx) > 5) state.moved = true;
+      if (!state.moved) return;
+      const base = state.checked ? travel : 0;
+      setDragOffset(Math.max(0, Math.min(travel, base + dx)));
+    };
+    const finish = endEvent => {
+      const state = dragState.current;
+      if (!state || endEvent.pointerId !== state.id) return;
+      dragState.current = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+      setDragOffset(null);
+      if (!state.moved) return;
+      const dx = endEvent.clientX - state.x;
+      const nextChecked = state.checked ? dx > -travel / 2 : dx > travel / 2;
+      suppressClick.current = true;
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 80);
+      if (nextChecked !== state.checked) {
+        setInner(nextChecked);
+        onChange?.({ target: { checked: nextChecked, name, value } });
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+  };
+
   return (
     <span
       ref={ref}
+      onPointerDown={beginDrag}
       className={cx(
         'cd-switch',
         isChecked && 'cd-switch-checked',
@@ -738,6 +789,13 @@ export const Switch = forwardRef(function Switch(
         disabled={disabled}
         readOnly={checked !== undefined && !onChange}
         tabIndex={tabIndex}
+        onClickCapture={event => {
+          if (suppressClick.current) {
+            suppressClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         onChange={event => {
           setInner(event.target.checked);
           onChange?.(event);
@@ -745,7 +803,10 @@ export const Switch = forwardRef(function Switch(
         {...inputProps}
       />
       <span className="cd-switch-track">
-        <span className="cd-switch-thumb" />
+        <span
+          className="cd-switch-thumb"
+          style={dragOffset !== null ? { transform: `translateX(${dragOffset}px)`, transition: 'none' } : undefined}
+        />
       </span>
     </span>
   );
