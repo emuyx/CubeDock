@@ -574,8 +574,15 @@ func TestConfigGetSetField(t *testing.T) {
 		t.Fatalf("unexpected game_type: %#v", profile)
 	}
 	run("config", "get", "profiles.default.auto_transfer")
-	if strings.TrimSpace(out.String()) != "false" {
-		t.Fatalf("unexpected auto_transfer: %q", out.String())
+	if strings.TrimSpace(out.String()) != "true" {
+		t.Fatalf("unexpected default auto_transfer: %q", out.String())
+	}
+	run("config", "set", "profiles.default.auto_transfer", "false")
+	cfg = state.configBody["config"].(map[string]any)
+	profiles = cfg["profiles"].([]any)
+	profile = profiles[0].(map[string]any)
+	if profile["auto_transfer"] != false {
+		t.Fatalf("unexpected auto_transfer: %#v", profile)
 	}
 	run("config", "set", "profiles.default.auto_transfer", "true")
 	cfg = state.configBody["config"].(map[string]any)

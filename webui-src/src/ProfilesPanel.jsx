@@ -1026,7 +1026,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                         <FormControlLabel
                           control={
                             <Switch
-                              checked={!profile.auto_transfer}
+                              checked={profile.auto_transfer === false}
                               onChange={event => updateProfile(profile.id, 'auto_transfer', !event.target.checked)}
                               disabled={profileBusy}
                             />
@@ -1034,7 +1034,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                           label="显示转服菜单"
                         />
                         <Typography variant="caption" color="text.secondary" display="block">
-                          关闭后，资源包下载完成即自动转服，不再显示按钮菜单。
+                          默认关闭：资源包完成后自动转服。开启后玩家需要在菜单里点击按钮才 Transfer。
                         </Typography>
                       </Box>
                       <Box sx={grid}>

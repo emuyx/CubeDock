@@ -58,7 +58,7 @@ func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logg
 		FormTitle:    profile.LimboFormTitle,
 		FormContent:  profile.LimboFormContent,
 		FormButton:   profile.LimboFormButton,
-		AutoTransfer: profile.AutoTransfer,
+		AutoTransfer: profile.EffectiveAutoTransfer(),
 		Logger:       slog.New(slog.NewTextHandler(emitWriter{emit: emit}, nil)),
 		Logf: func(format string, args ...any) {
 			emit(fmt.Sprintf(format, args...))

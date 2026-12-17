@@ -65,7 +65,7 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 	case "limbo_form_button":
 		return profile.LimboFormButton, nil
 	case "auto_transfer":
-		return strconv.FormatBool(profile.AutoTransfer), nil
+		return strconv.FormatBool(profile.EffectiveAutoTransfer()), nil
 	case "lobby_protocol_id":
 		return strconv.Itoa(int(profile.LobbyProtocolID)), nil
 	case "lobby_platform":
@@ -229,7 +229,7 @@ func setProfileField(profile *config.Profile, field, value string) error {
 		if err != nil {
 			return fmt.Errorf("auto_transfer: %w", err)
 		}
-		profile.AutoTransfer = parsed
+		profile.AutoTransfer = &parsed
 	case "lobby_protocol_id":
 		protocol, err := parseConfigInt(value, 1, 255)
 		if err != nil {

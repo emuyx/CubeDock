@@ -185,10 +185,10 @@ type Profile struct {
 	// 0 omits it (legacy verified shape), 1 = PC, 2 = PE. CubeDock is a PE
 	// client, so 2 is the useful value when the byte is needed.
 	LobbyPlatform uint8 `json:"lobby_platform,omitempty"`
-	// AutoTransfer skips the limbo form and sends the Transfer packet as soon
-	// as the resource pack stage completes, before the client loads chunks.
-	// Default false keeps the clickable form.
-	AutoTransfer    bool     `json:"auto_transfer,omitempty"`
+	// AutoTransfer skips the limbo form and sends the Transfer packet right
+	// after the client has spawned. Nil keeps the default (true: no form);
+	// set false to show the legacy clickable form.
+	AutoTransfer    *bool    `json:"auto_transfer,omitempty"`
 	RoomName        string   `json:"room_name"`
 	RoomGameVersion string   `json:"room_game_version"`
 	RoomPassword    string   `json:"room_password"`
@@ -236,6 +236,16 @@ func (p Profile) EffectivePlayerAuth() uint32 {
 		return 1
 	}
 	return *p.PlayerAuth
+}
+
+// EffectiveAutoTransfer returns whether the limbo form is skipped. The default
+// is true so transfer-mode players join the target server without an extra
+// click; set AutoTransfer to false to show the legacy form.
+func (p Profile) EffectiveAutoTransfer() bool {
+	if p.AutoTransfer == nil {
+		return true
+	}
+	return *p.AutoTransfer
 }
 
 // Config is the persisted non-secret configuration. Account credentials and

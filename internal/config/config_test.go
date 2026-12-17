@@ -444,3 +444,47 @@ func TestItemIDsKeep64BitPrecisionInJSON(t *testing.T) {
 		t.Fatalf("normalized item ids = %v", got)
 	}
 }
+
+func TestAutoTransferDefaultsTrue(t *testing.T) {
+	profile := DefaultProfile()
+	if !profile.EffectiveAutoTransfer() {
+		t.Fatal("default profile should auto transfer")
+	}
+	off := false
+	profile.AutoTransfer = &off
+	if profile.EffectiveAutoTransfer() {
+		t.Fatal("explicit false should show the form")
+	}
+
+	raw := []byte(`{"profiles":[{"id":"default","name":"d","connection_mode":"transfer","upstream":"127.0.0.1:19132","limbo_upstream":"127.0.0.1:19133","lobby_protocol_id":43,"room_name":"x","room_game_version":"1.21.130.0","room_password":"","min_level":0,"max_players":10,"friends_only":false,"auto_accept_friends":true,"allow_pvp":true,"retry_seconds":10}]}`)
+	cfg, _, err := Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Profiles[0].EffectiveAutoTransfer() {
+		t.Fatal("missing auto_transfer should default to auto")
+	}
+	out, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), `"auto_transfer"`) {
+		t.Fatalf("default auto_transfer should stay omitted: %s", out)
+	}
+
+	cfg.Profiles[0].AutoTransfer = &off
+	out, err = json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"auto_transfer":false`) {
+		t.Fatalf("explicit false must be preserved: %s", out)
+	}
+	loaded, _, err := Decode(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Profiles[0].EffectiveAutoTransfer() {
+		t.Fatal("explicit false lost after reload")
+	}
+}
