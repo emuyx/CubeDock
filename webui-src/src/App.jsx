@@ -31,7 +31,8 @@ export default function App() {
   const [themePref, setThemePref] = useState(() => {
     const stored = getStored('cubedock-theme', '');
     if (THEME_MODES.includes(stored)) return stored;
-    return appMode && systemPrefersLight() ? 'light' : 'dark';
+    // Default to following the system/browser appearance on both desktop and mobile.
+    return 'system';
   });
   const [glass, setGlass] = useState(() => {
     const stored = getStored('cubedock-glass', 'frosted');

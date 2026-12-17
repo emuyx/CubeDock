@@ -567,7 +567,16 @@ export default function AccountDashboard({
               </Box>
             </Stack>
             <Divider sx={{ my: 2 }} />
-            <Stack direction="row" spacing={{ xs: 2.4, sm: 4 }} flexWrap="wrap" useFlexGap rowGap={1.4}>
+            <Box
+              sx={{
+                display: 'grid',
+                gap: { xs: 1.5, sm: 2 },
+                gridTemplateColumns: {
+                  xs: 'repeat(2, minmax(0, 1fr))',
+                  sm: 'repeat(auto-fit, minmax(120px, max-content))',
+                },
+              }}
+            >
               <Metric
                 label={proxy ? '已进入服务器' : '已进入房间'}
                 value={proxy ? (room.players ?? 0) : (room.room_members ?? 0)}
@@ -595,7 +604,7 @@ export default function AccountDashboard({
                   }
                 />
               )}
-            </Stack>
+            </Box>
             {room.retry_at && (
               <Alert severity="warning" sx={{ mt: 1.6 }}>
                 房间正在等待重连（{new Date(room.retry_at).toLocaleTimeString('zh-CN', { hour12: false })}）。

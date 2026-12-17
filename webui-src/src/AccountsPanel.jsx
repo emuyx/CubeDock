@@ -8,10 +8,14 @@ import {
   CardContent,
   Chip,
   Dialog,
+  DialogActions,
   DialogContent,
   DialogTitle,
   IconButton,
   InputAdornment,
+  List,
+  ListItemButton,
+  ListItemText,
   Menu,
   MenuItem,
   Table,
@@ -29,6 +33,8 @@ import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
   Add,
+  Check,
+  ChevronRight,
   Close,
   ContentCopy,
   Dashboard,
@@ -39,6 +45,7 @@ import {
   PeopleAlt,
   Search,
   Sort,
+  Tune,
   UploadFile,
 } from './ui/index.js';
 import { api, assignProfile, removeAccount, setAccountKeepOnline } from './api.js';
@@ -68,7 +75,9 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   const notify = useToast();
   const confirm = useConfirm();
   const theme = useTheme();
-  const mobile = useMediaQuery(theme.breakpoints.down('md'));
+  const belowMd = useMediaQuery(theme.breakpoints.down('md'));
+  const belowLg = useMediaQuery(theme.breakpoints.down('lg'));
+  const mobile = appMode ? belowLg : belowMd;
   const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const [addOpen, setAddOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -82,6 +91,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('room');
   const [sortAnchor, setSortAnchor] = useState(null);
+  const [profilePicker, setProfilePicker] = useState(null);
   const accounts = status.accounts || [];
   const rooms = status.rooms || [];
   const profiles = status.config?.profiles || [];
@@ -247,26 +257,62 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
             },
           }}
         />
-        <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
-          {FILTER_OPTIONS.map(([value, label]) => (
-            <Chip
-              key={value}
-              size="small"
-              label={label}
-              clickable
-              color={filter === value ? 'primary' : 'default'}
-              variant={filter === value ? 'filled' : 'outlined'}
-              onClick={() => setFilter(value)}
-            />
-          ))}
-          <Box sx={{ flexGrow: 1 }} />
-          <Button size="small" startIcon={<Sort />} onClick={event => setSortAnchor(event.currentTarget)}>
-            {SORT_OPTIONS.find(([value]) => value === sort)?.[1] || '排序'}
-          </Button>
-          <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-            显示 {visible.length} / {accounts.length}
-          </Typography>
-        </Stack>
+        {mobile ? (
+          <Box>
+            <Stack
+              direction="row"
+              spacing={0.8}
+              sx={{
+                overflowX: 'auto',
+                pb: 0.4,
+                scrollbarWidth: 'none',
+                '&::-webkit-scrollbar': { display: 'none' },
+              }}
+            >
+              {FILTER_OPTIONS.map(([value, label]) => (
+                <Chip
+                  key={value}
+                  size="small"
+                  label={label}
+                  clickable
+                  color={filter === value ? 'primary' : 'default'}
+                  variant={filter === value ? 'filled' : 'outlined'}
+                  onClick={() => setFilter(value)}
+                  sx={{ flexShrink: 0 }}
+                />
+              ))}
+            </Stack>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 0.4 }}>
+              <Button size="small" startIcon={<Sort />} onClick={event => setSortAnchor(event.currentTarget)}>
+                {SORT_OPTIONS.find(([value]) => value === sort)?.[1] || '排序'}
+              </Button>
+              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                显示 {visible.length} / {accounts.length}
+              </Typography>
+            </Stack>
+          </Box>
+        ) : (
+          <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
+            {FILTER_OPTIONS.map(([value, label]) => (
+              <Chip
+                key={value}
+                size="small"
+                label={label}
+                clickable
+                color={filter === value ? 'primary' : 'default'}
+                variant={filter === value ? 'filled' : 'outlined'}
+                onClick={() => setFilter(value)}
+              />
+            ))}
+            <Box sx={{ flexGrow: 1 }} />
+            <Button size="small" startIcon={<Sort />} onClick={event => setSortAnchor(event.currentTarget)}>
+              {SORT_OPTIONS.find(([value]) => value === sort)?.[1] || '排序'}
+            </Button>
+            <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+              显示 {visible.length} / {accounts.length}
+            </Typography>
+          </Stack>
+        )}
         <Menu anchorEl={sortAnchor} open={!!sortAnchor} onClose={() => setSortAnchor(null)}>
           {SORT_OPTIONS.map(([value, label]) => (
             <MenuItem
@@ -286,9 +332,16 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
       {running && <Alert severity="info">房间运行中，停止后才能添加或移除账号。</Alert>}
 
       {mobile ? (
-        <Stack spacing={1.5}>
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 1.5,
+            gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+            alignItems: 'start',
+          }}
+        >
           {visible.length === 0 && (
-            <Card variant="outlined">
+            <Card variant="outlined" sx={{ borderRadius: '18px', gridColumn: '1 / -1' }}>
               <CardContent sx={{ py: 5, textAlign: 'center' }}>
                 <Typography color="text.secondary">
                   {accounts.length ? '没有匹配的账号，请调整搜索或筛选条件。' : '还没有网易账号，请先登录一个账号。'}
@@ -300,89 +353,103 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
             const room = rooms[account.index];
             const phase = room?.phase || 'stopped';
             const sessionExpired = account.expires_at && new Date(account.expires_at) < new Date();
+            const profile = profileOf(account);
             return (
-              <Card key={account.index} variant="outlined">
-                <CardContent sx={{ p: 1.6, '&:last-child': { pb: 1.6 } }}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
-                    <Stack
-                      direction="row"
-                      spacing={1.1}
-                      alignItems="center"
-                      sx={{ minWidth: 0, flexGrow: 1, cursor: 'pointer' }}
-                      onClick={() => onOpenDashboard?.(account.index)}
-                    >
-                      <AccountAvatar account={account} size={38} />
-                      <Box sx={{ minWidth: 0 }}>
-                        <Typography variant="caption" color="text.secondary">
+              <Card key={account.index} variant="outlined" sx={{ borderRadius: '18px' }}>
+                <CardContent sx={{ p: 1.7, '&:last-child': { pb: 1.7 } }}>
+                  <Stack
+                    direction="row"
+                    spacing={1.2}
+                    alignItems="center"
+                    onClick={() => onOpenDashboard?.(account.index)}
+                    sx={{ cursor: 'pointer' }}
+                  >
+                    <AccountAvatar account={account} size={42} />
+                    <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+                      <Typography fontWeight={750} noWrap>
+                        {account.name || account.email || account.label || '未命名'}
+                      </Typography>
+                      <Stack direction="row" spacing={0.7} alignItems="center" sx={{ mt: 0.2 }}>
+                        <PhaseDot phase={phase} />
+                        <Typography variant="caption" color="text.secondary" noWrap>
                           房间 {account.index + 1}
                         </Typography>
-                        <Typography fontWeight={750} noWrap>
-                          {account.name || account.email || account.label || '未命名'}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                    <PhaseDot phase={phase} sx={{ mt: 0.3 }} />
+                      </Stack>
+                    </Box>
+                    <ChevronRight sx={{ color: 'text.disabled' }} />
                   </Stack>
 
-                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.7 }}>
-                    <Typography variant="caption" fontFamily="ui-monospace, monospace">
-                      {room?.room_id || '未开房'}
-                    </Typography>
+                  <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
                     {room?.room_id ? (
-                      <IconButton
-                        size="small"
-                        aria-label="复制房间号"
-                        onClick={() => copyRoom(room.room_id)}
-                        sx={{ p: 0.3 }}
-                      >
-                        <ContentCopy sx={{ fontSize: 14 }} />
-                      </IconButton>
-                    ) : null}
-                    <Box sx={{ flexGrow: 1 }} />
+                      <Stack direction="row" spacing={0.2} alignItems="center">
+                        <Typography variant="caption" fontFamily="ui-monospace, monospace">
+                          {room.room_id}
+                        </Typography>
+                        <IconButton
+                          size="small"
+                          aria-label="复制房间号"
+                          onClick={() => copyRoom(room.room_id)}
+                          sx={{ p: 0.25 }}
+                        >
+                          <ContentCopy sx={{ fontSize: 14 }} />
+                        </IconButton>
+                      </Stack>
+                    ) : (
+                      <Typography variant="caption" color="text.secondary">
+                        未开房
+                      </Typography>
+                    )}
                     <Typography variant="caption" color="text.secondary">
                       {isProxy(account) ? `${room?.players ?? 0} 人` : '人数不可见'}
                     </Typography>
+                    <Chip size="small" variant="outlined" label={profile?.name || '默认配置'} />
+                    {needsName(account) && <Chip size="small" color="warning" label="需要起名" />}
+                    {sessionExpired && <Chip size="small" color="error" label="登录已过期" />}
                   </Stack>
 
-                  <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ mt: 0.5 }}>
-                    {profileOf(account)?.name || '默认配置'} ·{' '}
-                    {profileOf(account)?.connection_mode === 'transfer' ? '转服' : '代理'} · {authLabelOf(account)}
-                    {needsName(account) ? ' · 需要起名' : ''}
-                    {sessionExpired ? ' · 登录已过期' : ''}
+                  <Typography variant="caption" color="text.secondary" display="block" noWrap sx={{ mt: 0.7 }}>
+                    {profile?.connection_mode === 'transfer' ? '转服' : '代理'} · {authLabelOf(account)}
                   </Typography>
 
-                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 1 }}>
-                    <TextField
-                      select
+                  <Stack direction="row" spacing={0.8} alignItems="center" sx={{ mt: 1.4 }}>
+                    <Button
                       size="small"
-                      label="配置方案"
-                      value={profileIDOf(account)}
-                      onChange={event => assign(account, event.target.value)}
-                      disabled={running || busy}
-                      sx={{ flexGrow: 1, minWidth: 0 }}
+                      variant="contained"
+                      startIcon={<Dashboard />}
+                      onClick={() => onOpenDashboard?.(account.index)}
+                      sx={{ flexGrow: 1 }}
                     >
-                      {profiles.map(profile => (
-                        <MenuItem key={profile.id} value={profile.id}>
-                          {profile.name}
-                        </MenuItem>
-                      ))}
-                    </TextField>
-                    <IconButton size="small" aria-label="打开仪表盘" onClick={() => onOpenDashboard?.(account.index)}>
-                      <Dashboard fontSize="small" />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      aria-label="更多操作"
-                      onClick={event => setMenu({ anchor: event.currentTarget, index: account.index })}
-                    >
-                      <MoreVert fontSize="small" />
-                    </IconButton>
+                      打开仪表盘
+                    </Button>
+                    <Tooltip title="切换配置方案">
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label="切换配置方案"
+                          disabled={running || busy}
+                          onClick={() => setProfilePicker(account.index)}
+                        >
+                          <Tune fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                    <Tooltip title="更多操作">
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label="更多操作"
+                          onClick={event => setMenu({ anchor: event.currentTarget, index: account.index })}
+                        >
+                          <MoreVert fontSize="small" />
+                        </IconButton>
+                      </span>
+                    </Tooltip>
                   </Stack>
                 </CardContent>
               </Card>
             );
           })}
-        </Stack>
+        </Box>
       ) : (
         <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 2 }}>
           <Table size="small">
@@ -609,6 +676,41 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
           </Table>
         </TableContainer>
       )}
+
+      <Dialog open={profilePicker !== null} onClose={() => setProfilePicker(null)} fullWidth maxWidth="xs">
+        <DialogTitle>切换配置方案</DialogTitle>
+        <DialogContent>
+          <List disablePadding>
+            {profiles.map(profile => {
+              const account = profilePicker !== null ? accounts[profilePicker] : null;
+              const active = !!account && profileIDOf(account) === profile.id;
+              return (
+                <ListItemButton
+                  key={profile.id}
+                  selected={active}
+                  disabled={busy || running}
+                  onClick={() => {
+                    if (!account) return;
+                    setProfilePicker(null);
+                    if (!active) assign(account, profile.id);
+                  }}
+                  sx={{ borderRadius: '14px', mb: 0.5, px: 1.2 }}
+                >
+                  <ListItemText
+                    primary={profile.name}
+                    secondary={`${profile.connection_mode === 'transfer' ? '转服' : '代理'} · ${profile.upstream || '未填写服务器'}`}
+                    slotProps={{ primary: { fontWeight: 700 } }}
+                  />
+                  {active && <Check fontSize="small" color="primary" />}
+                </ListItemButton>
+              );
+            })}
+          </List>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setProfilePicker(null)}>取消</Button>
+        </DialogActions>
+      </Dialog>
 
       <Menu
         anchorEl={menu?.anchor || null}

@@ -24,6 +24,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
+  useMediaQuery,
 } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
@@ -31,7 +32,9 @@ import NumericField from './NumericField.jsx';
 import RoomComponentsField from './RoomComponentsField.jsx';
 import {
   Add,
+  ArrowBack,
   Casino,
+  ChevronRight,
   CloudDownload,
   ContentCopy,
   DeleteOutlined,
@@ -67,6 +70,9 @@ const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1
 
 export default function ProfilesPanel({ status, active, onOpenComponentCenter }) {
   const appMode = isAppMode();
+  const narrow = useMediaQuery(theme => theme.breakpoints.down('md'));
+  const mobile = appMode && narrow;
+  const splitTablet = appMode && !narrow;
   const notify = useToast();
   const confirm = useConfirm();
   const {
@@ -87,6 +93,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
   const accounts = status.accounts || [];
   const [selectedId, setSelectedId] = useState(null);
   const [tab, setTab] = useState(0);
+  const [mobileEditing, setMobileEditing] = useState(false);
   const [packs, setPacks] = useState(null);
   const [packsBusy, setPacksBusy] = useState(false);
   const [packsRefreshing, setPacksRefreshing] = useState(false);
@@ -101,6 +108,16 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
       setSelectedId(profiles[0].id);
     }
   }, [profiles, selectedId]);
+
+  useEffect(() => {
+    if (!active) setMobileEditing(false);
+  }, [active]);
+
+  const openProfile = id => {
+    setSelectedId(id);
+    setTab(0);
+    setMobileEditing(true);
+  };
 
   const profile = profiles.find(item => item.id === selectedId) || profiles[0] || null;
   const profileId = profile?.id || '';
@@ -203,6 +220,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
     const next = addProfile();
     if (next) setSelectedId(next.id);
     setTab(0);
+    if (mobile) setMobileEditing(true);
   };
 
   const duplicate = () => {
@@ -253,59 +271,61 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
   return (
     <Stack spacing={2.4}>
       <Box>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          spacing={1.5}
-          justifyContent="space-between"
-          alignItems={{ xs: 'stretch', sm: 'center' }}
-        >
-          {!appMode && (
-            <Box>
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Tune color="primary" />
-                <Typography variant="h5">配置方案</Typography>
-              </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
-                {profiles.length} 个方案 · 每个网易账号选择一个，同一方案可被多个账号共享。
-              </Typography>
-            </Box>
-          )}
+        {!mobile && (
           <Stack
-            direction="row"
-            spacing={1}
-            alignItems="center"
-            justifyContent={{ xs: 'space-between', sm: 'flex-end' }}
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'center' }}
           >
-            <Button
-              variant="contained"
-              startIcon={<Add />}
-              onClick={add}
-              disabled={profiles.length >= 32}
-              sx={{ whiteSpace: 'nowrap', flexGrow: { xs: 1, sm: 0 } }}
+            {!appMode && (
+              <Box>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <Tune color="primary" />
+                  <Typography variant="h5">配置方案</Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
+                  {profiles.length} 个方案 · 每个网易账号选择一个，同一方案可被多个账号共享。
+                </Typography>
+              </Box>
+            )}
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              justifyContent={{ xs: 'space-between', sm: 'flex-end' }}
             >
-              添加方案
-            </Button>
-            <Tooltip title="复制当前方案">
-              <span>
-                <IconButton onClick={duplicate} disabled={!profile} aria-label="复制当前方案">
-                  <ContentCopy />
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Tooltip title="删除当前方案">
-              <span>
-                <IconButton
-                  color="error"
-                  onClick={remove}
-                  aria-label="删除当前方案"
-                  disabled={!profile || profileBusy || profiles.length <= 1 || selectedAccounts > 0}
-                >
-                  <DeleteOutlined />
-                </IconButton>
-              </span>
-            </Tooltip>
+              <Button
+                variant="contained"
+                startIcon={<Add />}
+                onClick={add}
+                disabled={profiles.length >= 32}
+                sx={{ whiteSpace: 'nowrap', flexGrow: { xs: 1, sm: 0 } }}
+              >
+                添加方案
+              </Button>
+              <Tooltip title="复制当前方案">
+                <span>
+                  <IconButton onClick={duplicate} disabled={!profile} aria-label="复制当前方案">
+                    <ContentCopy />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Tooltip title="删除当前方案">
+                <span>
+                  <IconButton
+                    color="error"
+                    onClick={remove}
+                    aria-label="删除当前方案"
+                    disabled={!profile || profileBusy || profiles.length <= 1 || selectedAccounts > 0}
+                  >
+                    <DeleteOutlined />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            </Stack>
           </Stack>
-        </Stack>
+        )}
         {profileBusy && (
           <Alert severity="info" sx={{ mt: 1.6 }}>
             该方案有房间正在运行，当前方案暂不可修改；其他未运行的方案仍可编辑。
@@ -339,37 +359,78 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
       <Box
         sx={{
           display: 'grid',
-          gap: { xs: 2, lg: 3 },
-          gridTemplateColumns: { xs: '1fr', lg: '260px minmax(0, 1fr)' },
+          gap: mobile ? 1.5 : splitTablet ? 2 : { xs: 2, lg: 3 },
+          gridTemplateColumns: mobile
+            ? '1fr'
+            : splitTablet
+              ? '220px minmax(0, 1fr)'
+              : { xs: '1fr', lg: '260px minmax(0, 1fr)' },
         }}
       >
         <Box
           sx={{
+            display: mobile && mobileEditing ? 'none' : 'block',
             alignSelf: 'start',
-            pr: { lg: 2 },
-            borderRight: { lg: 1 },
-            borderColor: { lg: 'divider' },
+            pr: splitTablet ? 2 : { lg: 2 },
+            borderRight: splitTablet ? 1 : { lg: 1 },
+            borderColor: 'divider',
           }}
         >
-          <Typography variant="overline" color="text.secondary" fontWeight={800} sx={{ px: 1 }}>
-            方案列表
-          </Typography>
-          <List disablePadding sx={{ mt: 0.3 }}>
+          {mobile && (
+            <Stack spacing={1} sx={{ mb: 1.6 }}>
+              <Button
+                variant="contained"
+                size="large"
+                fullWidth
+                startIcon={<Add />}
+                onClick={add}
+                disabled={profiles.length >= 32}
+              >
+                添加方案
+              </Button>
+              <Typography variant="caption" color="text.secondary">
+                {profiles.length} 个方案 · 每个账号选择一个，同一方案可被多个账号共享。
+              </Typography>
+            </Stack>
+          )}
+          {!mobile && (
+            <Typography variant="overline" color="text.secondary" fontWeight={800} sx={{ px: 1 }}>
+              方案列表
+            </Typography>
+          )}
+          <List disablePadding sx={{ mt: mobile ? 0 : 0.3 }}>
             {profiles.map(item => (
               <ListItemButton
                 key={item.id}
                 selected={item.id === profileId}
                 onClick={() => {
+                  if (mobile) {
+                    openProfile(item.id);
+                    return;
+                  }
                   setSelectedId(item.id);
                   setTab(0);
                 }}
-                sx={{ borderRadius: 2, mb: 0.5, px: 1.2 }}
+                sx={
+                  mobile
+                    ? {
+                        borderRadius: '18px',
+                        mb: 1,
+                        px: 1.6,
+                        py: 1.2,
+                        border: 1,
+                        borderColor: 'divider',
+                        bgcolor: 'background.paper',
+                      }
+                    : { borderRadius: 2, mb: 0.5, px: 1.2 }
+                }
               >
                 <ListItemText
                   primary={item.name}
                   secondary={`${item.connection_mode === 'transfer' ? '转服' : '代理'} · ${assignedCount(item.id)} 个账号`}
                   slotProps={{ primary: { fontWeight: 750 } }}
                 />
+                {mobile && <ChevronRight sx={{ color: 'text.disabled' }} />}
               </ListItemButton>
             ))}
           </List>
@@ -381,10 +442,31 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
         </Box>
 
         {profile ? (
-          <Card component="form" onSubmit={save}>
+          <Card component="form" onSubmit={save} sx={{ display: mobile && !mobileEditing ? 'none' : undefined }}>
             <CardContent sx={{ p: { xs: 2.2, sm: 2.8 } }}>
               <Stack spacing={2.2}>
-                <Box sx={{ minWidth: 0 }}>
+                {mobile && (
+                  <Stack direction="row" spacing={0.4} alignItems="center" sx={{ mb: -0.8 }}>
+                    <IconButton aria-label="返回方案列表" edge="start" onClick={() => setMobileEditing(false)}>
+                      <ArrowBack />
+                    </IconButton>
+                    <Typography variant="subtitle1" fontWeight={800} noWrap sx={{ flexGrow: 1, minWidth: 0 }}>
+                      {profile.name}
+                    </Typography>
+                    <IconButton aria-label="复制当前方案" onClick={duplicate} disabled={!profile}>
+                      <ContentCopy fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      aria-label="删除当前方案"
+                      color="error"
+                      onClick={remove}
+                      disabled={!profile || profileBusy || profiles.length <= 1 || selectedAccounts > 0}
+                    >
+                      <DeleteOutlined fontSize="small" />
+                    </IconButton>
+                  </Stack>
+                )}
+                <Box sx={{ minWidth: 0, display: mobile ? 'none' : undefined }}>
                   <Typography variant="h6" noWrap>
                     {profile.name}
                   </Typography>
@@ -1073,7 +1155,13 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                     <Alert severity="info">提示页面只在中转房间使用。代理模式不需要配置。</Alert>
                   ))}
 
-                <Stack direction="row" justifyContent="flex-end" spacing={1}>
+                <Stack
+                  direction="row"
+                  justifyContent="flex-end"
+                  spacing={1}
+                  className={mobile ? 'cd-mobile-savebar' : undefined}
+                  sx={mobile ? { justifyContent: 'stretch' } : undefined}
+                >
                   {dirty && (
                     <Button type="button" color="inherit" onClick={discard} disabled={busy}>
                       取消修改

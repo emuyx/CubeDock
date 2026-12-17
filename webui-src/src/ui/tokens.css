@@ -524,6 +524,24 @@ body.cubedock-app [role='tab'] {
   }
 }
 
+@keyframes cdSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdSheetOut {
+  to {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
 @keyframes cdTooltipIn {
   from {
     opacity: 0;

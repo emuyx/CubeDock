@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createAppTheme } from './theme.js';
 
 const ThemeContext = createContext(createAppTheme('dark', false));
@@ -15,7 +15,7 @@ export function ThemeProvider({
 }) {
   const theme = useMemo(() => createAppTheme(mode, appMode), [mode, appMode]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const html = document.documentElement;
     html.dataset.theme = mode;
     html.dataset.glass = glass;

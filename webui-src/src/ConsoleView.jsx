@@ -47,6 +47,7 @@ import DiagnosticsPanel from './DiagnosticsPanel.jsx';
 import FaqPanel from './FaqPanel.jsx';
 import LogsPanel from './LogsPanel.jsx';
 import Overview from './Overview.jsx';
+import MobileHome from './MobileHome.jsx';
 import ProfilesPanel from './ProfilesPanel.jsx';
 import ComponentCenterPage from './ComponentCenterPage.jsx';
 import SettingsForm from './SettingsForm.jsx';
@@ -651,12 +652,21 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 ) : (
                   <Stack spacing={2.6} data-testid="page-content" className={motionClass}>
                     <Box hidden={page !== 'home'}>
-                      <Overview
-                        status={status}
-                        onChanged={refresh}
-                        onOpenSetup={openSetup}
-                        onOpenAccount={openAccount}
-                      />
+                      {appMode ? (
+                        <MobileHome
+                          status={status}
+                          onChanged={refresh}
+                          onOpenSetup={openSetup}
+                          onOpenAccount={openAccount}
+                        />
+                      ) : (
+                        <Overview
+                          status={status}
+                          onChanged={refresh}
+                          onOpenSetup={openSetup}
+                          onOpenAccount={openAccount}
+                        />
+                      )}
                     </Box>
                     <Box hidden={page !== 'accounts'}>
                       <AccountsPanel

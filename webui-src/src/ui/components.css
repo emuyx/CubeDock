@@ -2374,7 +2374,7 @@ body.cubedock-app .cd-icon-btn-size-small {
 }
 
 body.cubedock-app .cd-card {
-  border-radius: 12px;
+  border-radius: 18px;
 }
 
 body.cubedock-app .cd-card-content {
@@ -2551,4 +2551,124 @@ html[data-glass='off'] .cd-rail-nav {
   backdrop-filter: none;
   border-color: var(--cd-divider);
   box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mobile app redesign: native rows, phone bottom sheets, tablet grids */
+/* ------------------------------------------------------------------ */
+
+.cd-mobile-account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 0;
+  border-top: 1px solid var(--cd-divider);
+  background: transparent;
+  color: var(--cd-text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--cd-motion-fast) var(--cd-ease);
+}
+
+.cd-mobile-account-row:first-child {
+  border-top: 0 !important;
+}
+
+.cd-mobile-account-row:hover,
+.cd-mobile-account-row:active {
+  background-color: var(--cd-hover);
+}
+
+.cd-mobile-account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cd-mobile-account-name {
+  overflow: hidden;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cd-mobile-account-sub {
+  color: var(--cd-text-2);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.cd-mobile-account-chevron {
+  flex-shrink: 0;
+  color: var(--cd-text-3);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.cd-mobile-savebar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--cd-border-strong);
+  border-radius: 18px;
+  background-color: var(--cd-glass-fallback);
+  box-shadow: var(--cd-shadow-2);
+}
+
+@media (max-width: 599.95px) {
+  body[data-app='1'] .cd-modal-root {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  body[data-app='1'] .cd-dialog-paper:not(.cd-dialog-paper-fullscreen) {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 26px 26px 0 0;
+    animation: cdSheetIn 320ms var(--cd-ease-smooth);
+  }
+
+  body[data-app='1'] .cd-dialog-paper:not(.cd-dialog-paper-fullscreen)::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    z-index: 3;
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--cd-border-strong);
+    opacity: 0.75;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  body[data-app='1'] .cd-dialog-title {
+    padding-top: 28px;
+  }
+
+  body[data-app='1'] .cd-modal-root-closing .cd-dialog-paper:not(.cd-dialog-paper-fullscreen) {
+    animation: cdSheetOut 200ms var(--cd-ease) forwards;
+  }
+}
+
+html[data-glass='liquid'] body[data-app='1'] .cd-dialog-paper:not(.cd-dialog-paper-fullscreen) {
+  border-radius: 30px 30px 0 0;
+}
+
+body.cubedock-app .cd-mobile-savebar {
+  bottom: calc(88px + var(--cd-inset-bottom));
 }
