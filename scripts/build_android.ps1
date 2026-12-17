@@ -15,7 +15,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'frontend build failed' }
 
     $go = Get-Command go -ErrorAction SilentlyContinue
-    if (-not $go) { throw 'go not found; install Go 1.27.4' }
+    if (-not $go) { throw 'go not found; install Go 1.27.5' }
 
     $gomobile = Get-Command gomobile -ErrorAction SilentlyContinue
     if (-not $gomobile) {

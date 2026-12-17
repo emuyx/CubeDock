@@ -157,7 +157,7 @@
           </p>
           <ul>
             <li><strong>代理模式（推荐）</strong>：玩家流量经 CubeDock 中继到网易 RakNet v8 上游。</li>
-            <li><strong>转服模式</strong>：玩家先进入本地 limbo 虚空世界，预加载资源包并显示表单，再直连目标服务器。</li>
+            <li><strong>转服模式</strong>：玩家先进入本地 limbo 虚空世界，预加载资源包后默认自动转服（也可选择显示表单），再直连目标服务器。</li>
           </ul>
           <p>
             `main` 开发版提供非交互式 CLI；旧版终端 TUI 已在 v0.5.x 移除。
@@ -189,7 +189,7 @@
               <tr><td>上游服务器</td><td>必须原生支持网易 RakNet v8；标准 BDS 不能直接使用</td></tr>
               <tr><td>转服模式</td><td>客户端能直连目标服务器；资源包需与 limbo 预加载一致，且未加密、静态</td></tr>
               <tr><td>运行平台</td><td>Windows 10/11 / Linux / macOS / Android（桌面 x64/ARM64；Android arm64/x86_64）</td></tr>
-              <tr><td>从源码构建</td><td>Go 1.27.4 与 Node.js 24；Android 另需 JDK 21、Android SDK/NDK（27.2.12479018）、gomobile、Gradle 8.12</td></tr>
+              <tr><td>从源码构建</td><td>Go 1.27.5 与 Node.js 24；Android 另需 JDK 21、Android SDK/NDK（27.2.12479018）、gomobile、Gradle 8.12</td></tr>
             </tbody>
           </table>
           <div class="doc-callout doc-warn">
@@ -686,7 +686,7 @@ cubedock backup</code></pre>
               <tr><td>网易手游会话导入（PE/资料）</td><td>✅ 真实抓包 + 本地端到端探针；同一 sauth 链路已真机开房/进服</td></tr>
               <tr><td>网易手游邮箱/密码直登</td><td>✅ 真机验证：登录 / 开房 / 进服</td></tr>
               <tr><td>4399 手游 OAuth 直登（4399com/ad）</td><td>✅ 真机验证：登录 / PE / 开房 / 进服；多账户并发测试通过（含真实验证码，保持 45s）</td></tr>
-              <tr><td><code>govulncheck</code>（root / limbo）</td><td>✅ 0 个可达漏洞（Go 1.27.4）</td></tr>
+              <tr><td><code>govulncheck</code>（root / limbo）</td><td>✅ 0 个可达漏洞（Go 1.27.5）</td></tr>
               <tr><td><code>npm audit</code></td><td>✅ 0 vulnerabilities</td></tr>
               <tr><td>重复测试 / 跨平台构建</td><td>✅ 3× 全量测试 / 6 平台构建</td></tr>
               <tr><td>加密 / 动态资源包</td><td>🚧 未支持</td></tr>
@@ -711,7 +711,7 @@ cubedock backup</code></pre>
             不能只改常量。
           </p>
           <div class="doc-callout doc-note">
-            <strong>安全与稳定性：</strong>当前工具链为 Go 1.27.4；root 与 limbo 的
+            <strong>安全与稳定性：</strong>当前工具链为 Go 1.27.5；root 与 limbo 的
             <code>govulncheck</code> 均为 0 个可达漏洞，<code>npm audit</code> 为 0。
             运行时冒烟覆盖了未认证访问拒绝、管理员初始化仅 loopback、Host/Origin 校验、
             CSP/X-Frame-Options 和敏感日志检查。

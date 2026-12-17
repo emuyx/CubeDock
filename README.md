@@ -4,7 +4,7 @@
   <a href="https://github.com/emuyx/CubeDock/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/emuyx/CubeDock?color=f2a0bc&label=release"></a>
   <a href="https://github.com/emuyx/CubeDock/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/emuyx/CubeDock/total?color=f2a0bc&label=downloads"></a>
   <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/emuyx/CubeDock/release.yml?branch=main&label=build"></a>
-  <img alt="Go" src="https://img.shields.io/badge/Go-1.27.4-8fe3d2?logo=go&logoColor=white">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.27.5-8fe3d2?logo=go&logoColor=white">
   <img alt="MIT" src="https://img.shields.io/badge/license-MIT-f2a0bc">
   <a href="https://emuyx.github.io/CubeDock/"><img alt="Pages" src="https://img.shields.io/badge/docs-GitHub%20Pages-8fe3d2"></a>
 </p>
@@ -93,7 +93,7 @@ Android（需要 JDK 21、Android SDK/NDK、gomobile）：
 .\scripts\build_android.ps1 -Release
 ```
 
-需要 Go 1.27.4（`go.mod` 工具链）和 Node.js 24。常用检查：
+需要 Go 1.27.5（`go.mod` 工具链）和 Node.js 24。常用检查：
 
 ```bash
 go test ./...

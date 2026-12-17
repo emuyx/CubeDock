@@ -2,4 +2,4 @@
 // from walking node_modules when the repository root runs ./...
 module github.com/emuyx/cubedock/webui-src
 
-go 1.27.4
+go 1.27.5

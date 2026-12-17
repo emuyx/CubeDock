@@ -106,7 +106,7 @@ jobs:
           path: internal/webui/dist
       - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: |
             go.sum
             limbo/go.sum
@@ -285,6 +285,30 @@ jobs:
             exit 1
           fi
 
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: |
+            go.sum
+            limbo/go.sum
+            vendor-src/nemc-tan-lobby-solver/go.sum
+      - name: Install govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Scan root module
+        run: govulncheck ./...
+      - name: Scan limbo module
+        working-directory: limbo
+        run: govulncheck ./...
+
   test:
     needs: [prepare, webui]
     strategy:
@@ -303,7 +327,7 @@ jobs:
           path: internal/webui/dist
       - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: |
             go.sum
             limbo/go.sum
@@ -356,7 +380,7 @@ jobs:
           path: internal/webui/dist
       - uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version: '1.27.4'
+          go-version: '1.27.5'
           cache-dependency-path: |
             go.sum
             limbo/go.sum
@@ -394,7 +418,7 @@ jobs:
           retention-days: 7
 
   release:
-    needs: [prepare, privacy, test, build, android]
+    needs: [prepare, privacy, security, test, build, android]
     if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
