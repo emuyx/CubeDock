@@ -12,7 +12,7 @@
 把网易版 Minecraft 的「本地联机」房间，接到你自己的 Bedrock 服务器上。
 下载、打开、按向导点几下，就能开房啦 (｡•ᴗ•｡)
 
-[项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [界面演示](https://emuyx.github.io/CubeDock/demo.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
+[项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
 
 > 当前稳定版是 **v0.5.7**，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
 > `main` 是开发版 **v0.6.2-dev**，包含尚未正式发布的新改动，偶尔也可能不太稳定。
@@ -109,7 +109,7 @@ npm --prefix webui-src run test:e2e
 npm --prefix webui-src run build
 ```
 
-Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.html` 是使用文档，`demo.html` 是控制台演示。想提前试新代码可以看 GitHub Actions 的测试版构建，但那边不保证稳定。
+Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.html` 是使用文档。想提前试新代码可以看 GitHub Actions 的测试版构建，但那边不保证稳定。
 
 ## 当前状态
 
@@ -127,7 +127,7 @@ Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.h
 | 诊断包导出 / 日志轮转 | ✅ 本地测试（`main`，v0.6.0-dev） |
 | 平台 | ✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名 APK/AAB 随 v0.5.7 提供） |
 | 命令行 | ✅ `main` 提供非交互式 CLI；旧版 TUI 已移除 |
-| 房间玩家区分 / 自动刷新 / 头像 / 二维码 / 保活 / 本地密码 | ✅ 本地测试与 demo 验证 |
+| 房间玩家区分 / 自动刷新 / 头像 / 二维码 / 保活 / 本地密码 | ✅ 本地测试与 WebUI 自动化测试 |
 | 加密 / 动态资源包 | 🚧 暂不支持 |
 | Linux WSL2（test/vet/race/构建/运行时冒烟） | ✅ 通过 |
 | macOS 实机 | ⏳ 仅交叉编译/vet |

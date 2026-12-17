@@ -7,7 +7,7 @@
 cd webui-src
 npm install
 npm run build
-npm run build:demo   # 生成 site/demo-app/（GitHub Pages 交互演示）
+npm run build:demo   # 本地测试用 demo 包，输出到 build/demo（不发布）
 
 # 工程检查（CI 也执行）
 npm run lint           # ESLint（src/）
@@ -53,7 +53,8 @@ npm run dev
 - 诊断页只读检查服务器、中转房间、资源包、账号、占用和本地环境，可复制/下载脱敏报告；
   房间停止时不会误报“中转房间不可达”；
 - 账号登录支持互通版邮箱、网易手游、4399 手游邮箱/密码，以及 sauth/会话导入；
-- 公开演示使用同一套 React + MUI 组件，配 `src/demoApi.js` 的内存模拟 API，不再维护单独的静态空壳页面。
+- Playwright 测试复用 `demo.html` + `src/demoApi.js` 的内存模拟 API，不连接真实服务；
+  公开站点不再提供 demo 页面，`build:demo` 仅输出到忽略目录 `build/demo`。
 
 安全约束：
 
