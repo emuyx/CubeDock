@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
+import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from './ui/index.js';
 import NameAccountForm from './NameAccountForm.jsx';
 
 export default function NameAccountDialog({

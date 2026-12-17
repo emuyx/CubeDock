@@ -1,9 +1,9 @@
 import React from 'react';
 import { isAppMode } from './appMode.js';
-import { Accordion, AccordionDetails, AccordionSummary, Box, Card, CardContent, Chip } from '@mui/material';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Card, CardContent, Chip } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { ExpandMore, Help } from '@mui/icons-material';
+import { ExpandMore, Help } from './ui/index.js';
 
 const text = children => <Typography variant="body2">{children}</Typography>;
 

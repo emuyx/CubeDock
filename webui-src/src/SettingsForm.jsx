@@ -12,15 +12,16 @@ import {
   Tab,
   Tabs,
   TextField,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Download, Save, UploadFile } from '@mui/icons-material';
+import { Download, Save, UploadFile } from './ui/index.js';
 import { getBackup, restoreConfig } from './api.js';
 import { useConfigForm } from './configForm.jsx';
 import { downloadText, timestamp } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
 import { FieldHint } from './HelpTip.jsx';
+import { AppearanceSettings } from './AppearanceSettings.jsx';
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
@@ -113,6 +114,7 @@ export default function SettingsForm({ status, onChanged }) {
 
         <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" allowScrollButtonsMobile>
           <Tab label="常规" />
+          <Tab label="外观" />
           <Tab label="备份" />
         </Tabs>
         <Divider />
@@ -224,7 +226,9 @@ export default function SettingsForm({ status, onChanged }) {
           </Stack>
         )}
 
-        {tab === 1 && (
+        {tab === 1 && <AppearanceSettings />}
+
+        {tab === 2 && (
           <Stack spacing={2}>
             <Box>
               <Typography variant="h6">配置备份与恢复</Typography>

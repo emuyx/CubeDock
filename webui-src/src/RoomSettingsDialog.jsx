@@ -16,8 +16,8 @@ import {
   TextField,
   Tooltip,
   Typography,
-} from '@mui/material';
-import { Casino } from '@mui/icons-material';
+} from './ui/index.js';
+import { Casino } from './ui/index.js';
 import Stack from './Stack.jsx';
 import { updateRoomSettings } from './api.js';
 import { MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';

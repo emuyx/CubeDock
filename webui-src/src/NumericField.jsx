@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { TextField } from '@mui/material';
+import { TextField } from './ui/index.js';
 
 // NumericField keeps the raw text while editing so clearing the last digit does
 // not immediately snap back to a parsed value, and only writes finite numbers

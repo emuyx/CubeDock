@@ -17,7 +17,7 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-} from '@mui/material';
+} from './ui/index.js';
 import Stack from './Stack.jsx';
 import Typography from './Typography.jsx';
 import ComponentCard from './ComponentCard.jsx';
@@ -42,7 +42,7 @@ const CARD_GRID = {
   maxWidth: 760,
   alignItems: 'start',
 };
-const TYPE_TOGGLE_SX = { '& .MuiToggleButtonGroup-grouped': { borderRadius: 0 } };
+const TYPE_TOGGLE_SX = { '& .cd-toggle': { borderRadius: 0 } };
 
 const accountLabel = (account, index) =>
   `账号 ${index + 1}${account?.name ? ` · ${account.name}` : account?.label ? ` · ${account.label}` : ''}`;

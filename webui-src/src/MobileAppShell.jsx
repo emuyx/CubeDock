@@ -1,7 +1,7 @@
 import React from 'react';
-import { Box, ButtonBase, useMediaQuery } from '@mui/material';
-import { alpha, useTheme } from '@mui/material/styles';
-import { Article, Home, MoreHoriz, People } from '@mui/icons-material';
+import { Box, ButtonBase, useMediaQuery } from './ui/index.js';
+import { useTheme } from './ui/index.js';
+import { Article, Home, MoreHoriz, People } from './ui/index.js';
 import Typography from './Typography.jsx';
 import { MORE_ITEMS } from './MorePanel.jsx';
 
@@ -13,17 +13,17 @@ const NAV_ITEMS = [
 ];
 
 function NavButton({ item, active, wide, onClick }) {
-  const theme = useTheme();
   const Icon = item.icon;
   return (
     <ButtonBase
+      className="cd-nav-item"
       aria-label={item.label}
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
       sx={{
         flex: wide ? undefined : 1,
-        width: wide ? 72 : undefined,
-        height: wide ? 64 : undefined,
+        width: wide ? 64 : undefined,
+        height: wide ? 60 : undefined,
         minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
@@ -35,14 +35,12 @@ function NavButton({ item, active, wide, onClick }) {
       }}
     >
       <Box
+        className="cd-nav-icon-pill"
         sx={{
-          width: wide ? 56 : 64,
+          width: wide ? 52 : 64,
           height: 32,
-          borderRadius: 16,
           display: 'grid',
           placeItems: 'center',
-          bgcolor: active ? alpha(theme.palette.primary.main, 0.18) : 'transparent',
-          transition: 'background-color 180ms ease',
         }}
       >
         <Icon sx={{ fontSize: 24 }} />
@@ -81,6 +79,7 @@ export default function MobileAppShell({ page, onSelect }) {
       <Box
         component="nav"
         aria-label="主导航"
+        className="cd-glass cd-rail-nav"
         sx={{
           position: 'fixed',
           left: 0,
@@ -88,13 +87,11 @@ export default function MobileAppShell({ page, onSelect }) {
           bottom: 0,
           width: 88,
           zIndex: theme.zIndex.appBar - 1,
-          bgcolor: 'background.paper',
-          borderRight: 1,
-          borderColor: 'divider',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           pt: 1,
+          pb: 'var(--cd-inset-bottom)',
           gap: 0.5,
           overflowY: 'auto',
         }}
@@ -108,19 +105,19 @@ export default function MobileAppShell({ page, onSelect }) {
     <Box
       component="nav"
       aria-label="主导航"
+      className="cd-glass cd-bottom-nav"
       sx={{
         position: 'fixed',
         left: 0,
         right: 0,
         bottom: 0,
         zIndex: theme.zIndex.appBar,
-        bgcolor: 'background.paper',
-        borderTop: 1,
-        borderColor: 'divider',
         pb: 'var(--cd-inset-bottom)',
       }}
     >
-      <Box sx={{ display: 'flex', height: 80 }}>{nav}</Box>
+      <Box className="cd-bottom-nav-inner" sx={{ display: 'flex', height: 80 }}>
+        {nav}
+      </Box>
     </Box>
   );
 }

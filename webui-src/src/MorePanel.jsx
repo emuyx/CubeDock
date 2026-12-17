@@ -1,6 +1,6 @@
 import React from 'react';
-import { List, ListItemButton, ListItemIcon, ListItemText } from '@mui/material';
-import { ChevronRight, Extension, HelpOutlined, Settings, Tune, Troubleshoot } from '@mui/icons-material';
+import { List, ListItemButton, ListItemIcon, ListItemText } from './ui/index.js';
+import { ChevronRight, Extension, HelpOutlined, Settings, Tune, Troubleshoot } from './ui/index.js';
 
 export const MORE_ITEMS = [
   { key: 'profiles', label: '配置方案', icon: <Tune /> },

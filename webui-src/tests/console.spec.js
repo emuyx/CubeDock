@@ -159,7 +159,7 @@ test('account login opens as a bottom sheet on phones', async ({ page }) => {
   await page.getByRole('navigation').getByRole('button', { name: '账号', exact: true }).click();
   await page.getByRole('button', { name: '添加网易账号' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  const paper = page.locator('.MuiDialog-paper');
+  const paper = page.locator('.cd-dialog-paper');
   const box = await paper.boundingBox();
   expect(box.y).toBeGreaterThan(0);
   expect(box.height).toBeLessThan(844);

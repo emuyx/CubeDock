@@ -1,5 +1,5 @@
 import React from 'react';
-import Avatar from '@mui/material/Avatar';
+import { Avatar } from './ui/index.js';
 
 export default function AccountAvatar({ account, size = 32, sx }) {
   const label = account?.name || account?.label || account?.email || '?';

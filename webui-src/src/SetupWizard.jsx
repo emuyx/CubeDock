@@ -11,12 +11,12 @@ import {
   StepLabel,
   Stepper,
   TextField,
-} from '@mui/material';
-import { useMediaQuery } from '@mui/material';
+} from './ui/index.js';
+import { useMediaQuery } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { isAppMode } from './appMode.js';
-import { ArrowBack, PlayArrow, SkipNext } from '@mui/icons-material';
+import { ArrowBack, PlayArrow, SkipNext } from './ui/index.js';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
 import { useConfigForm } from './configForm.jsx';

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Box, IconButton, Popover } from '@mui/material';
+import { Box, IconButton, Popover } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Help } from '@mui/icons-material';
+import { Help } from './ui/index.js';
 
 // HelpTip renders a tap-friendly question mark. A Popover is used instead of a
 // hover Tooltip so the explanation works on touch devices and in the WebView.

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Box, Card, Chip } from '@mui/material';
+import { Box, Card, Chip } from './ui/index.js';
 import Stack from './Stack.jsx';
 import Typography from './Typography.jsx';
 import {

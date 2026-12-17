@@ -23,8 +23,8 @@ import {
   Tabs,
   TextField,
   Tooltip,
-} from '@mui/material';
-import { Delete, Edit, GroupAdd, PersonAdd, Refresh, Save, Search } from '@mui/icons-material';
+} from './ui/index.js';
+import { Delete, Edit, GroupAdd, PersonAdd, Refresh, Save, Search } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { useConfirm, useToast } from './App.jsx';

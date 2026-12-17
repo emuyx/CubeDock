@@ -14,10 +14,10 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { ContentCopy, Visibility, VisibilityOff } from '@mui/icons-material';
+import { ContentCopy, Visibility, VisibilityOff } from './ui/index.js';
 import { api, getSavedPassword, saveAccountPassword } from './api.js';
 import { useToast } from './App.jsx';
 import { copyText } from './util.js';
@@ -566,7 +566,7 @@ export default function AccountLogin({
           aria-label="登录方式"
           sx={{
             minHeight: 42,
-            '& .MuiTab-root': { minHeight: 42, py: 1, px: 1 },
+            '& .cd-tab': { minHeight: 42, py: 1, px: 1 },
           }}
         >
           <Tab value="password" label="普通登录" disabled={locked} />
@@ -580,7 +580,7 @@ export default function AccountLogin({
             value={platform}
             onChange={changePlatform}
             aria-label="登录平台"
-            sx={{ '& .MuiToggleButton-root': { px: 0.6, fontSize: 13, whiteSpace: 'nowrap' } }}
+            sx={{ '& .cd-toggle': { px: 0.6, fontSize: 13, whiteSpace: 'nowrap' } }}
           >
             <ToggleButton value="interop" disabled={locked}>
               互通版

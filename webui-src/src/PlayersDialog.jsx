@@ -25,10 +25,10 @@ import {
   Tooltip,
   useMediaQuery,
   useTheme,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, Close, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
+import { Block, Close, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from './ui/index.js';
 import {
   addFriendFromRoom,
   addFriendToRoomMember,

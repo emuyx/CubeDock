@@ -24,7 +24,7 @@ import {
   Tooltip,
   useMediaQuery,
   useTheme,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -40,7 +40,7 @@ import {
   Search,
   Sort,
   UploadFile,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import { api, assignProfile, removeAccount, setAccountKeepOnline } from './api.js';
 import { copyText } from './util.js';
 import { useConfirm, useToast } from './App.jsx';

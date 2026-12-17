@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Box, Button } from '@mui/material';
+import { Alert, Box, Button } from './ui/index.js';
 import Stack from './Stack.jsx';
 import Typography from './Typography.jsx';
 import ComponentBrowser, { MAX_ROOM_COMPONENTS } from './ComponentBrowser.jsx';

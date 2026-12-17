@@ -1,0 +1,743 @@
+/* CubeDock v0.6.3+ design tokens — HyperOS / MIUIX inspired. */
+
+:root {
+  --cd-font: 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --cd-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --cd-radius-sm: 10px;
+  --cd-radius-md: 14px;
+  --cd-radius-lg: 18px;
+  --cd-radius-xl: 20px;
+  --cd-radius-input: 12px;
+  --cd-radius-pill: 999px;
+
+  --cd-motion-fast: 140ms;
+  --cd-motion-base: 200ms;
+  --cd-motion-slow: 260ms;
+  --cd-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --cd-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --cd-glass-blur: 22px;
+  --cd-glass-saturate: 1.6;
+
+  --cd-z-appbar: 1100;
+  --cd-z-drawer: 1200;
+  --cd-z-modal: 1300;
+  --cd-z-popover: 1400;
+  --cd-z-menu: 1450;
+  --cd-z-snackbar: 1500;
+  --cd-z-tooltip: 1600;
+
+  --cd-inset-top: env(safe-area-inset-top, 0px);
+  --cd-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --cd-inset-left: env(safe-area-inset-left, 0px);
+  --cd-inset-right: env(safe-area-inset-right, 0px);
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+  --cd-bg: #f6f6f8;
+  --cd-surface: #ffffff;
+  --cd-surface-2: #f0f1f4;
+  --cd-surface-3: #e6e7ec;
+  --cd-field-bg: #ffffff;
+  --cd-text: #1b1b1f;
+  --cd-text-2: #57575f;
+  --cd-text-3: #7d7d87;
+
+  --cd-primary: #3482ff;
+  --cd-primary-hover: #2673ee;
+  --cd-primary-active: #1b62d2;
+  --cd-primary-contrast: #ffffff;
+  --cd-primary-soft: rgba(52, 130, 255, 0.11);
+  --cd-primary-border: rgba(52, 130, 255, 0.45);
+
+  --cd-secondary: #1f9d8b;
+  --cd-secondary-hover: #188877;
+  --cd-secondary-active: #12705f;
+  --cd-secondary-contrast: #ffffff;
+  --cd-secondary-soft: rgba(31, 157, 139, 0.12);
+  --cd-secondary-border: rgba(31, 157, 139, 0.42);
+
+  --cd-success: #2eaf6b;
+  --cd-success-contrast: #ffffff;
+  --cd-success-soft: rgba(46, 175, 107, 0.12);
+  --cd-success-border: rgba(46, 175, 107, 0.42);
+
+  --cd-warning: #e59a25;
+  --cd-warning-contrast: #2c1e05;
+  --cd-warning-soft: rgba(242, 169, 59, 0.15);
+  --cd-warning-border: rgba(242, 169, 59, 0.48);
+
+  --cd-error: #e5484d;
+  --cd-error-contrast: #ffffff;
+  --cd-error-soft: rgba(229, 72, 77, 0.11);
+  --cd-error-border: rgba(229, 72, 77, 0.42);
+
+  --cd-info: #3482ff;
+  --cd-info-contrast: #ffffff;
+  --cd-info-soft: rgba(52, 130, 255, 0.11);
+  --cd-info-border: rgba(52, 130, 255, 0.42);
+
+  --cd-divider: rgba(0, 0, 0, 0.08);
+  --cd-border-strong: rgba(0, 0, 0, 0.14);
+  --cd-hover: rgba(0, 0, 0, 0.045);
+  --cd-selected: rgba(52, 130, 255, 0.1);
+  --cd-focus-ring: rgba(52, 130, 255, 0.45);
+
+  --cd-scrim: rgba(18, 20, 28, 0.28);
+  --cd-scrollbar: rgba(0, 0, 0, 0.18);
+  --cd-scrollbar-hover: rgba(0, 0, 0, 0.3);
+
+  --cd-shadow-1: 0 1px 2px rgba(20, 24, 40, 0.06), 0 1px 1px rgba(20, 24, 40, 0.04);
+  --cd-shadow-2: 0 8px 20px rgba(20, 24, 40, 0.1);
+  --cd-shadow-3: 0 16px 38px rgba(20, 24, 40, 0.15);
+  --cd-shadow-4: 0 26px 68px rgba(20, 24, 40, 0.24);
+
+  --cd-glass-bg: rgba(255, 255, 255, 0.42);
+  --cd-glass-fallback: rgba(255, 255, 255, 0.92);
+  --cd-glass-border: rgba(255, 255, 255, 0.86);
+  --cd-glass-outline: rgba(0, 0, 0, 0.12);
+  --cd-glass-highlight: rgba(255, 255, 255, 0.8);
+  --cd-glass-shadow: 0 18px 48px rgba(20, 24, 40, 0.18);
+  --cd-glass-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.44),
+    rgba(255, 255, 255, 0.08) 36%,
+    rgba(255, 255, 255, 0) 62%
+  );
+  --cd-appbar-bg: rgba(250, 250, 252, 0.62);
+  --cd-menu-bg: rgba(255, 255, 255, 0.62);
+  --cd-tooltip-bg: #2b2b33;
+  --cd-tooltip-text: #ffffff;
+
+  --cd-star-overlay: linear-gradient(
+    180deg,
+    rgba(250, 250, 253, 0.52),
+    rgba(247, 247, 251, 0.42) 42%,
+    rgba(247, 247, 251, 0.58)
+  );
+  --cd-bg-glow:
+    radial-gradient(1100px 540px at 8% -10%, rgba(52, 130, 255, 0.1), transparent 62%),
+    radial-gradient(900px 460px at 100% 0%, rgba(123, 92, 255, 0.08), transparent 60%),
+    radial-gradient(900px 520px at 50% 112%, rgba(31, 157, 139, 0.06), transparent 62%);
+}
+
+/* Dark is also the default before ThemeProvider mounts. */
+:root,
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --cd-bg: #0c0c0f;
+  --cd-surface: #17171b;
+  --cd-surface-2: #1f1f25;
+  --cd-surface-3: #28282f;
+  --cd-field-bg: #1c1c21;
+  --cd-text: #f4f4f6;
+  --cd-text-2: #a0a0aa;
+  --cd-text-3: #6c6c76;
+
+  --cd-primary: #4c96ff;
+  --cd-primary-hover: #6aa9ff;
+  --cd-primary-active: #3a80e6;
+  --cd-primary-contrast: #ffffff;
+  --cd-primary-soft: rgba(76, 150, 255, 0.16);
+  --cd-primary-border: rgba(76, 150, 255, 0.5);
+
+  --cd-secondary: #3fd0b4;
+  --cd-secondary-hover: #5fe0c6;
+  --cd-secondary-active: #2bb59b;
+  --cd-secondary-contrast: #062019;
+  --cd-secondary-soft: rgba(63, 208, 180, 0.14);
+  --cd-secondary-border: rgba(63, 208, 180, 0.45);
+
+  --cd-success: #4cc38a;
+  --cd-success-contrast: #062116;
+  --cd-success-soft: rgba(76, 195, 138, 0.14);
+  --cd-success-border: rgba(76, 195, 138, 0.45);
+
+  --cd-warning: #f5b955;
+  --cd-warning-contrast: #2a1c04;
+  --cd-warning-soft: rgba(245, 185, 85, 0.15);
+  --cd-warning-border: rgba(245, 185, 85, 0.48);
+
+  --cd-error: #ff6b6f;
+  --cd-error-contrast: #2b0709;
+  --cd-error-soft: rgba(255, 107, 111, 0.14);
+  --cd-error-border: rgba(255, 107, 111, 0.45);
+
+  --cd-info: #7ab4ff;
+  --cd-info-contrast: #0a1a30;
+  --cd-info-soft: rgba(122, 180, 255, 0.14);
+  --cd-info-border: rgba(122, 180, 255, 0.45);
+
+  --cd-divider: rgba(255, 255, 255, 0.1);
+  --cd-border-strong: rgba(255, 255, 255, 0.18);
+  --cd-hover: rgba(255, 255, 255, 0.06);
+  --cd-selected: rgba(76, 150, 255, 0.16);
+  --cd-focus-ring: rgba(76, 150, 255, 0.55);
+
+  --cd-scrim: rgba(0, 0, 0, 0.36);
+  --cd-scrollbar: rgba(255, 255, 255, 0.18);
+  --cd-scrollbar-hover: rgba(255, 255, 255, 0.32);
+
+  --cd-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --cd-shadow-2: 0 8px 22px rgba(0, 0, 0, 0.4);
+  --cd-shadow-3: 0 16px 42px rgba(0, 0, 0, 0.5);
+  --cd-shadow-4: 0 26px 72px rgba(0, 0, 0, 0.62);
+
+  --cd-glass-bg: rgba(20, 20, 26, 0.44);
+  --cd-glass-fallback: rgba(23, 23, 27, 0.94);
+  --cd-glass-border: rgba(255, 255, 255, 0.16);
+  --cd-glass-outline: rgba(0, 0, 0, 0.5);
+  --cd-glass-highlight: rgba(255, 255, 255, 0.16);
+  --cd-glass-shadow: 0 20px 56px rgba(0, 0, 0, 0.55);
+  --cd-glass-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.16),
+    rgba(255, 255, 255, 0.05) 34%,
+    rgba(255, 255, 255, 0) 62%
+  );
+  --cd-appbar-bg: rgba(12, 12, 15, 0.38);
+  --cd-menu-bg: rgba(22, 22, 28, 0.62);
+  --cd-tooltip-bg: #2e2e36;
+  --cd-tooltip-text: #f4f4f6;
+
+  --cd-star-overlay: linear-gradient(
+    180deg,
+    rgba(12, 12, 15, 0.72),
+    rgba(12, 12, 15, 0.62) 42%,
+    rgba(12, 12, 15, 0.86)
+  );
+  --cd-bg-glow:
+    radial-gradient(1100px 540px at 8% -10%, rgba(76, 150, 255, 0.12), transparent 62%),
+    radial-gradient(900px 460px at 100% 0%, rgba(123, 92, 255, 0.1), transparent 60%),
+    radial-gradient(900px 520px at 50% 112%, rgba(63, 208, 180, 0.07), transparent 62%);
+}
+
+/* Liquid glass mode variable overrides */
+html[data-glass='liquid'] {
+  --cd-glass-blur: 30px;
+  --cd-glass-saturate: 1.9;
+}
+
+html[data-glass='liquid'][data-theme='light'] {
+  --cd-glass-bg: rgba(255, 255, 255, 0.25);
+  --cd-glass-border: rgba(255, 255, 255, 0.92);
+  --cd-glass-outline: rgba(0, 0, 0, 0.16);
+  --cd-glass-highlight: rgba(255, 255, 255, 0.92);
+  --cd-glass-shadow: 0 22px 60px rgba(20, 24, 40, 0.24);
+  --cd-glass-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.52),
+    rgba(255, 255, 255, 0.12) 32%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  --cd-liquid-specular: rgba(255, 255, 255, 0.55);
+  --cd-appbar-bg: rgba(250, 250, 252, 0.48);
+  --cd-menu-bg: rgba(255, 255, 255, 0.46);
+}
+
+html[data-glass='liquid'][data-theme='dark'] {
+  --cd-glass-bg: rgba(18, 18, 26, 0.34);
+  --cd-glass-border: rgba(255, 255, 255, 0.28);
+  --cd-glass-highlight: rgba(255, 255, 255, 0.3);
+  --cd-glass-shadow: 0 24px 68px rgba(0, 0, 0, 0.62);
+  --cd-glass-sheen: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.24),
+    rgba(255, 255, 255, 0.07) 32%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  --cd-liquid-specular: rgba(255, 255, 255, 0.2);
+  --cd-appbar-bg: rgba(12, 12, 15, 0.28);
+  --cd-menu-bg: rgba(20, 20, 28, 0.5);
+}
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  height: 100%;
+  overscroll-behavior-x: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--cd-font);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cd-text);
+  background-color: var(--cd-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition:
+    background-color var(--cd-motion-base) var(--cd-ease),
+    color var(--cd-motion-base) var(--cd-ease);
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--cd-primary);
+  text-decoration: none;
+}
+
+img,
+svg {
+  vertical-align: middle;
+}
+
+::selection {
+  background: var(--cd-primary-soft);
+}
+
+:where(button, a, input, select, textarea, [role='button'], [role='tab'], [tabindex]):focus-visible {
+  outline: 2px solid var(--cd-focus-ring);
+  outline-offset: 2px;
+}
+
+body[data-bg='glow'] {
+  background-image: var(--cd-bg-glow);
+  background-repeat: no-repeat;
+}
+
+body[data-bg='stars'] {
+  background-image: var(--cd-star-overlay), url('../assets/background.webp');
+  background-size: cover, cover;
+  background-position:
+    center,
+    center 32%;
+  background-repeat: no-repeat, no-repeat;
+}
+
+body[data-bg='glow']:not([data-app='1']),
+body[data-bg='stars']:not([data-app='1']) {
+  background-attachment: fixed;
+}
+
+/* Scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cd-scrollbar) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--cd-scrollbar);
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--cd-scrollbar-hover);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* App (Android WebView) shell behaviour */
+body.cubedock-app {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body.cubedock-app input,
+body.cubedock-app textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body.cubedock-app ::-webkit-scrollbar,
+body.cubedock-app *::-webkit-scrollbar {
+  display: none;
+}
+
+body.cubedock-app * {
+  scrollbar-width: none;
+}
+
+body.cubedock-app button,
+body.cubedock-app [role='button'],
+body.cubedock-app [role='tab'] {
+  touch-action: manipulation;
+}
+
+/* ------------------------------------------------------------------ */
+/* Motion                                                              */
+/* ------------------------------------------------------------------ */
+
+@keyframes cubedockPageIn {
+  from {
+    opacity: 0;
+    transform: translateX(38px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cubedockPageInBack {
+  from {
+    opacity: 0;
+    transform: translateX(-38px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdPageDown {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdPageUp {
+  from {
+    opacity: 0;
+    transform: translateY(-36px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.cubedock-page-motion {
+  animation: cubedockPageIn 320ms var(--cd-ease-smooth) both;
+}
+
+.cubedock-page-motion-back {
+  animation-name: cubedockPageInBack;
+}
+
+.cubedock-page-motion.cdp-vertical-down {
+  animation-name: cdPageDown;
+}
+
+.cubedock-page-motion.cdp-vertical-up {
+  animation-name: cdPageUp;
+}
+
+@keyframes cdFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cdDialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdDialogOut {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+
+@keyframes cdFadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes cdPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdPopOut {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+}
+
+@keyframes cdSlideInLeft {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes cdSlideOutLeft {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes cdTooltipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-2px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdViewOutDown {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-22px) scale(0.99);
+  }
+}
+
+@keyframes cdViewInDown {
+  from {
+    opacity: 0;
+    transform: translateY(34px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdViewOutUp {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(22px) scale(0.99);
+  }
+}
+
+@keyframes cdViewInUp {
+  from {
+    opacity: 0;
+    transform: translateY(-34px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdSnackbarIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cdSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cdIndeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Liquid glass (overlays + a few primary surfaces only)               */
+/* ------------------------------------------------------------------ */
+
+.cd-glass {
+  background-color: var(--cd-glass-bg);
+  background-image: var(--cd-glass-sheen);
+  -webkit-backdrop-filter: blur(var(--cd-glass-blur)) saturate(var(--cd-glass-saturate));
+  backdrop-filter: blur(var(--cd-glass-blur)) saturate(var(--cd-glass-saturate));
+  border: 1px solid var(--cd-glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--cd-glass-highlight),
+    var(--cd-glass-outline) 0 0 0 1px,
+    var(--cd-glass-shadow);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cd-glass {
+    background-color: var(--cd-glass-fallback);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+html[data-effects='lite'] .cd-glass {
+  background-color: var(--cd-glass-fallback);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-effects='off'] .cd-glass {
+  background-color: var(--cd-surface);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--cd-divider);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cd-glass {
+    background-color: var(--cd-surface);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* View Transitions progressive enhancement: only the main content area
+   cross-fades between pages/dashboard; the shell stays stable. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+html::view-transition-group(cd-content) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--cd-ease-smooth);
+}
+
+html[data-nav-dir='up']::view-transition-old(cd-content) {
+  animation: cdViewOutUp 220ms var(--cd-ease-smooth) both;
+}
+
+html[data-nav-dir='up']::view-transition-new(cd-content) {
+  animation: cdViewInUp 320ms var(--cd-ease-smooth) both;
+}
+
+html[data-nav-dir='down']::view-transition-old(cd-content),
+html:not([data-nav-dir='up'])::view-transition-old(cd-content) {
+  animation: cdViewOutDown 220ms var(--cd-ease-smooth) both;
+}
+
+html[data-nav-dir='down']::view-transition-new(cd-content),
+html:not([data-nav-dir='up'])::view-transition-new(cd-content) {
+  animation: cdViewInDown 320ms var(--cd-ease-smooth) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .cubedock-page-motion,
+  .cd-modal-root,
+  .cd-dialog-paper,
+  .cd-menu-paper,
+  .cd-popover-paper,
+  .cd-drawer-paper,
+  .cd-drawer-root,
+  .cd-snackbar,
+  .cd-tooltip,
+  .cd-spinner,
+  .cd-linear-bar,
+  .cd-btn,
+  .cd-card {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+html[data-animations='off'] *,
+html[data-animations='off'] *::before,
+html[data-animations='off'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-animations='off'] .cubedock-page-motion {
+  animation: none !important;
+}
+
+html[data-animations='off']::view-transition-old(root),
+html[data-animations='off']::view-transition-new(root),
+html[data-animations='off']::view-transition-group(*),
+html[data-animations='off']::view-transition-old(*),
+html[data-animations='off']::view-transition-new(*) {
+  animation: none !important;
+}

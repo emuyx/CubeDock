@@ -1,4 +1,4 @@
-# CubeDock 控制台（React + Material UI）
+# CubeDock 控制台（React + 自研 HyperOS/MIUIX 风格 UI 层）
 
 `webui-src` 是 CubeDock 浏览器控制台源码，构建产物写入
 `internal/webui/dist`，再由 `internal/webui/embed.go` 内嵌进 Go 二进制。
@@ -61,7 +61,7 @@ npm run dev
 - 控制台登录页与主界面是同一个 SPA；服务器对 `/login` 返回 `dist/index.html`；
 - 首个管理员初始化只允许 loopback；登录有按 IP 的限速和会话上限；
   Android 宿主托管本地会话，跳过初始化/密码登录；
-- 生产 CSP 允许 `style-src 'unsafe-inline'`（MUI/Emotion），脚本仍只允许同源；
+- 生产 CSP 允许 `style-src 'unsafe-inline'`（界面运行时样式类），脚本仍只允许同源；
 - `/assets/` 和 `/favicon.svg` 免登录访问，其余页面和 API 需要管理员会话
   （Android 由应用宿主注入会话 Cookie）；
 - `/api/session/*` 只允许本机访问，避免网易密码/会话经局域网明文传输；

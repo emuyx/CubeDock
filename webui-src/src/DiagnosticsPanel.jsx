@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, Button, Card, CardContent, CircularProgress, Divider, Tab, Tabs } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, CircularProgress, Divider, Tab, Tabs } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -12,7 +12,7 @@ import {
   RemoveCircleOutlineOutlined,
   SettingsSuggest,
   WarningAmber,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import { getDiagnostics, getDiagnosticsBundle } from './api.js';
 import { copyText, downloadText, timestamp } from './util.js';
 import { useToast } from './App.jsx';

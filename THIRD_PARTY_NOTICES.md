@@ -51,8 +51,12 @@ RakNet 和房间协议实现。
 
 ## 前端依赖
 
-`webui-src/` 使用 React、Material UI、Emotion 和 Vite。它们均为 MIT 许可，
-构建产物内嵌进 Go 二进制，不依赖外部 CDN。`webui-src/node_modules` 不进仓库。
+`webui-src/` 使用 React、React DOM、qrcode 和 Vite（均为 MIT 许可）；开发与
+测试工具链使用 ESLint、Prettier（MIT）和 Playwright（Apache-2.0）。
+v0.6.3 起控制台改用自研 `src/ui/` 原语层和 HyperOS/MIUIX 主题，不再依赖
+Material UI / Emotion。`src/ui/icons.jsx` 内联的图标路径源自 Google Material
+Icons（Apache-2.0），已在文件头注明。构建产物内嵌进 Go 二进制，不依赖外部
+CDN；`webui-src/node_modules` 不进仓库。
 
 ## 游戏与商标
 

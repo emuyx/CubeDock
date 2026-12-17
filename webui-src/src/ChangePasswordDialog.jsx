@@ -8,10 +8,12 @@ import {
   DialogTitle,
   IconButton,
   InputAdornment,
+  Key,
   TextField,
-} from '@mui/material';
+  Visibility,
+  VisibilityOff,
+} from './ui/index.js';
 import Stack from './Stack.jsx';
-import { Key, Visibility, VisibilityOff } from '@mui/icons-material';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
 

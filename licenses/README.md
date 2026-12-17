@@ -58,9 +58,12 @@ Copyright notices are retained in each module's LICENSE file. Use
 
 ### Frontend
 
-React, React DOM, Material UI, MUI Icons, Emotion and Vite are MIT licensed.
-Their production bundle is embedded into the Go binary; no external CDN is
-used at runtime.
+React, React DOM, qrcode and Vite are MIT licensed. The lint/format/test
+toolchain uses ESLint, Prettier (MIT) and Playwright (Apache-2.0). Since
+v0.6.3 the console ships its own UI primitives in `webui-src/src/ui/` instead
+of Material UI / Emotion; the inline SVG icons in `src/ui/icons.jsx` are
+derived from Google Material Icons (Apache-2.0). The production bundle is
+embedded into the Go binary; no external CDN is used at runtime.
 
 ### Game names and trademarks
 

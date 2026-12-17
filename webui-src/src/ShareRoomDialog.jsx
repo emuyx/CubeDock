@@ -9,8 +9,8 @@ import {
   DialogTitle,
   Stack,
   Typography,
-} from '@mui/material';
-import { ContentCopy, Download, QrCode2 } from '@mui/icons-material';
+} from './ui/index.js';
+import { ContentCopy, Download, QrCode2 } from './ui/index.js';
 import QRCode from 'qrcode';
 import { copyText } from './util.js';
 import { useToast } from './App.jsx';

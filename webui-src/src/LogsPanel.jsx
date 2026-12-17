@@ -9,12 +9,12 @@ import {
   InputAdornment,
   Switch,
   TextField,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { isAppMode } from './appMode.js';
-import { Download, Search, Send } from '@mui/icons-material';
-import { useTheme } from '@mui/material/styles';
+import { Download, Search, Send } from './ui/index.js';
+import { useTheme } from './ui/index.js';
 import { downloadText, eventLevel, timestamp } from './util.js';
 import { api, runConsole } from './api.js';
 import { useToast } from './App.jsx';
@@ -23,7 +23,7 @@ const maxTranscriptLines = 200;
 const maxHistoryLines = 100;
 const controlLabelSx = {
   mr: 0,
-  '& .MuiFormControlLabel-label': { fontSize: { xs: 13, sm: 14 } },
+  '& .cd-fcl-label': { fontSize: { xs: 13, sm: 14 } },
 };
 
 function clockNow() {

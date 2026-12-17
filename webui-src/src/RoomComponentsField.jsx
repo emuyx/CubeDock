@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Button, Chip, CircularProgress, TextField } from '@mui/material';
+import { Alert, Button, Chip, CircularProgress, TextField } from './ui/index.js';
 import Stack from './Stack.jsx';
 import Typography from './Typography.jsx';
 import useComponentDetails from './useComponentDetails.js';

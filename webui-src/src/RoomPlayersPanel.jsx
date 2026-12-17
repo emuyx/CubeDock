@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Avatar, Box, Button, Card, CardContent, CircularProgress, IconButton, Tooltip } from '@mui/material';
+import { Alert, Avatar, Box, Button, Card, CardContent, CircularProgress, IconButton, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, PersonAdd, PersonOff, Refresh } from '@mui/icons-material';
+import { Block, PersonAdd, PersonOff, Refresh } from './ui/index.js';
 import {
   addFriendFromRoom,
   addFriendToRoomMember,

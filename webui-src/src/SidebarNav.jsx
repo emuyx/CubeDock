@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Box, Button, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from '@mui/material';
+import { Box, Button, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -13,7 +13,7 @@ import {
   Settings as SettingsIcon,
   Terminal,
   Tune,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import { copyText } from './util.js';
 import { useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';

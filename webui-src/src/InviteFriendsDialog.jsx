@@ -15,7 +15,7 @@ import {
   List,
   ListItemButton,
   ListItemText,
-} from '@mui/material';
+} from './ui/index.js';
 import Stack from './Stack.jsx';
 import { getFriendList, inviteRoomFriends } from './api.js';
 import { peUID } from './util.js';

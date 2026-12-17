@@ -10,10 +10,10 @@ import {
   LinearProgress,
   MenuItem,
   TextField,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { PlayArrow, Stop } from '@mui/icons-material';
+import { PlayArrow, Stop } from './ui/index.js';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
 

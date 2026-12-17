@@ -24,7 +24,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Tooltip,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import NumericField from './NumericField.jsx';
@@ -41,7 +41,7 @@ import {
   Save,
   Tune,
   UploadFile,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import { checkPacks, getPacks, refreshPacks } from './api.js';
 import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';

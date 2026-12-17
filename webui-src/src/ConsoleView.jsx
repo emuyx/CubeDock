@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Alert,
   AppBar,
@@ -15,11 +16,12 @@ import {
   MenuItem,
   Toolbar,
   Tooltip,
+  cx,
   useMediaQuery,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { useTheme } from '@mui/material/styles';
+import { useTheme } from './ui/index.js';
 import {
   AccountCircle,
   ArrowBack,
@@ -28,12 +30,13 @@ import {
   Key,
   LightMode,
   Logout,
-  Menu as MenuIcon,
+  MenuIcon,
   MoreVert,
   Refresh,
+  Tune,
   Wallpaper,
   WarningAmber,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import { getStatus, logout } from './api.js';
 import { getStored, setStored } from './util.js';
 import PhaseDot from './StatusDot.jsx';
@@ -53,6 +56,28 @@ import MobileAppShell from './MobileAppShell.jsx';
 import MorePanel from './MorePanel.jsx';
 import { isAppMode } from './appMode.js';
 import { ConfigFormProvider } from './configForm.jsx';
+import { useAppearance } from './appearance.js';
+import AppearanceDialog from './AppearanceSettings.jsx';
+
+function viewTransitionsEnabled(appMode, animations = true) {
+  return (
+    animations &&
+    !appMode &&
+    typeof document !== 'undefined' &&
+    typeof document.startViewTransition === 'function' &&
+    !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  );
+}
+
+const PAGE_ORDER = ['home', 'accounts', 'profiles', 'components', 'console', 'diagnostics', 'settings', 'faq'];
+
+function directionForPage(from, to) {
+  if (from === to) return 'down';
+  const fromIndex = PAGE_ORDER.indexOf(from);
+  const toIndex = PAGE_ORDER.indexOf(to);
+  if (fromIndex === -1 || toIndex === -1) return 'down';
+  return toIndex >= fromIndex ? 'down' : 'up';
+}
 
 const APP_TITLES = {
   home: '主页',
@@ -108,23 +133,160 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [appMenuAnchor, setAppMenuAnchor] = useState(null);
   const [pageMotion, setPageMotion] = useState(false);
+  const [motionDir, setMotionDir] = useState('down');
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const contentRef = useRef(null);
+  const contentReady = Boolean(status);
   const appMode = isAppMode();
+  const appearance = useAppearance();
+  const animations = appearance.animations !== false;
   const wideApp = useMediaQuery(theme => theme.breakpoints.up('sm'));
   const isSetup = setupActive;
+  const canViewTransition = viewTransitionsEnabled(appMode, animations);
+
+  const runTransition = useCallback(
+    (apply, dir = 'down') => {
+      if (!canViewTransition) {
+        apply();
+        return;
+      }
+      document.documentElement.dataset.navDir = dir;
+      document.startViewTransition(() => {
+        flushSync(apply);
+      });
+    },
+    [canViewTransition],
+  );
+
+  const goPage = useCallback(
+    (key, dirOverride) => {
+      const dir = dirOverride || (accountIndex !== null && key === page ? 'up' : directionForPage(page, key));
+      runTransition(() => {
+        setAccountIndex(null);
+        setPage(key);
+        setMotionDir(dir);
+      }, dir);
+    },
+    [accountIndex, page, runTransition],
+  );
+
+  const openAccount = useCallback(
+    index => {
+      runTransition(() => {
+        setAccountIndex(index);
+        setMotionDir('down');
+      }, 'down');
+    },
+    [runTransition],
+  );
+
+  const closeAccount = useCallback(() => {
+    runTransition(() => {
+      setAccountIndex(null);
+      setMotionDir('up');
+    }, 'up');
+  }, [runTransition]);
 
   useEffect(() => {
+    if (!animations || canViewTransition) return undefined;
+    setPageMotion(false);
+    const raf = requestAnimationFrame(() => setPageMotion(true));
+    const timer = setTimeout(() => setPageMotion(false), 700);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [page, accountIndex, appMode, canViewTransition, animations, motionDir]);
+
+  const motionClass = pageMotion
+    ? cx(
+        'cubedock-page-motion',
+        appMode ? motionDir === 'up' && 'cubedock-page-motion-back' : `cdp-vertical-${motionDir}`,
+      )
+    : undefined;
+  const subviewMotionClass = canViewTransition
+    ? undefined
+    : cx('cubedock-page-motion', appMode ? null : 'cdp-vertical-down');
+
+  // Mobile app horizontal swipe navigation. Native non-passive listeners are
+  // required so horizontal moves can call preventDefault() and stop the
+  // browser/WebView history-back gesture.
+  useEffect(() => {
     if (!appMode) return undefined;
-    setPageMotion(true);
-    const timer = setTimeout(() => setPageMotion(false), 600);
-    return () => clearTimeout(timer);
-  }, [page, accountIndex, appMode]);
+    const node = contentRef.current;
+    if (!node) return undefined;
+    const IGNORE =
+      'input, textarea, select, [role="dialog"], .cd-modal-root, .cd-drawer-root, .cd-menu-paper, .cd-tabs, .cd-table-wrap, .cd-slider, .cd-autocomplete';
+    let start = null;
+    const onStart = event => {
+      start = null;
+      if (isSetup || event.touches.length !== 1) return;
+      const target = event.target;
+      if (target?.closest?.(IGNORE)) return;
+      const touch = event.touches[0];
+      start = { x: touch.clientX, y: touch.clientY, time: Date.now(), horizontal: false };
+    };
+    const onMove = event => {
+      if (!start) return;
+      const touch = event.touches?.[0];
+      if (!touch) return;
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (!start.horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        start.horizontal = true;
+      }
+      if (start.horizontal) {
+        if (event.cancelable) event.preventDefault();
+      } else if (Math.abs(dy) > 18) {
+        start = null;
+      }
+    };
+    const onEnd = event => {
+      const session = start;
+      start = null;
+      if (!session) return;
+      const touch = event.changedTouches?.[0];
+      if (!touch) return;
+      const dx = touch.clientX - session.x;
+      const dy = touch.clientY - session.y;
+      const elapsed = Date.now() - session.time;
+      if (elapsed > 800 || Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+      if (event.cancelable) event.preventDefault();
+      const forward = dx < 0;
+      if (accountIndex !== null) {
+        if (!forward) closeAccount();
+        return;
+      }
+      const sequence = ['home', 'accounts', 'console', 'more'];
+      if (sequence.includes(page)) {
+        const index = sequence.indexOf(page);
+        const next = index + (forward ? 1 : -1);
+        if (next >= 0 && next < sequence.length) goPage(sequence[next], forward ? 'down' : 'up');
+        return;
+      }
+      if (!forward) goPage('more', 'up');
+    };
+    const onCancel = () => {
+      start = null;
+    };
+    node.addEventListener('touchstart', onStart, { passive: true });
+    node.addEventListener('touchmove', onMove, { passive: false });
+    node.addEventListener('touchend', onEnd, { passive: false });
+    node.addEventListener('touchcancel', onCancel, { passive: true });
+    return () => {
+      node.removeEventListener('touchstart', onStart);
+      node.removeEventListener('touchmove', onMove);
+      node.removeEventListener('touchend', onEnd);
+      node.removeEventListener('touchcancel', onCancel);
+    };
+  }, [appMode, isSetup, accountIndex, page, closeAccount, goPage, contentReady]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     window.cubedockHandleBack = () => {
-      // Let MUI close any open dialog or menu. Dispatch on the modal element
-      // itself: MUI's synthetic key handler is attached there, not on document.
-      const overlay = document.querySelector('.MuiModal-root, .MuiDrawer-root');
+      // Let the topmost overlay close. Dispatch on the modal element itself:
+      // the overlay listens for Escape at document level.
+      const overlay = document.querySelector('.cd-modal-root, .cd-drawer-root');
       if (overlay) {
         overlay.dispatchEvent(
           new KeyboardEvent('keydown', {
@@ -139,11 +301,11 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         return true;
       }
       if (accountIndex !== null) {
-        setAccountIndex(null);
+        closeAccount();
         return true;
       }
       if (page !== 'home') {
-        setPage(['profiles', 'components', 'diagnostics', 'settings', 'faq'].includes(page) ? 'more' : 'home');
+        goPage(['profiles', 'components', 'diagnostics', 'settings', 'faq'].includes(page) ? 'more' : 'home');
         return true;
       }
       return false;
@@ -151,7 +313,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     return () => {
       delete window.cubedockHandleBack;
     };
-  }, [appMode, accountIndex, page]);
+  }, [appMode, accountIndex, page, closeAccount, goPage]);
 
   const load = useCallback(async () => {
     try {
@@ -270,18 +432,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         position="sticky"
         color="transparent"
         elevation={0}
-        sx={
-          appMode
-            ? {
-                pt: 'calc(var(--cd-inset-top) + 8px)',
-                bgcolor: 'background.paper',
-                backgroundImage: 'none',
-                backdropFilter: 'none',
-                borderBottom: 1,
-                borderColor: 'divider',
-              }
-            : undefined
-        }
+        sx={appMode ? { pt: 'calc(var(--cd-inset-top) + 8px)' } : undefined}
       >
         <Toolbar
           sx={{
@@ -324,6 +475,14 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                   }}
                 >
                   刷新状态
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    setAppMenuAnchor(null);
+                    setAppearanceOpen(true);
+                  }}
+                >
+                  外观设置
                 </MenuItem>
                 <MenuItem
                   onClick={() => {
@@ -371,6 +530,11 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               <Tooltip title="刷新">
                 <IconButton onClick={refresh} disabled={refreshing} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
                   <Refresh />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="外观设置">
+                <IconButton aria-label="外观设置" onClick={() => setAppearanceOpen(true)}>
+                  <Tune />
                 </IconButton>
               </Tooltip>
               <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
@@ -426,33 +590,38 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         {!isSetup && !appMode && (
           <Box
             component="aside"
+            className="cd-glass cd-sidebar"
             sx={{
               display: { xs: 'none', md: 'block' },
-              width: 244,
+              width: 236,
               flexShrink: 0,
               position: 'sticky',
-              top: 64,
-              maxHeight: 'calc(100vh - 64px)',
-              minHeight: 'calc(100vh - 64px)',
+              top: 72,
+              maxHeight: 'calc(100vh - 88px)',
+              minHeight: 'calc(100vh - 88px)',
               overflowY: 'auto',
-              borderRight: 1,
-              borderColor: 'divider',
+              ml: 1.5,
+              my: 1,
+              borderRadius: '20px',
             }}
           >
             <SidebarNav
               page={accountIndex !== null ? 'account' : page}
-              onSelect={key => {
-                setAccountIndex(null);
-                setPage(key);
-              }}
-              onOpenAccount={index => setAccountIndex(index)}
+              onSelect={goPage}
+              onOpenAccount={openAccount}
               status={status}
             />
           </Box>
         )}
 
-        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Container maxWidth={isSetup ? 'md' : 'xl'} sx={{ py: { xs: 2.5, sm: 4 } }}>
+        <Box ref={contentRef} sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Container
+            maxWidth={isSetup ? 'md' : 'xl'}
+            sx={{
+              py: { xs: 2.5, sm: 4 },
+              viewTransitionName: canViewTransition ? 'cd-content' : undefined,
+            }}
+          >
             {error && (
               <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setError('')}>
                 {error}
@@ -461,35 +630,32 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
 
             {isSetup ? (
               <ConfigFormProvider status={status} onChanged={refresh}>
-                <SetupWizard status={status} onChanged={refresh} onDone={finishSetup} />
+                <Box className={subviewMotionClass}>
+                  <SetupWizard status={status} onChanged={refresh} onDone={finishSetup} />
+                </Box>
               </ConfigFormProvider>
             ) : (
               <ConfigFormProvider status={status} onChanged={refresh}>
                 {accountIndex !== null && status.accounts?.[accountIndex] ? (
-                  <AccountDashboard
-                    status={status}
-                    accountIndex={accountIndex}
-                    onChanged={refresh}
-                    autoRefresh={autoRefresh}
-                    onAutoRefreshChange={setAutoRefresh}
-                    onBack={() => setAccountIndex(null)}
-                    onOpenProfiles={() => {
-                      setAccountIndex(null);
-                      setPage('profiles');
-                    }}
-                  />
+                  <Box key={accountIndex} className={subviewMotionClass}>
+                    <AccountDashboard
+                      status={status}
+                      accountIndex={accountIndex}
+                      onChanged={refresh}
+                      autoRefresh={autoRefresh}
+                      onAutoRefreshChange={setAutoRefresh}
+                      onBack={closeAccount}
+                      onOpenProfiles={() => goPage('profiles')}
+                    />
+                  </Box>
                 ) : (
-                  <Stack
-                    spacing={2.6}
-                    data-testid="page-content"
-                    className={appMode && pageMotion ? 'cubedock-page-motion' : undefined}
-                  >
+                  <Stack spacing={2.6} data-testid="page-content" className={motionClass}>
                     <Box hidden={page !== 'home'}>
                       <Overview
                         status={status}
                         onChanged={refresh}
                         onOpenSetup={openSetup}
-                        onOpenAccount={index => setAccountIndex(index)}
+                        onOpenAccount={openAccount}
                       />
                     </Box>
                     <Box hidden={page !== 'accounts'}>
@@ -497,27 +663,21 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                         status={status}
                         active={page === 'accounts'}
                         onChanged={refresh}
-                        onOpenDashboard={index => setAccountIndex(index)}
+                        onOpenDashboard={openAccount}
                       />
                     </Box>
                     <Box hidden={page !== 'profiles'}>
                       <ProfilesPanel
                         status={status}
                         active={page === 'profiles'}
-                        onOpenComponentCenter={() => {
-                          setAccountIndex(null);
-                          setPage('components');
-                        }}
+                        onOpenComponentCenter={() => goPage('components')}
                       />
                     </Box>
                     <Box hidden={page !== 'components'}>
                       <ComponentCenterPage
                         status={status}
                         active={page === 'components'}
-                        onOpenProfiles={() => {
-                          setAccountIndex(null);
-                          setPage('profiles');
-                        }}
+                        onOpenProfiles={() => goPage('profiles')}
                       />
                     </Box>
                     <Box hidden={page !== 'console'}>
@@ -538,12 +698,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                       <SettingsForm status={status} onChanged={refresh} />
                     </Box>
                     <Box hidden={page !== 'more'}>
-                      <MorePanel
-                        onSelect={key => {
-                          setAccountIndex(null);
-                          setPage(key);
-                        }}
-                      />
+                      <MorePanel onSelect={goPage} />
                     </Box>
                   </Stack>
                 )}
@@ -581,12 +736,11 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
           <SidebarNav
             page={accountIndex !== null ? 'account' : page}
             onSelect={key => {
-              setAccountIndex(null);
-              setPage(key);
+              goPage(key);
               setNavOpen(false);
             }}
             onOpenAccount={index => {
-              setAccountIndex(index);
+              openAccount(index);
               setNavOpen(false);
             }}
             status={status}
@@ -594,17 +748,10 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         </Drawer>
       )}
 
-      {appMode && !isSetup && (
-        <MobileAppShell
-          page={accountIndex !== null ? 'accounts' : page}
-          onSelect={key => {
-            setAccountIndex(null);
-            setPage(key);
-          }}
-        />
-      )}
+      {appMode && !isSetup && <MobileAppShell page={accountIndex !== null ? 'accounts' : page} onSelect={goPage} />}
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
+      <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
     </Box>
   );
 }

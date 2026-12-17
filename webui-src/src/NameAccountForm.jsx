@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Chip, TextField } from '@mui/material';
+import { Alert, Box, Button, Chip, TextField } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Casino, Refresh } from '@mui/icons-material';
+import { Casino, Refresh } from './ui/index.js';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
 import { isValidName, makeNameSuggestions, nameWeight, randomChineseName, randomEnglishName } from './names.js';

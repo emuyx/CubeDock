@@ -18,8 +18,8 @@ import {
   TextField,
   Tooltip,
   useMediaQuery,
-} from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+} from './ui/index.js';
+import { useTheme } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { isAppMode } from './appMode.js';
@@ -41,7 +41,7 @@ import {
   Search,
   Stop,
   Tune,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import {
   acceptFriendRequest,
   assignProfile,
@@ -443,7 +443,7 @@ export default function AccountDashboard({
                   borderRadius: 999,
                   bgcolor: appMode ? 'background.paper' : 'rgba(8,8,24,.38)',
                   backdropFilter: appMode ? 'none' : 'blur(6px)',
-                  '& .MuiTypography-root': {
+                  '& .cd-type': {
                     color: appMode ? 'text.secondary' : 'rgba(255,255,255,.82)',
                   },
                 }}

@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Alert, Box, Button, Divider, IconButton, List, ListItemButton, ListItemText, Tooltip } from '@mui/material';
+import { Alert, Box, Button, Divider, IconButton, List, ListItemButton, ListItemText, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { ChevronRight, ContentCopy, PlayArrow, QrCode2, Stop } from '@mui/icons-material';
+import { ChevronRight, ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.js';
 import { api } from './api.js';
 import { copyText } from './util.js';
 import { useToast } from './App.jsx';

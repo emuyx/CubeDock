@@ -13,7 +13,7 @@ import {
   TextField,
   Tooltip,
   useMediaQuery,
-} from '@mui/material';
+} from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { isAppMode } from './appMode.js';
@@ -23,12 +23,14 @@ import {
   HideImage,
   LightMode,
   LockOutlined,
+  Tune,
   Visibility,
   VisibilityOff,
   Wallpaper,
-} from '@mui/icons-material';
+} from './ui/index.js';
 import { completeSetup, getSetupStatus, login } from './api.js';
 import { getStored, removeStored, setStored } from './util.js';
+import AppearanceDialog from './AppearanceSettings.jsx';
 
 const ADMIN_REMEMBER_KEY = 'cubedock-admin-remember';
 
@@ -68,6 +70,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [statusError, setStatusError] = useState('');
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
 
   const loadStatus = useCallback(async () => {
     setStatusError('');
@@ -186,6 +189,11 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
         spacing={0.5}
         sx={{ position: 'absolute', top: appMode ? 'calc(24px + var(--cd-inset-top))' : 18, right: 18 }}
       >
+        <Tooltip title="外观设置">
+          <IconButton aria-label="外观设置" onClick={() => setAppearanceOpen(true)}>
+            <Tune />
+          </IconButton>
+        </Tooltip>
         {!appMode && (
           <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
             <IconButton
@@ -202,6 +210,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
         </Tooltip>
       </Stack>
       <Card
+        className="cd-glass"
         sx={{
           width: '100%',
           maxWidth: 470,
@@ -370,6 +379,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
           </Stack>
         </CardContent>
       </Card>
+      <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
     </Box>
   );
 }

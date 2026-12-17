@@ -13,8 +13,8 @@ import {
   ListItemButton,
   ListItemText,
   Radio,
-} from '@mui/material';
-import { ContentCopy } from '@mui/icons-material';
+} from './ui/index.js';
+import { ContentCopy } from './ui/index.js';
 import Stack from './Stack.jsx';
 import Typography from './Typography.jsx';
 import { copyText } from './util.js';
