@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Box,
@@ -221,20 +221,24 @@ export default function AccountDashboard({
     }
   };
 
+  const friendSeqRef = useRef(0);
+
   const loadFriends = async () => {
     if (phase === 'stopped' || phase === 'starting' || phase === 'authenticating' || phase === 'creating') {
       setFriendRequests([]);
       return;
     }
+    const seq = ++friendSeqRef.current;
     setFriendsLoading(true);
     setFriendsError('');
     try {
       const result = await getFriendRequests(accountIndex);
+      if (friendSeqRef.current !== seq) return;
       setFriendRequests(result.requests || []);
     } catch (failure) {
-      setFriendsError(failure.message || '读取好友申请失败');
+      if (friendSeqRef.current === seq) setFriendsError(failure.message || '读取好友申请失败');
     } finally {
-      setFriendsLoading(false);
+      if (friendSeqRef.current === seq) setFriendsLoading(false);
     }
   };
 

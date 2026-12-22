@@ -163,7 +163,9 @@ func start(dataDir, logDir, configJSON, version string, store SecretStore) error
 	}
 	// Android has no administrator registration: the host injects this
 	// long-lived session into its own WebView and password setup/login stays
-	// disabled. The listener is loopback-only, so other apps cannot reach it.
+	// disabled. The listener is loopback-only, but Android shares loopback
+	// between apps, so other apps can reach the public endpoints; the 256-bit
+	// per-process session token is the actual access gate.
 	sessionToken, err := admin.IssueHostSession()
 	if err != nil {
 		_ = eng.Close()
@@ -291,7 +293,9 @@ func SessionCookie() string {
 	if token == "" {
 		return ""
 	}
-	return server.ConsoleCookieName + "=" + token + "; Path=/"
+	// Keep the cookie HttpOnly/SameSite=Strict like the desktop Set-Cookie so
+	// page scripts in the WebView cannot read the long-lived host token.
+	return server.ConsoleCookieName + "=" + token + "; Path=/; HttpOnly; SameSite=Strict"
 }
 
 // PackDir returns the profile's resource-pack directory while the engine is

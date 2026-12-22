@@ -121,9 +121,12 @@ func ensureInstallDir(dir string) (string, error) {
 		return "", err
 	}
 	if err := os.MkdirAll(dir, 0755); err == nil {
-		test := filepath.Join(dir, ".cubedock-write-test")
-		if os.WriteFile(test, []byte("ok"), 0600) == nil {
-			_ = os.Remove(test)
+		// CreateTemp uses O_CREATE|O_EXCL with a random name, so a pre-planted
+		// symlink with a fixed name cannot redirect the write test.
+		if test, err := os.CreateTemp(dir, ".cubedock-write-test-*"); err == nil {
+			_, _ = test.WriteString("ok")
+			_ = test.Close()
+			_ = os.Remove(test.Name())
 			return dir, nil
 		}
 	}
@@ -170,8 +173,14 @@ func extract(embeddedPath, target string) error {
 			return fmt.Errorf("目标文件正在使用或不可覆盖: %w", removeErr)
 		}
 		if err := os.Rename(temp, target); err != nil {
+			// Leave a working binary even if the second rename fails after
+			// the old target was removed.
+			writeErr := os.WriteFile(target, data, 0755)
 			_ = os.Remove(temp)
-			return err
+			if writeErr != nil {
+				return err
+			}
+			return nil
 		}
 	}
 	_ = os.Chmod(target, 0755)

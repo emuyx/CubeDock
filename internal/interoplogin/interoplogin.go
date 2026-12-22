@@ -434,7 +434,10 @@ func (s *Service) postForm(ctx context.Context, path string, form map[string]str
 		return err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if readErr != nil {
+		return fmt.Errorf("读取网易接口响应失败: %w", readErr)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("网易接口返回 HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
 	}
@@ -461,7 +464,10 @@ func (s *Service) postJSON(ctx context.Context, endpoint string, payload any, ou
 		return err
 	}
 	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if readErr != nil {
+		return fmt.Errorf("读取网易接口响应失败: %w", readErr)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("网易接口返回 HTTP %d: %s", resp.StatusCode, truncate(string(raw), 200))
 	}

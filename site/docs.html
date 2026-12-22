@@ -170,7 +170,7 @@
           <div class="doc-callout doc-note">
             <strong>版本提示：</strong>本文档对应当前稳定版 v0.5.7；下载按钮指向 Releases。
             网易手游、4399 手游、Android App 和账号起名等功能均已包含在
-            v0.5.7 稳定版中。<code>main</code> 分支当前为开发版 v0.6.4-dev，
+            v0.5.7 稳定版中。<code>main</code> 分支当前为开发版 v0.6.5-dev，
             提供非交互式 CLI（旧版 TUI 已移除），包含尚未正式发布的新改动。
             普通用户也可以从
             <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain" target="_blank" rel="noreferrer">GitHub Actions 的测试版构建</a>
@@ -241,24 +241,40 @@
             （默认 <code>http://127.0.0.1:18321</code>），不会启动第二个房间管理器。
             旧版终端 TUI 已在 v0.5.x 移除，不再提供。
           </p>
-          <pre><code>cubedock status
-cubedock rooms start|stop|restart
+          <pre><code>cubedock status [--json]
+cubedock rooms [start|stop|restart]
   &lt;序号|邮箱|名称&gt;
-cubedock accounts ...
-cubedock logs --log-file auto -f
-cubedock config get|set FIELD [VALUE]
-cubedock diagnostics
-cubedock backup</code></pre>
+cubedock accounts [import|login|remove] ...
+cubedock config [export|apply|get|set] ...
+cubedock logs [-f] [--room N] [--limit N] [--log-file auto]
+cubedock diagnostics [--out FILE]
+cubedock backup [--out FILE]
+cubedock help</code></pre>
+          <p>
+            公共选项：<code>--url</code> / <code>--data-dir</code> /
+            <code>--username</code> / <code>--password-stdin</code> /
+            <code>--json</code>。管理员密码通过
+            <code>CUBEDOCK_ADMIN_PASSWORD</code>、<code>--password-stdin</code>
+            或终端提示提供；<code>--data-dir</code> 会从
+            <code>config.json</code> 读取 <code>web_port</code>。
+          </p>
           <p>
             账号登录支持互通版、网易手游和 4399。4399 需要图形验证码时，CLI 会把图片
             保存为 PNG 并打印路径，识别后用 <code>--captcha-id</code> /
-            <code>--captcha</code> 重试。
+            <code>--captcha</code> 重试；需要网易安全验证（1351）时 CLI 会打印验证地址，
+            完成后重新执行登录命令。
           </p>
           <p>
             <code>logs --log-file auto</code> 读取 <code>logs/cubedock.log</code>；
-            <code>--follow</code> 持续跟随。资源包自动拉取、房间在线修改、社交控制台
-            等仍在浏览器控制台中操作。
+            <code>--follow</code> 持续跟随。当前 CLI 已覆盖账号导入/登录/移除、
+            方案字段读取修改与完整配置导入导出、房间启停/重连、日志、诊断和备份。
           </p>
+          <div class="doc-callout doc-note">
+            <strong>完整 CLI 无头开房（后续计划）：</strong>目前纯 CLI 还不能完成全部开房步骤，
+            以下操作仍需浏览器控制台（或直接调用本地 HTTP API）：新号起名（<code>need_name</code>）、
+            新建/删除配置方案、已有账号切换方案、账号密码保存/更新、资源包列表与拉取、
+            房间在线修改、好友/社交、组件中心等。补齐为可脚本化的完整 CLI 开房流程已列入后续改进计划。
+          </div>
         </section>
 
         <section id="concepts" class="doc-section reveal">

@@ -15,7 +15,7 @@
 [项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
 
 > 当前稳定版是 **v0.5.7**，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
-> `main` 是开发版 **v0.6.4-dev**，包含尚未正式发布的新改动，偶尔也可能不太稳定。
+> `main` 是开发版 **v0.6.5-dev**，包含尚未正式发布的新改动，偶尔也可能不太稳定。
 > 想尝鲜的话，普通用户也可以直接去 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) 下载 artifacts，解压方式和稳定版一样；只是不保证稳定，长期用还是推荐 Releases。
 
 ## 它适合谁
@@ -36,7 +36,7 @@
 
 > 桌面端和 Android 版共用同一套引擎、账号、配置和房间逻辑。Android 使用 Keystore 保存凭据、系统文件选择器导入资源包，并通过前台服务在锁屏/后台保持运行。
 >
-> 控制台以浏览器为主。`main` 开发版同时提供非交互式 CLI（`cubedock status`、`rooms`、`logs`、`accounts`、`config`、`diagnostics`、`backup` 等）；旧版 TUI 已在 v0.5.x 移除。
+> 控制台以浏览器为主。`main` 开发版同时提供非交互式 CLI（`cubedock status`、`rooms`、`logs`、`accounts`、`config`、`diagnostics`、`backup` 等）；旧版 TUI 已在 v0.5.x 移除。完整纯 CLI 无头开房流程仍在完善中，详见使用文档。
 
 常见问题、更细的步骤和故障排查都在 [使用文档](https://emuyx.github.io/CubeDock/docs.html)。第一次用不用着急，慢慢来 (｡•ᴗ•｡)
 

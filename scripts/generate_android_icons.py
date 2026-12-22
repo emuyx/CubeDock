@@ -85,6 +85,7 @@ def main() -> None:
         target.mkdir(parents=True, exist_ok=True)
         square.resize((size, size), Image.Resampling.LANCZOS).save(target / "ic_launcher.png")
         round_icon.resize((size, size), Image.Resampling.LANCZOS).save(target / "ic_launcher_round.png")
+    (ROOT / "build").mkdir(parents=True, exist_ok=True)
     square.resize((512, 512), Image.Resampling.LANCZOS).save(ROOT / "build" / "icon-preview.png")
     print("generated launcher PNGs")
 

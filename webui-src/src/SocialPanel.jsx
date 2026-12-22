@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Autocomplete,
@@ -89,8 +89,11 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
     }
   }, [accountIndex, accounts.length, fixedAccountIndex]);
 
+  const loadSeqRef = useRef(0);
+
   const load = useCallback(async () => {
     if (!active || !account) return;
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const [friendResult, groupResult, profileResult] = await Promise.allSettled([
@@ -98,6 +101,8 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
         getSocialGroups(accountIndex),
         getSocialProfile(accountIndex),
       ]);
+      // Ignore a slow response that belongs to a previous account/load.
+      if (loadSeqRef.current !== seq) return;
       const failures = [];
       if (friendResult.status === 'fulfilled') {
         setFriends(friendResult.value.friends || []);
@@ -121,9 +126,9 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
       }
       setError(failures.length ? failures[0] : '');
     } catch (failure) {
-      setError(failure.message || '读取社交信息失败');
+      if (loadSeqRef.current === seq) setError(failure.message || '读取社交信息失败');
     } finally {
-      setLoading(false);
+      if (loadSeqRef.current === seq) setLoading(false);
     }
     // Depend on the stable identity, not the account object that the console
     // recreates on every status poll.

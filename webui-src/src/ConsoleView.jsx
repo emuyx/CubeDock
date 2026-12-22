@@ -551,7 +551,12 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 </Tooltip>
               )}
               <Tooltip title="刷新">
-                <IconButton onClick={refresh} disabled={refreshing} sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
+                <IconButton
+                  onClick={refresh}
+                  disabled={refreshing}
+                  aria-label="刷新"
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
+                >
                   <Refresh />
                 </IconButton>
               </Tooltip>
@@ -570,10 +575,12 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 </IconButton>
               </Tooltip>
               <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-                <IconButton onClick={toggleMode}>{mode === 'dark' ? <LightMode /> : <DarkMode />}</IconButton>
+                <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
+                  {mode === 'dark' ? <LightMode /> : <DarkMode />}
+                </IconButton>
               </Tooltip>
               <Tooltip title="管理员">
-                <IconButton onClick={event => setMenuAnchor(event.currentTarget)}>
+                <IconButton aria-label="管理员菜单" onClick={event => setMenuAnchor(event.currentTarget)}>
                   <AccountCircle />
                 </IconButton>
               </Tooltip>

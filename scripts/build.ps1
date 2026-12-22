@@ -19,7 +19,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'SCTP wire test failed' }
 
     New-Item -ItemType Directory -Path build\bin -Force | Out-Null
-    Remove-Item build\CubeDockMain.exe, build\limbo.exe -Force -ErrorAction SilentlyContinue
+    Remove-Item build\bin\CubeDockMain.exe, build\bin\limbo.exe -Force -ErrorAction SilentlyContinue
     go build -trimpath -o build\bin\CubeDockMain.exe ./cmd/cubedock
     if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 

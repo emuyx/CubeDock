@@ -397,6 +397,14 @@ func TestDiagnosticsBundleRedactsSecrets(t *testing.T) {
 			t.Fatalf("bundle is missing %s", name)
 		}
 	}
+	for name, data := range contents {
+		if !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		if !json.Valid([]byte(data)) {
+			t.Fatalf("%s is not valid JSON after redaction", name)
+		}
+	}
 	for _, secret := range []string{
 		"a@example.com", "room-secret-value", "token-secret-value", "123456789",
 	} {

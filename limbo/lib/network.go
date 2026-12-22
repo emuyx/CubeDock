@@ -3,27 +3,70 @@ package lib
 import (
 	"context"
 	"errors"
+	"log"
 	"log/slog"
 	"net"
 	"sync"
+	"time"
 
 	nemcraknet "github.com/Happy2018new/nemc-tan-lobby-solver/core/raknet"
 	"github.com/sandertv/gophertunnel/minecraft"
 )
 
 var (
-	pullConnMu sync.Mutex
-	pullConn   *nemcraknet.Conn
+	pullConnMu  sync.Mutex
+	pullConn    *nemcraknet.Conn
+	pullConnGen uint64
 )
 
-// takePullConn returns the most recent raw NetEase connection so the puller can
-// send a RakNet DisconnectNotification before closing.
-func takePullConn() *nemcraknet.Conn {
+// resetPullConn invalidates the connection recorded by a previous pull/probe
+// operation so a delayed disconnect timer from that operation cannot affect
+// the next one.
+func resetPullConn() {
+	pullConnMu.Lock()
+	pullConnGen++
+	pullConn = nil
+	pullConnMu.Unlock()
+}
+
+func currentPullGen() uint64 {
 	pullConnMu.Lock()
 	defer pullConnMu.Unlock()
+	return pullConnGen
+}
+
+// takePullConn returns the most recent raw NetEase connection so the puller can
+// send a RakNet DisconnectNotification before closing. When gen is non-zero it
+// must still match the current generation; stale timers get nil.
+func takePullConn(gen uint64) *nemcraknet.Conn {
+	pullConnMu.Lock()
+	defer pullConnMu.Unlock()
+	if gen != 0 && pullConnGen != gen {
+		return nil
+	}
 	conn := pullConn
 	pullConn = nil
 	return conn
+}
+
+// sendPullDisconnect disconnects the connection owned by the current operation.
+func sendPullDisconnect() {
+	sendPullDisconnectGen(0)
+}
+
+// sendPullDisconnectGen writes a RakNet DisconnectNotification (0x15) on the
+// connection of the given generation. gen == 0 means the current operation.
+func sendPullDisconnectGen(gen uint64) {
+	raw := takePullConn(gen)
+	if raw == nil {
+		return
+	}
+	if _, err := raw.Write([]byte{0x15}); err != nil {
+		log.Printf("[packs] 发送 RakNet 断开包失败: %v", err)
+		return
+	}
+	log.Printf("[packs] 已向服务器发送 RakNet 断开包")
+	time.Sleep(300 * time.Millisecond)
 }
 
 // neteaseV8 adapts CubeDock's vendored NetEase RakNet v8 client to the

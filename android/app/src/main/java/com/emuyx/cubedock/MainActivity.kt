@@ -176,13 +176,27 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    val host = request.url.host
-                    if (host == "127.0.0.1" || host == "localhost") return false
-                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                    val uri = request.url
+                    if (isConsoleUrl(uri)) return false
+                    val host = uri.host
+                    // Never load another loopback port in the app WebView: it
+                    // could belong to a dev server or another app and would
+                    // receive the CubeDockNative bridge and loopback cookies.
+                    if (host == "127.0.0.1" || host == "localhost") return true
+                    if (uri.scheme == "http" || uri.scheme == "https") {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                    }
                     return true
                 }
             }
         }
+    }
+
+    private fun isConsoleUrl(uri: Uri): Boolean {
+        val host = uri.host ?: return false
+        val port = CubeDockService.port
+        return port > 0 && uri.scheme == "http" &&
+            (host == "127.0.0.1" || host == "localhost") && uri.port == port
     }
 
     private fun requestNotifications() {

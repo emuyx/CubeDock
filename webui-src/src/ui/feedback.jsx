@@ -73,18 +73,47 @@ export const LinearProgress = forwardRef(function LinearProgress({ value, varian
 });
 
 export const Chip = forwardRef(function Chip(
-  { label, icon, onDelete, size = 'medium', color, variant = 'filled', clickable: _clickable, sx, className, ...rest },
+  {
+    label,
+    icon,
+    onDelete,
+    size = 'medium',
+    color,
+    variant = 'filled',
+    clickable: _clickable,
+    sx,
+    className,
+    onClick,
+    onKeyDown,
+    ...rest
+  },
   ref,
 ) {
   const colorClass = color && color !== 'default' ? `cd-chip-color-${color}` : '';
+  const isClickable = typeof onClick === 'function';
   return (
     <span
       ref={ref}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
+      onClick={onClick}
+      onKeyDown={
+        isClickable
+          ? event => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onClick(event);
+              }
+              onKeyDown?.(event);
+            }
+          : onKeyDown
+      }
       className={cx(
         'cd-chip',
         size === 'small' && 'cd-chip-size-small',
         variant === 'outlined' && 'cd-chip-variant-outlined',
         colorClass,
+        isClickable && 'cd-chip-clickable',
         className,
         sxClass(sx),
       )}

@@ -4,7 +4,7 @@ import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.js';
 import { api } from './api.js';
-import { copyText } from './util.js';
+import { copyText, phaseLabel } from './util.js';
 import { useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import LiveDuration from './LiveDuration.jsx';
@@ -280,7 +280,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
               {accounts.map((account, index) => {
                 const room = rooms[index];
-                const phase = room?.phase && room.phase !== 'stopped' ? '在线' : '未开房';
+                const phase = room?.phase && room.phase !== 'stopped' ? phaseLabel(room.phase) : '未开房';
                 const name = account.name || account.label || account.email || `房间 ${index + 1}`;
                 return (
                   <button

@@ -5,6 +5,7 @@ package secret
 
 import (
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/emuyx/cubedock/internal/fileutil"
@@ -28,6 +29,20 @@ func Load(path string) (string, error) {
 }
 
 func readOwnerFile(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Tighten permissions on load: a restored/older/planted file with group or
+	// world access must not stay world-readable while in use.
+	if info.Mode().Perm()&0o077 != 0 {
+		if chmodErr := os.Chmod(path, 0o600); chmodErr != nil {
+			return nil, fmt.Errorf("凭据文件权限过宽且无法收紧: %w", chmodErr)
+		}
+	}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

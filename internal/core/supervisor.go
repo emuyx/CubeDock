@@ -496,6 +496,13 @@ func (s *roomSupervisor) markAutoFriendSent(index int, playerID uint32) bool {
 	return true
 }
 
+func (s *roomSupervisor) autoFriendAlreadySent(index int, playerID uint32) bool {
+	s.manager.mu.Lock()
+	defer s.manager.mu.Unlock()
+	runtime := s.runtimes[index]
+	return runtime != nil && runtime.autoFriend && runtime.autoFriendSent[playerID]
+}
+
 // StopAccount asks one room to shut down without affecting other rooms.
 func (s *roomSupervisor) StopAccount(index int) error {
 	s.manager.mu.Lock()
@@ -1032,16 +1039,23 @@ func (s *roomSupervisor) autoFriendPass(ctx context.Context, index int, info aut
 		return false
 	}
 	rl.debug(fmt.Sprintf("自动好友邀请：%d 位房间成员需要发送好友申请", len(candidates)))
+	failed := false
 	for _, playerID := range candidates {
 		if ctx.Err() != nil {
 			return false
 		}
-		if !s.markAutoFriendSent(index, playerID) {
+		if s.autoFriendAlreadySent(index, playerID) {
 			continue
 		}
+		// Mark only after the request succeeds so a failed send is retried
+		// on a later pass instead of being suppressed for the whole room
+		// session. A failed pass backs off for a minute like API failures.
 		if err := s.manager.AddFriendToRoomMember(ctx, index, playerID); err != nil {
+			failed = true
 			rl.event(fmt.Sprintf("自动好友邀请：向房间玩家 %d 发送失败：%s",
 				playerID, redact.Sanitize(err.Error(), "")))
+		} else {
+			s.markAutoFriendSent(index, playerID)
 		}
 		select {
 		case <-ctx.Done():
@@ -1049,7 +1063,7 @@ func (s *roomSupervisor) autoFriendPass(ctx context.Context, index int, info aut
 		case <-time.After(autoFriendDelay):
 		}
 	}
-	return false
+	return failed
 }
 
 // disconnectRoomGuests asks every roster member to leave and cancels any

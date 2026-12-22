@@ -283,7 +283,10 @@ func (s *Service) submitLogin(ctx context.Context, client *http.Client, authURL 
 		return "", fmt.Errorf("4399 登录请求失败: %w", err)
 	}
 	defer response.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	body, readErr := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if readErr != nil {
+		return "", fmt.Errorf("读取 4399 响应失败: %w", readErr)
+	}
 	if response.StatusCode >= 300 && response.StatusCode < 400 {
 		location := response.Header.Get("Location")
 		if location == "" {

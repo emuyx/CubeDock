@@ -422,14 +422,39 @@ func newClient(base string) (*client, error) {
 	if err != nil {
 		return nil, err
 	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return nil, fmt.Errorf("控制台地址只支持 http/https: %s", base)
+	}
+	if parsed.Host == "" {
+		return nil, fmt.Errorf("控制台地址缺少主机: %s", base)
+	}
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, err
 	}
 	return &client{
 		base: parsed,
-		http: &http.Client{Timeout: 30 * time.Second, Jar: jar},
+		http: &http.Client{
+			Timeout: 30 * time.Second,
+			Jar:     jar,
+			// Never follow redirects: a redirect would replay the admin
+			// password/login body (and cookies) to another origin.
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}, nil
+}
+
+// resolveAPIURL builds an absolute API URL under the configured base path.
+func (c *client) resolveAPIURL(path string) string {
+	endpoint := *c.base
+	pathPart, query, hasQuery := strings.Cut(path, "?")
+	endpoint.Path = strings.TrimRight(c.base.Path, "/") + pathPart
+	if hasQuery {
+		endpoint.RawQuery = query
+	}
+	return endpoint.String()
 }
 
 func (c *client) login(username, password string) error {
@@ -449,7 +474,7 @@ func (c *client) do(method, path string, body any) ([]byte, error) {
 		}
 		reader = strings.NewReader(string(raw))
 	}
-	request, err := http.NewRequest(method, c.base.Scheme+"://"+c.base.Host+path, reader)
+	request, err := http.NewRequest(method, c.resolveAPIURL(path), reader)
 	if err != nil {
 		return nil, err
 	}
@@ -465,6 +490,9 @@ func (c *client) do(method, path string, body any) ([]byte, error) {
 	raw, err := io.ReadAll(io.LimitReader(response.Body, 8<<20))
 	if err != nil {
 		return nil, err
+	}
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		return nil, fmt.Errorf("控制台返回重定向 HTTP %d（已拒绝跟随）", response.StatusCode)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		text := strings.TrimSpace(string(raw))

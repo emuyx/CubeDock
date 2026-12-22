@@ -15,6 +15,7 @@ import {
 } from './ui/index.js';
 import Stack from './Stack.jsx';
 import { api } from './api.js';
+import { removeStored } from './util.js';
 import { useToast } from './App.jsx';
 
 export default function ChangePasswordDialog({ open, onClose }) {
@@ -55,6 +56,9 @@ export default function ChangePasswordDialog({ open, onClose }) {
     setBusy(true);
     try {
       await api('admin/password', { current, next });
+      // Drop any remembered admin password so the old one is not prefilled
+      // or left in localStorage after a password change.
+      removeStored('cubedock-admin-remember');
       notify('管理密码已修改，请使用新密码重新登录', 'success');
       onClose();
       setTimeout(() => window.location.replace('/login'), 600);

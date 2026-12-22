@@ -553,7 +553,10 @@ func (s *MobileLoginService) do(ctx context.Context, method, endpoint, contentTy
 		return err
 	}
 	defer response.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	raw, readErr := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if readErr != nil {
+		return fmt.Errorf("读取网易接口响应失败: %w", readErr)
+	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return fmt.Errorf("网易接口返回 HTTP %d: %s", response.StatusCode, truncateText(string(raw), 200))
 	}

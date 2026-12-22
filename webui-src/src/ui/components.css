@@ -457,6 +457,15 @@
   white-space: nowrap;
 }
 
+.cd-chip-clickable {
+  cursor: pointer;
+}
+
+.cd-chip-clickable:focus-visible {
+  outline: 2px solid var(--cd-primary);
+  outline-offset: 2px;
+}
+
 .cd-chip-label {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -159,7 +159,13 @@ export const Drawer = forwardRef(function Drawer(
               }
         }
       />
-      <div ref={mergedRef} tabIndex={-1} className={cx('cd-drawer-paper cd-glass', sxClass(paperSx))}>
+      <div
+        ref={mergedRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        className={cx('cd-drawer-paper cd-glass', sxClass(paperSx))}
+      >
         {content}
       </div>
     </div>,

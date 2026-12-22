@@ -10,11 +10,19 @@
 - 控制台默认监听 `0.0.0.0:18321`；除登录页、静态资源、`/api/login`、
   `/api/setup/status` 和 `/api/setup` 外，其余页面与 API 都需要管理员会话；
 - 首个管理员的创建（`/api/setup`）只允许 loopback，远程访问者不能抢占初始化；
-  登录有按 IP 的限速与会话上限；
+  仅允许 loopback 的接口还包括账号密码读取/保存与账号登录。loopback 判定基于 TCP
+  对端地址：使用 `adb forward`、端口转发或本地反向代理时，远端请求会被视为 loopback，
+  请避免把这样的端口暴露给不受信任的网络；
+- 登录有按 IP 的失败限速（仅失败计数，成功登录清零）与会话上限；
 - 管理员密码使用 bcrypt 保存；Cookie 为 HttpOnly、SameSite=Strict、12 小时，
   进程重启后失效；修改密码会使全部旧会话失效；
+- 登录页的「记住密码」会把管理员账号密码以明文保存在当前浏览器的 localStorage 中，
+  仅适合个人独占设备；共用设备请不要勾选（修改密码时前端会清除该条记录）；
 - Android 没有管理员注册/登录：控制台只监听 `127.0.0.1`，由应用宿主把随机
-  长会话 Cookie 注入自己的 WebView；该模式下 `/api/setup`、密码登录和改密均被禁用；
+  长会话 Cookies（HttpOnly、SameSite=Strict）注入自己的 WebView；该模式下
+  `/api/setup`、密码登录和改密均被禁用。注意 Android 的 loopback 由设备内各应用
+  共享，其它应用可以连接公开端点，实际访问门禁是 256 位随机会话令牌；
+  WebView 只在本应用控制台端口内加载页面，其它 loopback 端口与外部链接不会带入原生桥接；
 - 有 Host 白名单、Origin/Content-Type 校验、登录限速和 CSP；
 - 默认 HTTP **不加密**。限制为可信网络，跨不可信网络使用 SSH 隧道或 HTTPS
   反向代理；
@@ -27,6 +35,8 @@
   也可能含敏感信息，不要提交或分享；
 - 房间管理接口（房间踢人、标签、准入等级、好友申请）与其他管理 API 一样需要
   管理员会话；房间踢出不会在服务端封禁玩家，玩家仍可能重新加入；
+- 脱敏诊断包（`/api/diagnostics/bundle`）会移除配置与在线房间设置中的房间密码、
+  账号邮箱/UID/头像，并脱敏日志；分享前仍建议自行检查内容；
 - 上游服务端的单段链/转发信任配置应限制在 CubeDock 所在地址或可信网络；
 - Android Release 密钥只保存在本机 `android/keystore.properties` / `.jks`
   或 GitHub Actions encrypted secrets（`ANDROID_KEYSTORE_BASE64` 等），不要

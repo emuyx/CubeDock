@@ -204,9 +204,11 @@ func (h *consoleHandler) changePassword(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.admin.ChangePassword(body.Current, body.Next); err != nil {
+		h.admin.recordFailure(r)
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	h.admin.clearAttempts(r)
 	h.state.Record("管理员", "管理密码已修改，所有控制台会话已失效")
 	respond(w, map[string]bool{"ok": true})
 }

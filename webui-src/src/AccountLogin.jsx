@@ -25,6 +25,20 @@ import NameAccountForm from './NameAccountForm.jsx';
 
 const normalizePlatform = value => (value === 'mobile_netease' || value === 'mobile_4399' ? value : 'interop');
 
+const CAPTCHA_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const safeCaptchaType = value => (CAPTCHA_IMAGE_TYPES.has(value) ? value : 'image/png');
+
+// Only render http(s) links returned by the backend as clickable anchors.
+function safeVerifyURL(value) {
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export default function AccountLogin({
   onAdded,
   compact = false,
@@ -63,6 +77,7 @@ export default function AccountLogin({
   const [pendingName, setPendingName] = useState(null);
   const requestRef = useRef(false);
   const importRef = useRef(false);
+  const passwordTouchedRef = useRef(false);
 
   const platformLabel =
     platform === 'mobile_netease' ? '网易手游' : platform === 'mobile_4399' ? '4399 手游' : '基岩互通版';
@@ -83,6 +98,7 @@ export default function AccountLogin({
 
   useEffect(() => {
     let active = true;
+    passwordTouchedRef.current = false;
     setSavedPasswordLoaded(false);
     setPassword('');
     setRememberPassword(false);
@@ -91,7 +107,8 @@ export default function AccountLogin({
     }
     getSavedPassword(replaceIndex)
       .then(result => {
-        if (!active || !result?.saved) return;
+        // Do not overwrite a password the user already started typing.
+        if (!active || passwordTouchedRef.current || !result?.saved) return;
         setPassword(result.password || '');
         setRememberPassword(true);
         setSavedPasswordLoaded(true);
@@ -176,7 +193,7 @@ export default function AccountLogin({
       if (result.status === 'need_captcha') {
         setCaptchaID(result.captcha_id || '');
         setCaptchaImage(result.captcha_image || '');
-        setCaptchaImageType(result.captcha_image_type || 'image/png');
+        setCaptchaImageType(safeCaptchaType(result.captcha_image_type));
         setCaptchaInput('');
         setCaptchaMessage(result.message || '请输入图形验证码');
         return;
@@ -306,6 +323,8 @@ export default function AccountLogin({
     </Alert>
   );
 
+  const verifyLink = safeVerifyURL(verifyURL);
+
   const profileField = profiles.length > 0 && (
     <TextField
       select
@@ -339,7 +358,10 @@ export default function AccountLogin({
         label="密码"
         type={showPassword ? 'text' : 'password'}
         value={password}
-        onChange={event => setPassword(event.target.value)}
+        onChange={event => {
+          passwordTouchedRef.current = true;
+          setPassword(event.target.value);
+        }}
         autoComplete="new-password"
         fullWidth
         slotProps={{
@@ -433,9 +455,11 @@ export default function AccountLogin({
               sx={{ '& textarea': { fontFamily: 'ui-monospace, monospace', fontSize: 12 } }}
             />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} flexWrap="wrap" useFlexGap>
-              <Button variant="contained" color="warning" href={verifyURL} target="_blank" rel="noopener noreferrer">
-                打开网易验证页面
-              </Button>
+              {verifyLink && (
+                <Button variant="contained" color="warning" href={verifyLink} target="_blank" rel="noopener noreferrer">
+                  打开网易验证页面
+                </Button>
+              )}
               <Button variant="outlined" color="warning" startIcon={<ContentCopy />} onClick={copyVerify}>
                 复制链接
               </Button>

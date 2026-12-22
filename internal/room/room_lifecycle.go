@@ -129,9 +129,11 @@ func (h *Host) Close() {
 		}
 		if h.listener != nil {
 			_ = h.listener.Close()
-			return
 		}
 		if h.signaling != nil {
+			// Listener.Close only stops NetherNet; the signaling websocket and
+			// its ping/refresh goroutines must be closed explicitly or every
+			// room stop/restart leaks them.
 			h.signaling.Close(net.ErrClosed)
 		}
 	})

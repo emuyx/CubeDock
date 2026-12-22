@@ -225,6 +225,9 @@ func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, 
 				return
 			default:
 				s.logf("accept: %v", err)
+				// Close the listener so the socket is not left bound after
+				// the server reports done; the supervisor may restart it.
+				_ = s.Close()
 				return
 			}
 		}

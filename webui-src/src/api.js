@@ -1,5 +1,12 @@
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
+function redirectToLogin() {
+  if (window.location.pathname === '/login') return;
+  // Preserve the explicit app-mode hint across the redirect.
+  const suffix = new URLSearchParams(window.location.search).get('app') === '1' ? '?app=1' : '';
+  window.location.replace(`/login${suffix}`);
+}
+
 export async function api(path, data, method = 'POST', options = {}) {
   const init = { method, credentials: 'same-origin', headers: {}, signal: options.signal };
   if (data !== undefined) {
@@ -8,9 +15,7 @@ export async function api(path, data, method = 'POST', options = {}) {
   }
   const response = await fetch(`/api/${path}`, init);
   if (response.status === 401) {
-    if (window.location.pathname !== '/login') {
-      window.location.replace('/login');
-    }
+    redirectToLogin();
     throw new Error('登录已过期，请重新登录');
   }
   const text = await response.text();
@@ -32,9 +37,7 @@ export const getDiagnostics = profileId =>
 export async function getDiagnosticsBundle() {
   const response = await fetch('/api/diagnostics/bundle', { credentials: 'same-origin' });
   if (response.status === 401) {
-    if (window.location.pathname !== '/login') {
-      window.location.replace('/login');
-    }
+    redirectToLogin();
     throw new Error('登录已过期，请重新登录');
   }
   if (!response.ok) {

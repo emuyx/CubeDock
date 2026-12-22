@@ -62,9 +62,12 @@ class KeystoreSecretStore : SecretStore {
                 return legacy
             }
             var offset = magic.size
+            if (raw.size <= offset) throw IOException("invalid secret file")
             val ivLength = raw[offset].toInt() and 0xFF
             offset += 1
-            if (raw.size < offset + ivLength) throw IOException("invalid secret file")
+            if (ivLength <= 0 || ivLength > 32 || raw.size < offset + ivLength) {
+                throw IOException("invalid secret file")
+            }
             val iv = raw.copyOfRange(offset, offset + ivLength)
             offset += ivLength
             val cipher = Cipher.getInstance(TRANSFORMATION)

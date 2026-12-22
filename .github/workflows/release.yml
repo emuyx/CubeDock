@@ -151,7 +151,8 @@ jobs:
       - name: Install gomobile
         shell: bash
         run: |
-          go install golang.org/x/mobile/cmd/gomobile@latest
+          # Use the golang.org/x/mobile version pinned in go.mod; do not fetch @latest.
+          go install golang.org/x/mobile/cmd/gomobile
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Build Go AAR
         shell: bash
@@ -167,6 +168,9 @@ jobs:
           gradle-version: '8.12'
       - name: Configure Android release signing
         id: signing
+        # Pull request builds must never receive the signing keystore/passwords:
+        # the PR controls app/build.gradle.kts and could exfiltrate them.
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -258,6 +262,10 @@ jobs:
           path: android/app/build/outputs/release-assets/*_android.aab
           if-no-files-found: error
           retention-days: 30
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: rm -f android/cubedock-release.jks android/keystore.properties
 
   privacy:
     runs-on: ubuntu-latest

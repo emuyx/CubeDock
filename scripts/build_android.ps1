@@ -20,15 +20,16 @@ try {
     $gomobile = Get-Command gomobile -ErrorAction SilentlyContinue
     if (-not $gomobile) {
         Write-Output 'Installing gomobile...'
-        go install golang.org/x/mobile/cmd/gomobile@latest
+        # Use the golang.org/x/mobile version pinned in go.mod.
+        go install golang.org/x/mobile/cmd/gomobile
         if ($LASTEXITCODE -ne 0) { throw 'go install gomobile failed' }
         $env:PATH = "$(go env GOPATH)\bin;$env:PATH"
         $gomobile = Get-Command gomobile -ErrorAction SilentlyContinue
         if (-not $gomobile) { throw 'gomobile not found after install' }
     }
     if (-not (Select-String -Path go.mod -Pattern 'tool golang.org/x/mobile/cmd/gobind' -Quiet)) {
-        go get -tool golang.org/x/mobile/cmd/gobind
-        if ($LASTEXITCODE -ne 0) { throw 'go get gobind tool failed' }
+        go install golang.org/x/mobile/cmd/gobind
+        if ($LASTEXITCODE -ne 0) { throw 'go install gobind failed' }
     }
 
     $sdk = $env:ANDROID_SDK_ROOT

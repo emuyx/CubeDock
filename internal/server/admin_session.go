@@ -77,41 +77,64 @@ func remoteIP(r *http.Request) string {
 	return host
 }
 
+// allowAttempt reports whether the caller still has attempts left in the
+// current window without consuming one. Failed attempts are counted by
+// recordFailure and a successful login clears the window, so legitimate CLI
+// polling and successful logins never exhaust the limit.
 func (a *Admin) allowAttempt(r *http.Request) bool {
 	ip := remoteIP(r)
 	now := time.Now()
 	a.attemptMu.Lock()
 	defer a.attemptMu.Unlock()
+	a.pruneAttemptsLocked(now)
+	window := a.attempts[ip]
+	if window == nil {
+		return true
+	}
+	return window.count < adminMaxTries
+}
+
+func (a *Admin) recordFailure(r *http.Request) {
+	ip := remoteIP(r)
+	now := time.Now()
+	a.attemptMu.Lock()
+	defer a.attemptMu.Unlock()
+	a.pruneAttemptsLocked(now)
+	window := a.attempts[ip]
+	if window == nil {
+		if len(a.attempts) >= 1024 {
+			var oldestIP string
+			var oldestStart time.Time
+			for address, w := range a.attempts {
+				if oldestIP == "" || w.start.Before(oldestStart) {
+					oldestIP, oldestStart = address, w.start
+				}
+			}
+			delete(a.attempts, oldestIP)
+		}
+		window = &attemptWindow{start: now}
+		a.attempts[ip] = window
+	}
+	window.count++
+}
+
+func (a *Admin) clearAttempts(r *http.Request) {
+	ip := remoteIP(r)
+	a.attemptMu.Lock()
+	delete(a.attempts, ip)
+	a.attemptMu.Unlock()
+}
+
+func (a *Admin) pruneAttemptsLocked(now time.Time) {
 	for address, window := range a.attempts {
 		if now.Sub(window.start) >= time.Minute {
 			delete(a.attempts, address)
 		}
 	}
-	window := a.attempts[ip]
-	if window == nil {
-		if len(a.attempts) >= 1024 {
-			return false
-		}
-		window = &attemptWindow{start: now}
-		a.attempts[ip] = window
-	}
-	if window.count >= adminMaxTries {
-		return false
-	}
-	window.count++
-	return true
 }
 
 func (a *Admin) currentHash() []byte {
 	a.passwordMu.RLock()
 	defer a.passwordMu.RUnlock()
 	return append([]byte(nil), a.password...)
-}
-
-// passwordSnapshot returns the current hash and version together, so a login
-// can detect a password change that happened while bcrypt was running.
-func (a *Admin) passwordSnapshot() ([]byte, uint64) {
-	a.passwordMu.RLock()
-	defer a.passwordMu.RUnlock()
-	return append([]byte(nil), a.password...), a.passwordVersion
 }

@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -27,6 +28,23 @@ func TestSanitizeRedactsCredentialForms(t *testing.T) {
 				t.Fatalf("secret survived redaction: %q", got)
 			}
 		})
+	}
+}
+
+func TestSanitizeTextKeepsJSONValid(t *testing.T) {
+	inputs := []string{
+		`{"room_password": "SECRET123", "name": "ok"}`,
+		`{"sauth_json":"{\"access_token\":\"SECRET123\"}","ok":true}`,
+		`{"password":"SECRET123"}`,
+	}
+	for _, input := range inputs {
+		got := SanitizeText(input)
+		if strings.Contains(got, "SECRET123") {
+			t.Fatalf("secret survived redaction: %q", got)
+		}
+		if !json.Valid([]byte(got)) {
+			t.Fatalf("redaction broke JSON: %q -> %q", input, got)
+		}
 	}
 }
 

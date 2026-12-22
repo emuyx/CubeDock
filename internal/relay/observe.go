@@ -63,9 +63,12 @@ func DescribeBatch(body []byte, compressed bool) string {
 		case 0:
 			inflater := flate.NewReader(bytes.NewReader(body[1:]))
 			defer inflater.Close()
-			plain, err := io.ReadAll(io.LimitReader(inflater, 2<<20))
+			plain, err := io.ReadAll(io.LimitReader(inflater, 2<<20+1))
 			if err != nil {
 				return "，无法解码 Flate 批次"
+			}
+			if len(plain) > 2<<20 {
+				return "，Flate 批次过大"
 			}
 			body = plain
 		default:

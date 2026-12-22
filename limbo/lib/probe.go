@@ -43,6 +43,7 @@ func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]Pac
 func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) ([]PackInfo, error) {
 	pullOpMu.Lock()
 	defer pullOpMu.Unlock()
+	resetPullConn()
 
 	upstream = strings.TrimSpace(upstream)
 	if upstream == "" {
@@ -69,6 +70,16 @@ func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network stri
 		infos = append(infos, PackInfo{UUID: id.String(), Version: version})
 	}
 
+	var timerMu sync.Mutex
+	var disconnectTimer *time.Timer
+	stopTimer := func() {
+		timerMu.Lock()
+		if disconnectTimer != nil {
+			disconnectTimer.Stop()
+		}
+		timerMu.Unlock()
+	}
+	defer stopTimer()
 	dialer := minecraft.Dialer{
 		IdentityData: login.IdentityData{
 			Identity:    uuid.NewString(),
@@ -81,7 +92,17 @@ func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network stri
 			if total > 0 && current+1 >= total {
 				// Do not rely on the backend sending a stack after we decline
 				// every download; disconnect shortly after the last entry.
-				time.AfterFunc(2*time.Second, sendPullDisconnect)
+				// Capture the connection generation so a delayed timer can
+				// never disconnect a later pull/probe operation.
+				gen := currentPullGen()
+				timerMu.Lock()
+				if disconnectTimer != nil {
+					disconnectTimer.Stop()
+				}
+				disconnectTimer = time.AfterFunc(2*time.Second, func() {
+					sendPullDisconnectGen(gen)
+				})
+				timerMu.Unlock()
 			}
 			return false
 		},

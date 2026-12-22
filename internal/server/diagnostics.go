@@ -92,6 +92,14 @@ func (h *consoleHandler) diagnosticsBundle(w http.ResponseWriter, r *http.Reques
 
 	snapshot := h.state.Snapshot()
 	snapshot.Config = snapshot.Config.WithoutRoomPasswords()
+	for index := range snapshot.Rooms {
+		if snapshot.Rooms[index].Settings == nil {
+			continue
+		}
+		settings := *snapshot.Rooms[index].Settings
+		settings.RoomPassword = ""
+		snapshot.Rooms[index].Settings = &settings
+	}
 	for index := range snapshot.Accounts {
 		account := &snapshot.Accounts[index]
 		account.Email = "***@***"

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 // ChangePassword verifies the current password, writes the new bcrypt hash and
 // drops every existing console session.
 func (a *Admin) ChangePassword(current, next string) error {
+	a.changeMu.Lock()
+	defer a.changeMu.Unlock()
 	if a.HostManaged() {
 		return fmt.Errorf("当前控制台由应用宿主管理，不支持修改管理密码")
 	}
@@ -76,11 +79,16 @@ func (a *Admin) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username, hash, version := a.credentials()
-	if strings.TrimSpace(input.Username) != username ||
-		bcrypt.CompareHashAndPassword(hash, []byte(input.Password)) != nil {
+	// Always run bcrypt so a wrong username takes the same time as a wrong
+	// password and usernames cannot be enumerated by timing.
+	userOK := subtle.ConstantTimeCompare([]byte(strings.TrimSpace(input.Username)), []byte(username)) == 1
+	passOK := bcrypt.CompareHashAndPassword(hash, []byte(input.Password)) == nil
+	if !userOK || !passOK {
+		a.recordFailure(r)
 		http.Error(w, "账号或密码错误", http.StatusUnauthorized)
 		return
 	}
+	a.clearAttempts(r)
 	if err := a.issueSession(w, r, version); err != nil {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return

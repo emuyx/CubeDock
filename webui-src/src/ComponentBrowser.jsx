@@ -222,6 +222,10 @@ export default function ComponentBrowser({
     };
   }, [active, accounts.length, fetchOwned]);
 
+  const searchSeqRef = useRef(0);
+  const devSearchSeqRef = useRef(0);
+  const devCompSeqRef = useRef(0);
+
   const runSearch = async append => {
     if (!accounts.length) return;
     const query = keyword.trim();
@@ -229,6 +233,7 @@ export default function ComponentBrowser({
       setSearchError('请输入关键词、组件 ID 或组件码');
       return;
     }
+    const seq = ++searchSeqRef.current;
     setLoading(true);
     setSearchError('');
     try {
@@ -239,13 +244,14 @@ export default function ComponentBrowser({
         length: PAGE_SIZE,
       });
       const list = await enrich(result.components || []);
+      if (searchSeqRef.current !== seq) return;
       setResults(current => (append ? appendUnique(current, list) : list));
       setTotal(Number(result.total) || 0);
       setExact(!!result.exact);
     } catch (failure) {
-      setSearchError(failure.message || '搜索组件失败');
+      if (searchSeqRef.current === seq) setSearchError(failure.message || '搜索组件失败');
     } finally {
-      setLoading(false);
+      if (searchSeqRef.current === seq) setLoading(false);
     }
   };
 
@@ -255,6 +261,7 @@ export default function ComponentBrowser({
       setDevError('请输入开发者关键词');
       return;
     }
+    const seq = ++devSearchSeqRef.current;
     setDevLoading(true);
     setDevError('');
     setActiveDeveloper(null);
@@ -263,19 +270,21 @@ export default function ComponentBrowser({
         keyword: devKeyword.trim(),
         offset: append ? developers.length : 0,
       });
+      if (devSearchSeqRef.current !== seq) return;
       const next = result.developers || [];
       setDevelopers(current => (append ? appendUnique(current, next, 'developer_id') : next));
       setDevTotal(Number(result.total) || 0);
     } catch (failure) {
-      setDevError(failure.message || '搜索开发者失败');
+      if (devSearchSeqRef.current === seq) setDevError(failure.message || '搜索开发者失败');
     } finally {
-      setDevLoading(false);
+      if (devSearchSeqRef.current === seq) setDevLoading(false);
     }
   };
 
   const loadDeveloper = async (developer, append = false) => {
     if (!developer) return;
     if (!append) setActiveDeveloper(developer);
+    const seq = ++devCompSeqRef.current;
     setDevCompLoading(true);
     setDevCompError('');
     try {
@@ -285,12 +294,13 @@ export default function ComponentBrowser({
         length: PAGE_SIZE,
       });
       const list = await enrich(result.components || [], true);
+      if (devCompSeqRef.current !== seq) return;
       setDevComponents(current => (append ? appendUnique(current, list) : list));
       setDevCompTotal(Number(result.total) || 0);
     } catch (failure) {
-      setDevCompError(failure.message || '读取开发者组件失败');
+      if (devCompSeqRef.current === seq) setDevCompError(failure.message || '读取开发者组件失败');
     } finally {
-      setDevCompLoading(false);
+      if (devCompSeqRef.current === seq) setDevCompLoading(false);
     }
   };
 

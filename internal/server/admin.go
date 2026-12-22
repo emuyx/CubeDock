@@ -47,6 +47,7 @@ type Admin struct {
 	filePath string
 
 	passwordMu      sync.RWMutex
+	changeMu        sync.Mutex
 	username        string
 	password        []byte
 	setupRequired   bool

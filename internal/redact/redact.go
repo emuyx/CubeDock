@@ -19,15 +19,29 @@ var (
 	emailAddress = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
 )
 
-type substitution struct {
-	pattern     *regexp.Regexp
-	replacement string
+// secretFieldRedact replaces credential values while keeping their surrounding
+// quotes, so JSON text (including doubly encoded JSON) stays parseable after
+// redaction.
+var secretFieldRedact = func(match string) string {
+	sub := secretField.FindStringSubmatch(match)
+	if len(sub) < 3 {
+		return "[已隐藏]"
+	}
+	prefix, value := sub[1], sub[2]
+	switch {
+	case strings.HasPrefix(value, `\"`) && strings.HasSuffix(value, `\"`):
+		return prefix + `\"[已隐藏]\"`
+	case strings.HasPrefix(value, `"`) && strings.HasSuffix(value, `"`):
+		return prefix + `"[已隐藏]"`
+	default:
+		return prefix + "[已隐藏]"
+	}
 }
 
-var substitutions = []substitution{
-	{embeddedJWT, "[已隐藏JWT]"},
-	{longBlob, "[已隐藏数据]"},
-	{secretField, "$1[已隐藏]"},
+func applySubstitutions(text string) string {
+	text = embeddedJWT.ReplaceAllString(text, "[已隐藏JWT]")
+	text = longBlob.ReplaceAllString(text, "[已隐藏数据]")
+	return secretField.ReplaceAllStringFunc(text, secretFieldRedact)
 }
 
 // Sanitize removes the operator token and obvious credential values while
@@ -36,9 +50,7 @@ func Sanitize(text, token string) string {
 	if token != "" {
 		text = strings.ReplaceAll(text, token, "[已隐藏令牌]")
 	}
-	for _, rule := range substitutions {
-		text = rule.pattern.ReplaceAllString(text, rule.replacement)
-	}
+	text = applySubstitutions(text)
 	return clipRunes(text, maxReportRunes)
 }
 
@@ -46,9 +58,7 @@ func Sanitize(text, token string) string {
 // without the 500-rune report cap. Diagnostic bundles export longer text (for
 // example a log tail), so they need the rules without the short-report clip.
 func SanitizeText(text string) string {
-	for _, rule := range substitutions {
-		text = rule.pattern.ReplaceAllString(text, rule.replacement)
-	}
+	text = applySubstitutions(text)
 	return emailAddress.ReplaceAllString(text, "***@***")
 }
 

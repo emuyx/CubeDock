@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode"
 
 	nemcraknet "github.com/Happy2018new/nemc-tan-lobby-solver/core/raknet"
@@ -58,6 +57,7 @@ func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullRe
 func PullWithDialer(ctx context.Context, upstream, dir, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) (PullResult, error) {
 	pullOpMu.Lock()
 	defer pullOpMu.Unlock()
+	resetPullConn()
 	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network, upstreamDialer)
 }
 
@@ -175,14 +175,22 @@ func savePulledPacks(packs []*resource.Pack, dir string, skipped int) (saved, sk
 		if total+int64(size) > maxPulledPackTotal {
 			return saved, skipped, fmt.Errorf("资源包总量超过上限 %d 字节", maxPulledPackTotal)
 		}
+		// Count the advertised size before allocating so a server that
+		// repeatedly fails reads cannot trigger unbounded 512 MiB allocations.
+		total += int64(size)
 		data := make([]byte, size)
 		if _, err := pack.ReadAt(data, 0); err != nil && !errors.Is(err, io.EOF) {
 			log.Printf("[packs] 读取资源包 %s v%s 失败: %v", pack.UUID(), safeLog(pack.Version()), err)
 			skipped++
 			continue
 		}
-		target := filepath.Join(dir, pack.UUID().String()+"_"+pack.Version()+".mcpack")
-		if existing, err := os.ReadFile(target); err == nil && bytes.Equal(existing, data) {
+		target, err := packTargetPath(dir, pack.UUID().String(), pack.Version())
+		if err != nil {
+			log.Printf("[packs] 跳过资源包 %s：%v", pack.UUID(), err)
+			skipped++
+			continue
+		}
+		if fileMatchesData(target, data) {
 			log.Printf("[packs] 已存在同名资源包 %s，跳过写入", filepath.Base(target))
 			continue
 		}
@@ -207,26 +215,74 @@ func savePulledPacks(packs []*resource.Pack, dir string, skipped int) (saved, sk
 		}
 		log.Printf("[packs] 已保存 %s（%d 字节）", filepath.Base(target), len(data))
 		saved++
-		total += int64(len(data))
 	}
 	return saved, skipped, nil
 }
 
-// sendPullDisconnect writes a RakNet DisconnectNotification (0x15) directly on
-// the NetEase v8 connection. This lets Geyser/Java login plugins release the
-// bot before it spawns. Standard RakNet tests have no raw conn and rely on the
-// client closing the connection.
-func sendPullDisconnect() {
-	raw := takePullConn()
-	if raw == nil {
-		return
+// safePackFileName builds a pack file name from a remote UUID and version.
+// The version string comes from the backend server and may contain path
+// separators, so anything outside a small safe set is replaced and the result
+// is confirmed to stay inside dir. Kept in sync with the local skip key
+// (<uuid>_<version>.mcpack) only for ordinary version strings.
+func safePackFileName(uuid, version string) string {
+	var b strings.Builder
+	for _, r := range version {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
+			r == '.', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
 	}
-	if _, err := raw.Write([]byte{0x15}); err != nil {
-		log.Printf("[packs] 发送 RakNet 断开包失败: %v", err)
-		return
+	clean := strings.Trim(b.String(), ".")
+	if clean == "" {
+		clean = "0"
 	}
-	log.Printf("[packs] 已向服务器发送 RakNet 断开包")
-	time.Sleep(300 * time.Millisecond)
+	if len(clean) > 64 {
+		clean = clean[:64]
+	}
+	return uuid + "_" + clean + ".mcpack"
+}
+
+func packTargetPath(dir, uuid, version string) (string, error) {
+	cleanDir := filepath.Clean(dir)
+	target := filepath.Join(cleanDir, safePackFileName(uuid, version))
+	if filepath.Dir(target) != cleanDir {
+		return "", fmt.Errorf("资源包文件名无效: %s", safeLog(version))
+	}
+	return target, nil
+}
+
+// fileMatchesData reports whether path contains exactly data, streaming the
+// existing file instead of loading it into memory.
+func fileMatchesData(path string, data []byte) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.Size() != int64(len(data)) {
+		return false
+	}
+	buf := make([]byte, 64<<10)
+	offset := 0
+	for offset < len(data) {
+		n := len(data) - offset
+		if n > len(buf) {
+			n = len(buf)
+		}
+		read, err := io.ReadFull(f, buf[:n])
+		if read > 0 && !bytes.Equal(buf[:read], data[offset:offset+read]) {
+			return false
+		}
+		if err != nil {
+			return offset+read == len(data)
+		}
+		offset += read
+	}
+	return true
 }
 
 func ensurePullPacksDir(dir string) (string, error) {
