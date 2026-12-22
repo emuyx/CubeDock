@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -27,6 +28,16 @@ const (
 	chatHeartbeat     = 10 * time.Second
 )
 
+// chatRefreshInterval is how often a healthy chat connection is replaced with
+// a fresh login. Long-lived connections can stay open while the server has
+// already dropped the account's presence, so reconnecting periodically keeps
+// the account visibly online for friends.
+var chatRefreshInterval = 20 * time.Minute
+
+// errChatRefresh marks a connection replaced by the periodic refresh; it is
+// not a connection error and reconnects immediately without the retry delay.
+var errChatRefresh = errors.New("聊天连接定时刷新")
+
 type chatServer struct {
 	IP   string      `json:"IP"`
 	Port flexibleInt `json:"Port"`
@@ -41,7 +52,10 @@ type ChatClient struct {
 	dec   *chacha8.Cipher
 	uid   uint32
 	token string
-	sn    uint16
+	// tokenSource returns the client's current PE token so every reconnect
+	// uses the latest credentials after a session refresh.
+	tokenSource func() string
+	sn          uint16
 
 	writeMu sync.Mutex
 	stateMu sync.Mutex
@@ -70,7 +84,12 @@ func (c *Client) StartChat(ctx context.Context, logf func(string)) (*ChatClient,
 		return nil, fmt.Errorf("网易服务配置缺少聊天服务器列表")
 	}
 	chat := &ChatClient{
-		uid: uid64, token: creds.Token, done: make(chan struct{}), logf: logf,
+		uid: uid64, token: strings.TrimSpace(creds.Token), done: make(chan struct{}), logf: logf,
+		tokenSource: func() string {
+			c.mu.RLock()
+			defer c.mu.RUnlock()
+			return strings.TrimSpace(c.creds.Token)
+		},
 	}
 	conn, enc, dec, err := chat.dial(ctx, listURL)
 	if err != nil {
@@ -128,6 +147,7 @@ func (c *ChatClient) log(line string) {
 }
 
 func (c *ChatClient) run(ctx context.Context, listURL string) {
+	stats := newChatLogAggregator(chatLogInterval, time.Now())
 	for {
 		select {
 		case <-ctx.Done():
@@ -137,12 +157,20 @@ func (c *ChatClient) run(ctx context.Context, listURL string) {
 			return
 		default:
 		}
+		if line := stats.due(time.Now()); line != "" {
+			c.log(line)
+		}
 		c.stateMu.Lock()
 		online := c.online
 		c.stateMu.Unlock()
+		refreshNow := false
 		if online && c.conn != nil {
 			if err := c.readLoop(ctx); err != nil {
-				c.log("聊天连接断开：" + err.Error())
+				if errors.Is(err, errChatRefresh) {
+					refreshNow = true
+				} else if line := stats.recordDisconnect(time.Now(), err); line != "" {
+					c.log(line)
+				}
 			}
 		}
 		c.stateMu.Lock()
@@ -153,24 +181,57 @@ func (c *ChatClient) run(ctx context.Context, listURL string) {
 		if conn != nil {
 			_ = conn.Close()
 		}
-		select {
-		case <-ctx.Done():
-			_ = c.Close()
-			return
-		case <-c.done:
-			return
-		case <-time.After(3 * time.Second):
+		if refreshNow {
+			// Periodic refresh: reconnect right away to keep the offline gap
+			// short, using the client's latest token.
+			c.log("聊天连接定时刷新")
+			select {
+			case <-ctx.Done():
+				_ = c.Close()
+				return
+			case <-c.done:
+				return
+			default:
+			}
+		} else {
+			select {
+			case <-ctx.Done():
+				_ = c.Close()
+				return
+			case <-c.done:
+				return
+			case <-time.After(3 * time.Second):
+			}
 		}
 		conn, enc, dec, err := c.dial(ctx, listURL)
 		if err != nil {
-			c.log("聊天重连失败：" + err.Error())
+			if line := stats.recordDialFailure(time.Now(), err); line != "" {
+				c.log(line)
+			}
 			continue
 		}
 		c.stateMu.Lock()
 		c.conn, c.enc, c.dec = conn, enc, dec
 		c.online = true
 		c.stateMu.Unlock()
+		if line := stats.recordRecovered(time.Now()); line != "" {
+			c.log(line)
+		}
 	}
+}
+
+// currentToken returns the token used for the next chat login. It prefers the
+// client's latest PE token so a reconnect after /authentication/reconnect does
+// not use a rotated-out token. Chat login requires a 16-byte AES key (the
+// ChaCha8 key is the 16-byte token plus the 16-byte random nonce); anything
+// else falls back to the original token and lets the dial report the error.
+func (c *ChatClient) currentToken() string {
+	if c.tokenSource != nil {
+		if token := strings.TrimSpace(c.tokenSource()); len(token) == 16 {
+			return token
+		}
+	}
+	return strings.TrimSpace(c.token)
 }
 
 func (c *ChatClient) dial(ctx context.Context, listURL string) (net.Conn, *chacha8.Cipher, *chacha8.Cipher, error) {
@@ -195,7 +256,8 @@ func (c *ChatClient) dial(ctx context.Context, listURL string) (net.Conn, *chach
 		_ = conn.Close()
 		return nil, nil, nil, err
 	}
-	block, err := aes.NewCipher([]byte(c.token))
+	token := c.currentToken()
+	block, err := aes.NewCipher([]byte(token))
 	if err != nil {
 		_ = conn.Close()
 		return nil, nil, nil, fmt.Errorf("聊天登录 token 不是有效 AES 密钥: %w", err)
@@ -230,8 +292,8 @@ func (c *ChatClient) dial(ctx context.Context, listURL string) (net.Conn, *chach
 		_ = conn.Close()
 		return nil, nil, nil, fmt.Errorf("聊天登录被拒绝")
 	}
-	encKey := append(append([]byte(nil), c.token...), randBytes...)
-	decKey := append(append([]byte(nil), randBytes...), c.token...)
+	encKey := append(append([]byte(nil), token...), randBytes...)
+	decKey := append(append([]byte(nil), randBytes...), token...)
 	enc, err := chacha8.NewUnauthenticatedCipher(encKey, packet.WebRTCCipherNonce)
 	if err != nil {
 		_ = conn.Close()
@@ -243,7 +305,9 @@ func (c *ChatClient) dial(ctx context.Context, listURL string) (net.Conn, *chach
 		return nil, nil, nil, err
 	}
 	_ = conn.SetDeadline(time.Time{})
+	c.writeMu.Lock()
 	c.sn = 2
+	c.writeMu.Unlock()
 	return conn, enc, dec, nil
 }
 
@@ -314,6 +378,8 @@ func (c *ChatClient) readLoop(ctx context.Context) error {
 	reader := bufio.NewReader(conn)
 	heartbeat := time.NewTicker(chatHeartbeat)
 	defer heartbeat.Stop()
+	refresh := time.NewTicker(chatRefreshInterval)
+	defer refresh.Stop()
 	frames := make(chan error, 1)
 	go func() {
 		for {
@@ -335,6 +401,8 @@ func (c *ChatClient) readLoop(ctx context.Context) error {
 			if err := c.writeRaw([]byte{0, 0}); err != nil {
 				return err
 			}
+		case <-refresh.C:
+			return errChatRefresh
 		}
 	}
 }

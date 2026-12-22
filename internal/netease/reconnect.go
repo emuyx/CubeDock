@@ -237,3 +237,24 @@ func (c *Client) reconnectOnce(ctx context.Context) error {
 	c.mu.Unlock()
 	return nil
 }
+
+// IsCredentialError reports whether err means the stored login session is no
+// longer accepted by NetEase, so a full password login may renew it. Transient
+// transport failures and the PE 2100 rate limit are deliberately excluded.
+func IsCredentialError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrSessionExpired) {
+		return true
+	}
+	var pe *PEAuthError
+	if errors.As(err, &pe) {
+		return !IsPEAuthRateLimited(err)
+	}
+	var profileErr *ProfileAPIError
+	if errors.As(err, &profileErr) {
+		return profileErr.Code != 2100
+	}
+	return false
+}

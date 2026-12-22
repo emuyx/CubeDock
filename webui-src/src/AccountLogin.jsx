@@ -479,7 +479,7 @@ export default function AccountLogin({
       {error && errorAlert(error)}
       {!wizard && (
         <Typography variant="caption" color="text.secondary">
-          默认不保存密码；勾选后仅保存在本机，用于下次更新登录。保存失败不会影响登录。
+          默认不保存密码；勾选后仅保存在本机，凭据过期时开房会自动用保存的密码更新登录（需要安全验证或图形验证码时仍需手动更新）。保存失败不会影响登录。
         </Typography>
       )}
     </Stack>

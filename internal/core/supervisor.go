@@ -676,6 +676,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 
 	failures := 0
 	refreshing := false
+	var lastAutoRenew time.Time
 	for ctx.Err() == nil {
 		// Keep temporary online settings across retries; a stopped room starts
 		// again from the configured profile.
@@ -751,6 +752,17 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			authCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
 			info, err = s.manager.deps.Auth.PrepareRoom(authCtx, authMethod, profile.LobbyProtocolID, token, statusFilter)
 			cancel()
+			if err != nil && ctx.Err() == nil && netease.IsCredentialError(err) &&
+				time.Since(lastAutoRenew) >= autoRenewCooldown {
+				// If the account's password is saved locally, renew the expired
+				// session automatically and retry once without user action.
+				lastAutoRenew = time.Now()
+				if renewed, ok := s.tryAutoRenewCredentials(ctx, index, token, authMethod, rl); ok {
+					token = renewed
+					failures = 0
+					continue
+				}
+			}
 			if err == nil {
 				if info.TransferNodeID != 0 || info.TransferNodeType != "" {
 					nodeSummary = fmt.Sprintf("id=%d type=%s status=%d",
@@ -850,6 +862,15 @@ const (
 	autoFriendInterval     = 5 * time.Second
 	autoFriendDelay        = 3 * time.Second
 )
+
+// readyBroadcastSummaryInterval bounds how often the periodic SAY_READY loop
+// writes a debug summary. Rooms re-announce every 2 seconds by default, so a
+// line per broadcast floods the 300-entry event ring and the log file.
+var readyBroadcastSummaryInterval = 5 * time.Minute
+
+// performanceReportLogInterval bounds how often the room performance reports
+// are summarized in the debug log (reports are sent every minute).
+var performanceReportLogInterval = 5 * time.Minute
 
 // errRoomRefresh tells run that the room was deliberately closed to obtain a
 // new TanLobby room ID. It must not count as a failed attempt or enter backoff.
@@ -1142,19 +1163,46 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		go func() {
 			ticker := time.NewTicker(readyInterval)
 			defer ticker.Stop()
+			summary := time.NewTicker(readyBroadcastSummaryInterval)
+			defer summary.Stop()
+			sent, failed := 0, 0
+			var lastPayload room.ReadyInfo
+			lastErr := ""
+			flush := func() {
+				if sent == 0 && failed == 0 {
+					return
+				}
+				line := fmt.Sprintf("周期 SAY_READY：过去 %s 发送 %d 次，失败 %d 次",
+					readyBroadcastSummaryInterval, sent, failed)
+				if sent > 0 {
+					line += "；最近 " + lastPayload.String()
+				}
+				if failed > 0 && lastErr != "" {
+					line += "；最近失败：" + lastErr
+				}
+				rl.debug(line)
+				sent, failed, lastErr = 0, 0, ""
+			}
 			for {
 				select {
 				case <-sessionCtx.Done():
 					return
+				case <-summary.C:
+					flush()
 				case <-ticker.C:
 					payload, err := ready.BroadcastReadyInfo()
 					if err != nil {
-						if sessionCtx.Err() == nil {
+						failed++
+						lastErr = err.Error()
+						// Report the first failure promptly, then fold repeats
+						// into the periodic summary.
+						if sessionCtx.Err() == nil && failed == 1 && sent == 0 {
 							rl.debug("周期广播服务器就绪失败：" + err.Error())
 						}
 						continue
 					}
-					rl.debug("周期 SAY_READY：" + payload.String())
+					sent++
+					lastPayload = payload
 				}
 			}
 		}()
@@ -1439,6 +1487,10 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 
 	upstreamOnline := true
 	var lastPerformance time.Time
+	perfReports, perfFailures := 0, 0
+	var perfLastLevel uint8
+	perfLastErr := ""
+	perfLogSince := time.Now()
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	var refreshC <-chan time.Time
@@ -1506,9 +1558,24 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 			if stats != nil && time.Since(lastPerformance) >= performanceReportInterval {
 				level := ownerPingLevel(pingErr, pingRTT)
 				if err := stats.UpdatePerformance(level, mapPerfNoData); err != nil {
-					rl.debug("上报房间性能失败：" + err.Error())
+					perfFailures++
+					perfLastErr = err.Error()
 				} else {
-					rl.debug(fmt.Sprintf("已上报房间性能：ping 等级 %d，地图性能无数据", level))
+					perfReports++
+					perfLastLevel = level
+				}
+				if time.Since(perfLogSince) >= performanceReportLogInterval && (perfReports > 0 || perfFailures > 0) {
+					line := fmt.Sprintf("已上报房间性能：过去 %s 成功 %d 次，失败 %d 次",
+						performanceReportLogInterval, perfReports, perfFailures)
+					if perfReports > 0 {
+						line += fmt.Sprintf("；最近 ping 等级 %d（地图性能无数据）", perfLastLevel)
+					}
+					if perfFailures > 0 && perfLastErr != "" {
+						line += "；最近失败：" + perfLastErr
+					}
+					rl.debug(line)
+					perfReports, perfFailures, perfLastErr = 0, 0, ""
+					perfLogSince = time.Now()
 				}
 				s.manager.updateRoom(index, func(status *RoomStatus) {
 					status.OwnerPing = level

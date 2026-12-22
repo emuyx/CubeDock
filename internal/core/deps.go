@@ -24,6 +24,12 @@ type RoomAuthenticator interface {
 	PrepareRoom(ctx context.Context, method netease.AuthMethod, protocolID uint8, token string, statusFilter bool) (auth.RoomInfo, error)
 }
 
+// AccountRenewer logs in again with a locally saved account password to obtain
+// a fresh session token when the stored credentials have expired.
+type AccountRenewer interface {
+	Renew(ctx context.Context, method netease.AuthMethod, account, password string) (token, expiresAt string, err error)
+}
+
 // RoomOpener opens a TanLobby room and returns the host the manager supervises.
 type RoomOpener interface {
 	OpenRoom(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (RoomHost, error)
@@ -57,11 +63,12 @@ type Dependencies struct {
 	Secrets platform.SecretStore
 	Locker  platform.Locker
 
-	Auth   RoomAuthenticator
-	Rooms  RoomOpener
-	Limbo  LimboRunner
-	Packs  PackPuller
-	Pinger Pinger
+	Auth    RoomAuthenticator
+	Rooms   RoomOpener
+	Limbo   LimboRunner
+	Packs   PackPuller
+	Pinger  Pinger
+	Renewer AccountRenewer
 }
 
 func (d Dependencies) withDefaults() Dependencies {

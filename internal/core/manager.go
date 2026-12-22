@@ -141,6 +141,10 @@ type Manager struct {
 	socialMu      sync.Mutex
 	socialClients map[int]socialAccountClient
 
+	// renewMu serializes automatic password logins across accounts so device
+	// identity files and NetEase login limits are not hit concurrently.
+	renewMu sync.Mutex
+
 	players playerRegistry
 
 	ctx           context.Context
@@ -189,6 +193,9 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 	m.rooms = newRoomSupervisor(m)
 	if m.deps.Packs == nil {
 		m.deps.Packs = packPullerFunc(m.pullResourcePacks)
+	}
+	if m.deps.Renewer == nil {
+		m.deps.Renewer = &passwordRenewer{dir: dir, secrets: deps.Secrets}
 	}
 	m.mu.Lock()
 	m.syncRoomsLocked()

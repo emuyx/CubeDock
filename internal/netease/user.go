@@ -13,6 +13,18 @@ import (
 // name yet. The caller can offer the naming flow and retry the profile.
 var ErrProfileNameMissing = errors.New("网易用户资料缺少游戏名")
 
+// ProfileAPIError is a non-zero response from the user profile endpoint. It
+// keeps the code available so callers can tell an expired session (which a
+// fresh password login can renew) from other failures.
+type ProfileAPIError struct {
+	Code    int
+	Message string
+}
+
+func (e *ProfileAPIError) Error() string {
+	return fmt.Sprintf("读取网易用户资料失败 (code %d): %s", e.Code, e.Message)
+}
+
 // ProfileNameMissingError carries the partial identity so the console can save
 // the session and show the account before a name is chosen.
 type ProfileNameMissingError struct {
@@ -114,7 +126,7 @@ func (c *Client) fetchProfile(ctx context.Context) (Profile, error) {
 		}
 	}
 	if result.Code != 0 {
-		return Profile{}, fmt.Errorf("读取网易用户资料失败 (code %d): %s", result.Code, result.Message)
+		return Profile{}, &ProfileAPIError{Code: result.Code, Message: result.Message}
 	}
 	avatar := strings.TrimSpace(result.Entity.AvatarImageURL)
 	if avatar == "" {

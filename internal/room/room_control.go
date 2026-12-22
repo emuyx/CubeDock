@@ -149,9 +149,8 @@ func (h *Host) readyInfo() ReadyInfo {
 }
 
 func (h *Host) sendReady(info ReadyInfo) error {
-	if h.trace != nil {
-		h.trace("发送 SAY_READY：" + info.String())
-	}
+	// Periodic SAY_READY happens every couple of seconds; the supervisor logs
+	// an aggregated count for the interval instead of one line per broadcast.
 	return h.send(&packet.TanNotifyServerReady{
 		ServerAddress:         info.ServerAddress,
 		ServerRaknetGuid:      info.ServerRaknetGUID,
