@@ -683,6 +683,14 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 		s.manager.mu.Lock()
 		if runtime := s.manager.rooms.runtimes[index]; runtime != nil {
 			profile = runtime.profile
+			// Pick up a session replaced by a startup/keepalive refresh while
+			// the room was waiting to retry.
+			if runtime.token != "" {
+				token = runtime.token
+			}
+			if runtime.authMethod != "" {
+				authMethod = runtime.authMethod
+			}
 		}
 		s.manager.mu.Unlock()
 		isRefresh := refreshing

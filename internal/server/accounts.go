@@ -158,9 +158,21 @@ func (h *consoleHandler) refreshProfile(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "账号登录方式无效", http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
 	profile, fetchErr := auth.LookupProfileFor(ctx, method, token)
+	if fetchErr != nil && netease.IsCredentialError(fetchErr) {
+		// A saved password lets an expired session be renewed automatically;
+		// retry the profile lookup with the fresh token.
+		if h.accounts.AutoRenewAccount(ctx, body.Index, func(message string) {
+			h.state.Record("账号", message)
+		}) {
+			if renewed, tokenErr := h.accounts.Token(body.Index); tokenErr == nil && renewed != "" {
+				token = renewed
+				profile, fetchErr = auth.LookupProfileFor(ctx, method, token)
+			}
+		}
+	}
 	if fetchErr != nil {
 		message := redact.Sanitize(fetchErr.Error(), token)
 		_ = h.accounts.UpdateAccountProfile(body.Index, "", "", 0, "", message)

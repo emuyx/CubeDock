@@ -178,8 +178,33 @@ func (s *Service) loginWithState(ctx context.Context, st state, email, password 
 		VerifyURL string          `json:"verify_url"`
 		Verify    string          `json:"verify"`
 	}
-	if err := s.postForm(ctx, fmt.Sprintf("/mpay/games/%s/devices/%s/users", a50GameID, st.A50.ID), loginForm, &loginResp); err != nil {
+	status, raw, err := s.postFormRaw(ctx, fmt.Sprintf("/mpay/games/%s/devices/%s/users", a50GameID, st.A50.ID), loginForm)
+	if err != nil {
 		return nil, err
+	}
+	parseErr := json.Unmarshal(raw, &loginResp)
+	if status < 200 || status >= 300 {
+		// NetEase returns the 1351 security check as HTTP 403 with a JSON body
+		// carrying the full verify_url. Parse it first so the URL is not lost.
+		if parseErr == nil {
+			verifyURL := firstNonEmpty(
+				loginResp.VerifyURL,
+				loginResp.Verify,
+				extractVerifyURL(loginResp.Message),
+				extractVerifyURL(loginResp.Reason),
+			)
+			if loginResp.Code == 1351 || verifyURL != "" {
+				msg := firstNonEmpty(loginResp.Message, loginResp.Reason, "网易要求安全验证")
+				return nil, &VerifyRequired{Message: msg, URL: verifyURL}
+			}
+			if msg := firstNonEmpty(loginResp.Message, loginResp.Reason); msg != "" {
+				return nil, fmt.Errorf("a50 登录失败: %s", msg)
+			}
+		}
+		return nil, fmt.Errorf("网易接口返回 HTTP %d: %s", status, truncate(string(raw), 200))
+	}
+	if parseErr != nil {
+		return nil, fmt.Errorf("网易接口响应格式无效: %w", parseErr)
 	}
 	user, err := decodeUser(loginResp.User)
 	if err != nil || user["token"] == "" || user["id"] == "" {
@@ -419,27 +444,12 @@ func (s *Service) createDevice(ctx context.Context, gameID, jfGameID, appChannel
 }
 
 func (s *Service) postForm(ctx context.Context, path string, form map[string]string, out any) error {
-	values := url.Values{}
-	for key, value := range form {
-		values.Set(key, value)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+path, strings.NewReader(values.Encode()))
+	status, body, err := s.postFormRaw(ctx, path, form)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "*/*")
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if readErr != nil {
-		return fmt.Errorf("读取网易接口响应失败: %w", readErr)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("网易接口返回 HTTP %d: %s", resp.StatusCode, truncate(string(body), 200))
+	if status < 200 || status >= 300 {
+		return fmt.Errorf("网易接口返回 HTTP %d: %s", status, truncate(string(body), 200))
 	}
 	if out != nil {
 		if err := json.Unmarshal(body, out); err != nil {
@@ -447,6 +457,31 @@ func (s *Service) postForm(ctx context.Context, path string, form map[string]str
 		}
 	}
 	return nil
+}
+
+// postFormRaw is postForm without the non-2xx status check so login callers can
+// parse structured 1351/verify responses returned with HTTP 403.
+func (s *Service) postFormRaw(ctx context.Context, path string, form map[string]string) (int, []byte, error) {
+	values := url.Values{}
+	for key, value := range form {
+		values.Set(key, value)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+path, strings.NewReader(values.Encode()))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "*/*")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if readErr != nil {
+		return 0, nil, fmt.Errorf("读取网易接口响应失败: %w", readErr)
+	}
+	return resp.StatusCode, body, nil
 }
 
 func (s *Service) postJSON(ctx context.Context, endpoint string, payload any, out any) error {

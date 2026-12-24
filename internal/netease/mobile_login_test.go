@@ -39,6 +39,7 @@ type mobileTestServer struct {
 	deviceUDID  string
 
 	verifyRequired bool
+	verifyStatus   int
 }
 
 func (s *mobileTestServer) recordConfigQuery(query string) {
@@ -150,10 +151,20 @@ func newMobileTestServer(t *testing.T) (*httptest.Server, *mobileTestServer) {
 				t.Errorf("login transid = %q, udid = %q", r.Form.Get("transid"), state.deviceUDID)
 			}
 			if state.verifyRequired {
-				respondJSON(t, w, map[string]any{
+				payload := map[string]any{
 					"code": 1351, "message": "需要安全验证",
 					"verify_url": "https://example.com/verify?token=abc",
-				})
+				}
+				if state.verifyStatus != 0 {
+					w.WriteHeader(state.verifyStatus)
+					payload = map[string]any{
+						"code":   1351,
+						"reason": "账号存在安全风险，请进行安全验证。",
+						"verify_url": "https://service.mkey.163.com/mpay/page/assets/risk-verify?token=" +
+							strings.Repeat("a", 180),
+					}
+				}
+				respondJSON(t, w, payload)
 				return
 			}
 			respondJSON(t, w, map[string]any{
@@ -348,6 +359,26 @@ func TestMobileLoginVerifyRequired(t *testing.T) {
 	}
 	if verify.URL != "https://example.com/verify?token=abc" {
 		t.Fatalf("verify URL = %q", verify.URL)
+	}
+}
+
+func TestMobileLoginVerifyRequiredHTTP403(t *testing.T) {
+	server, state := newMobileTestServer(t)
+	state.verifyRequired = true
+	state.verifyStatus = http.StatusForbidden
+	service := newTestMobileService(t, server.URL, t.TempDir())
+
+	_, err := service.Login(context.Background(), "user@example.com", "secret-password")
+	var verify *MobileVerifyRequired
+	if !errors.As(err, &verify) {
+		t.Fatalf("error = %v, want MobileVerifyRequired", err)
+	}
+	if verify.Message != "账号存在安全风险，请进行安全验证。" {
+		t.Fatalf("verify message = %q", verify.Message)
+	}
+	wantURL := "https://service.mkey.163.com/mpay/page/assets/risk-verify?token=" + strings.Repeat("a", 180)
+	if verify.URL != wantURL {
+		t.Fatalf("verify URL = %q, want full URL %q", verify.URL, wantURL)
 	}
 }
 

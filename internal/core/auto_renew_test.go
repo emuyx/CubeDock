@@ -195,3 +195,93 @@ func TestCredentialErrorClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoRenewExpiredAccountsAtStartup(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("old-token", AccountMeta{
+		Email: "expired@example.com", Name: "Expired", AuthMethod: "interop",
+		ExpiresAt: "2020-01-01T00:00:00Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SaveAccountPassword(0, "saved-password"); err != nil {
+		t.Fatal(err)
+	}
+	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-01T00:00:00Z"}
+	manager.deps.Renewer = renewer
+
+	if renewed := manager.autoRenewExpiredAccounts(context.Background()); renewed != 1 {
+		t.Fatalf("renewed = %d, want 1", renewed)
+	}
+	calls, method, account, password := renewer.snapshot()
+	if calls != 1 || method != string(netease.AuthInterop) || account != "expired@example.com" || password != "saved-password" {
+		t.Fatalf("renewer calls=%d method=%q account=%q password=%q", calls, method, account, password)
+	}
+	if token, err := manager.Token(0); err != nil || token != "new-token" {
+		t.Fatalf("stored token = %q, %v", token, err)
+	}
+	accounts := manager.Accounts()
+	if len(accounts) != 1 || accounts[0].ExpiresAt != "2099-01-01T00:00:00Z" {
+		t.Fatalf("accounts after startup renewal = %+v", accounts)
+	}
+	found := false
+	for _, event := range manager.Snapshot().Events {
+		if strings.Contains(event.Message, "自动更新登录凭据") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing startup renewal event: %+v", manager.Snapshot().Events)
+	}
+	// The renewed expiry is no longer expired, so a second pass is a no-op.
+	if renewed := manager.autoRenewExpiredAccounts(context.Background()); renewed != 0 {
+		t.Fatalf("second pass renewed = %d, want 0", renewed)
+	}
+}
+
+func TestAutoRenewExpiredAccountsSkipsWithoutSavedPassword(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("old-token", AccountMeta{
+		Email: "expired@example.com", Name: "Expired", AuthMethod: "interop",
+		ExpiresAt: "2020-01-01T00:00:00Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-01T00:00:00Z"}
+	manager.deps.Renewer = renewer
+
+	if renewed := manager.autoRenewExpiredAccounts(context.Background()); renewed != 0 {
+		t.Fatalf("renewed = %d without a saved password", renewed)
+	}
+	if calls, _, _, _ := renewer.snapshot(); calls != 0 {
+		t.Fatalf("renewer calls = %d without a saved password", calls)
+	}
+}
+
+func TestKeepAliveRenewsExpiredSavedPassword(t *testing.T) {
+	manager := newTestManager(t)
+	cfg := manager.Config()
+	cfg.KeepAlive = true
+	if err := manager.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.AddAccount("old-token", AccountMeta{
+		Email: "expired@example.com", Name: "Expired", AuthMethod: "interop",
+		ExpiresAt: "2020-01-01T00:00:00Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SaveAccountPassword(0, "saved-password"); err != nil {
+		t.Fatal(err)
+	}
+	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-01T00:00:00Z"}
+	manager.deps.Renewer = renewer
+
+	manager.keepAliveIdleAccounts()
+	if calls, _, _, _ := renewer.snapshot(); calls != 1 {
+		t.Fatalf("renewer calls = %d, want 1", calls)
+	}
+	if token, err := manager.Token(0); err != nil || token != "new-token" {
+		t.Fatalf("stored token = %q, %v", token, err)
+	}
+}

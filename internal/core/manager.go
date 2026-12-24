@@ -205,6 +205,20 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		defer close(m.keepAliveDone)
 		m.keepAliveLoop()
 	}()
+	// Refresh accounts whose saved session expiry has already passed and that
+	// have a locally saved password. Wait briefly first so an auto-start room
+	// can register its runtime; accounts with an authenticating/online room are
+	// skipped here and handled by the room loop instead.
+	go func() {
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-m.ctx.Done():
+			return
+		case <-timer.C:
+		}
+		m.autoRenewExpiredAccounts(m.ctx)
+	}()
 	return m, nil
 }
 

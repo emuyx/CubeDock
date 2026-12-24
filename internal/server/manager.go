@@ -34,6 +34,7 @@ type AccountAPI interface {
 	ClaimComponent(ctx context.Context, index int, itemID string) (netease.ComponentClaim, error)
 	AccountPassword(index int) (string, bool, error)
 	SaveAccountPassword(index int, password string) error
+	AutoRenewAccount(ctx context.Context, index int, emit func(string)) bool
 }
 
 // RoomAPI starts, stops and restarts rooms and runs console commands.

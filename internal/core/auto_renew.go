@@ -123,13 +123,13 @@ func (m *Manager) applyAutoRenewedToken(index int, oldToken, newToken, expiresAt
 	return nil
 }
 
-// tryAutoRenewCredentials attempts to renew an expired session with the
-// account's locally saved password. ok reports whether a new session was
-// persisted; the caller should then retry authentication with the new token.
-func (s *roomSupervisor) tryAutoRenewCredentials(ctx context.Context, index int, oldToken string, authMethod netease.AuthMethod, rl roomLog) (string, bool) {
-	m := s.manager
+// renewAccountWithSavedPassword performs the password login with the saved
+// password and persists the new token when it still matches expectedToken.
+// It is shared by the room retry loop, startup refresh, idle keepalive and the
+// console "refresh profile" action.
+func (m *Manager) renewAccountWithSavedPassword(ctx context.Context, index int, expectedToken string, authMethod netease.AuthMethod, emit func(string)) (string, bool) {
 	m.mu.Lock()
-	if index < 0 || index >= len(m.accounts) || index >= len(m.tokens) || m.tokens[index] != oldToken {
+	if index < 0 || index >= len(m.accounts) || index >= len(m.tokens) || m.tokens[index] != expectedToken {
 		m.mu.Unlock()
 		return "", false
 	}
@@ -146,7 +146,9 @@ func (s *roomSupervisor) tryAutoRenewCredentials(ctx context.Context, index int,
 	if renewer == nil {
 		return "", false
 	}
-	rl.event("网易登录凭据已过期，正在使用本机保存的密码自动更新登录")
+	if emit != nil {
+		emit("网易登录凭据已过期，正在使用本机保存的密码自动更新登录")
+	}
 	m.renewMu.Lock()
 	renewCtx, cancel := context.WithTimeout(ctx, 100*time.Second)
 	newToken, expiresAt, err := renewer.Renew(renewCtx, authMethod, account, password)
@@ -158,18 +160,120 @@ func (s *roomSupervisor) tryAutoRenewCredentials(ctx context.Context, index int,
 		}
 		message := redact.Sanitize(err.Error(), password)
 		message = redact.Sanitize(message, account)
-		if errors.Is(err, ErrAutoRenewManual) {
-			rl.event(message)
-		} else {
-			rl.event("自动更新登录失败：" + message)
+		if emit != nil {
+			if errors.Is(err, ErrAutoRenewManual) {
+				emit(message)
+			} else {
+				emit("自动更新登录失败：" + message)
+			}
 		}
 		return "", false
 	}
-	if err := m.applyAutoRenewedToken(index, oldToken, newToken, expiresAt); err != nil {
-		rl.event("自动更新登录失败：" + redact.Sanitize(err.Error(), password))
+	if err := m.applyAutoRenewedToken(index, expectedToken, newToken, expiresAt); err != nil {
+		if emit != nil {
+			emit("自动更新登录失败：" + redact.Sanitize(err.Error(), password))
+		}
 		return "", false
 	}
 	m.dropSocialClient(index)
-	rl.event("已使用保存的密码自动更新登录凭据，正在继续开房")
+	if emit != nil {
+		emit("已使用保存的密码自动更新登录凭据")
+	}
 	return newToken, true
+}
+
+// tryAutoRenewCredentials attempts to renew an expired session with the
+// account's locally saved password from the room retry loop. ok reports
+// whether a new session was persisted; the caller then retries with it.
+func (s *roomSupervisor) tryAutoRenewCredentials(ctx context.Context, index int, oldToken string, authMethod netease.AuthMethod, rl roomLog) (string, bool) {
+	return s.manager.renewAccountWithSavedPassword(ctx, index, oldToken, authMethod, rl.event)
+}
+
+// AutoRenewAccount replaces the stored session with a fresh password login
+// using the saved password when available. It is used by the console refresh
+// action and refuses while the account has a room runtime.
+func (m *Manager) AutoRenewAccount(ctx context.Context, index int, emit func(string)) bool {
+	m.mu.Lock()
+	if index < 0 || index >= len(m.tokens) || index >= len(m.accounts) {
+		m.mu.Unlock()
+		return false
+	}
+	if _, busy := m.rooms.runtimes[index]; busy {
+		m.mu.Unlock()
+		return false
+	}
+	token := m.tokens[index]
+	method, err := netease.ParseAuthMethod(m.accounts[index].AuthMethod)
+	m.mu.Unlock()
+	if err != nil {
+		return false
+	}
+	_, ok := m.renewAccountWithSavedPassword(ctx, index, token, method, emit)
+	return ok
+}
+
+// autoRenewExpiredAccounts renews accounts whose stored expiry time has passed
+// and that have a locally saved password. Accounts with a room that is online
+// or authenticating are skipped (the room loop handles expired sessions
+// reactively); rooms in the retry/upstream-offline phase pick up the new token
+// from runtime.token on their next attempt.
+func (m *Manager) autoRenewExpiredAccounts(ctx context.Context) int {
+	now := time.Now()
+	type renewTarget struct {
+		index  int
+		token  string
+		method netease.AuthMethod
+	}
+	var targets []renewTarget
+	m.mu.Lock()
+	for index, account := range m.accounts {
+		if index >= len(m.tokens) || m.tokens[index] == "" {
+			continue
+		}
+		if strings.TrimSpace(account.ExpiresAt) == "" {
+			continue
+		}
+		expires, err := time.Parse(time.RFC3339, account.ExpiresAt)
+		if err != nil || expires.After(now) {
+			continue
+		}
+		method, err := netease.ParseAuthMethod(account.AuthMethod)
+		if err != nil {
+			continue
+		}
+		if _, busy := m.rooms.runtimes[index]; busy {
+			phase := ""
+			if index < len(m.status.Rooms) {
+				phase = m.status.Rooms[index].Phase
+			}
+			switch phase {
+			case "online", "creating", "authenticating", "refreshing", "upstream_offline", "starting", "stopping":
+				continue
+			}
+		}
+		targets = append(targets, renewTarget{index: index, token: m.tokens[index], method: method})
+	}
+	m.mu.Unlock()
+	renewed := 0
+	for position, target := range targets {
+		if ctx.Err() != nil {
+			return renewed
+		}
+		if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(message string) {
+			m.Record("账号", message)
+		}); ok {
+			renewed++
+		}
+		if position == len(targets)-1 {
+			break
+		}
+		timer := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return renewed
+		case <-timer.C:
+		}
+	}
+	return renewed
 }

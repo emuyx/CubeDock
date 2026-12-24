@@ -381,8 +381,34 @@ func (s *MobileLoginService) passwordLogin(ctx context.Context, device mobileDev
 		VerifyURL string          `json:"verify_url"`
 		Verify    string          `json:"verify"`
 	}
-	if err := s.postOrderedForm(ctx, path, fields, &response); err != nil {
+	status, raw, err := s.postOrderedFormRaw(ctx, path, fields)
+	if err != nil {
 		return "", "", fmt.Errorf("手游密码登录失败: %w", err)
+	}
+	parseErr := json.Unmarshal(raw, &response)
+	if status < 200 || status >= 300 {
+		// NetEase returns the 1351 security check as HTTP 403 with a JSON body
+		// containing the full verify_url. Parse it before falling back to a
+		// generic HTTP error so the URL is not truncated.
+		if parseErr == nil {
+			verifyURL := firstNonEmpty(
+				response.VerifyURL,
+				response.Verify,
+				extractMobileVerifyURL(response.Message),
+				extractMobileVerifyURL(response.Reason),
+			)
+			if response.Code == 1351 || verifyURL != "" {
+				message := firstNonEmpty(response.Message, response.Reason, "网易要求安全验证")
+				return "", "", &MobileVerifyRequired{Message: message, URL: verifyURL}
+			}
+			if message := firstNonEmpty(response.Message, response.Reason); message != "" {
+				return "", "", fmt.Errorf("手游密码登录失败: %s", message)
+			}
+		}
+		return "", "", fmt.Errorf("手游密码登录失败: 网易接口返回 HTTP %d: %s", status, truncateText(string(raw), 200))
+	}
+	if parseErr != nil {
+		return "", "", fmt.Errorf("手游密码登录失败: 网易接口响应格式无效: %w", parseErr)
 	}
 	user, err := decodeMobileUser(response.User)
 	if err != nil || user["token"] == "" || user["id"] == "" {
@@ -514,6 +540,15 @@ func (s *MobileLoginService) postOrderedForm(ctx context.Context, path string, f
 		"application/x-www-form-urlencoded", mobileMkeyUserAgent(), body, out)
 }
 
+// postOrderedFormRaw is postOrderedForm without the non-2xx status check, so
+// the password login can parse structured security-verification responses that
+// NetEase returns with HTTP 403 (code 1351 + verify_url).
+func (s *MobileLoginService) postOrderedFormRaw(ctx context.Context, path string, fields []formField) (int, []byte, error) {
+	body := strings.NewReader(encodeForm(fields))
+	return s.doRaw(ctx, http.MethodPost, strings.TrimRight(s.BaseURL, "/")+path,
+		"application/x-www-form-urlencoded", mobileMkeyUserAgent(), body)
+}
+
 func (s *MobileLoginService) postJSON(ctx context.Context, endpoint string, payload, out any) error {
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -530,10 +565,10 @@ func (s *MobileLoginService) getOrderedForm(ctx context.Context, path string, fi
 	return s.do(ctx, http.MethodGet, endpoint, "application/x-www-form-urlencoded", mobileMkeyUserAgent(), nil, nil)
 }
 
-func (s *MobileLoginService) do(ctx context.Context, method, endpoint, contentType, userAgent string, body io.Reader, out any) error {
+func (s *MobileLoginService) doRaw(ctx context.Context, method, endpoint, contentType, userAgent string, body io.Reader) (int, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, method, endpoint, body)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	if contentType != "" {
 		request.Header.Set("Content-Type", contentType)
@@ -550,15 +585,23 @@ func (s *MobileLoginService) do(ctx context.Context, method, endpoint, contentTy
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return err
+		return 0, nil, err
 	}
 	defer response.Body.Close()
 	raw, readErr := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if readErr != nil {
-		return fmt.Errorf("读取网易接口响应失败: %w", readErr)
+		return 0, nil, fmt.Errorf("读取网易接口响应失败: %w", readErr)
 	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("网易接口返回 HTTP %d: %s", response.StatusCode, truncateText(string(raw), 200))
+	return response.StatusCode, raw, nil
+}
+
+func (s *MobileLoginService) do(ctx context.Context, method, endpoint, contentType, userAgent string, body io.Reader, out any) error {
+	status, raw, err := s.doRaw(ctx, method, endpoint, contentType, userAgent, body)
+	if err != nil {
+		return err
+	}
+	if status < 200 || status >= 300 {
+		return fmt.Errorf("网易接口返回 HTTP %d: %s", status, truncateText(string(raw), 200))
 	}
 	if out == nil {
 		return nil

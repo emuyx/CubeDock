@@ -170,10 +170,10 @@
           <div class="doc-callout doc-note">
             <strong>版本提示：</strong>本文档对应当前稳定版 v0.5.7；下载按钮指向 Releases。
             网易手游、4399 手游、Android App 和账号起名等功能均已包含在
-            v0.5.7 稳定版中。<code>main</code> 的预发布版 <strong>v0.6.6</strong>（GitHub Pre-release）
-            提供非交互式 CLI（旧版 TUI 已移除），包含 v0.5.7 之后的新改动（自研 HyperOS 风格界面、
-            移动端布局重排、自动转服、房间组件、PROXY v2 等），可在 Releases 页面选择下载；
-            它是测试版，长期使用仍推荐稳定版。
+            v0.5.7 稳定版中。预发布版 <strong>v0.6.6</strong>（GitHub Pre-release）可在 Releases
+            页面选择下载，包含 v0.5.7 之后的新改动（自研 HyperOS 风格界面、移动端布局重排、自动转服、
+            房间组件、PROXY v2 等）；<code>main</code> 当前是开发版 <strong>v0.6.7-dev</strong>，
+            提供非交互式 CLI（旧版 TUI 已移除）与预发布之后的新修复。它们是测试版，长期使用仍推荐稳定版。
             普通用户也可以从
             <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain" target="_blank" rel="noreferrer">GitHub Actions 的测试版构建</a>
             下载 artifacts，解压方式与稳定版相同；只是可能不稳定，长期使用仍推荐 Releases。
@@ -408,7 +408,7 @@ cubedock help</code></pre>
             <li><strong>更新登录</strong>：凭据过期后，在账号页点「更新登录」，用对应方式的邮箱密码或新的 sauth 重新登录；如果保存了密码，启动房间时会自动更新登录；</li>
             <li><strong>头像与资料</strong>：账号列表、侧栏和仪表盘显示头像；在账号仪表盘点「刷新资料」可更新头像/等级；</li>
             <li><strong>本地保存密码</strong>：更新登录时可勾选「在本机保存密码」。Windows 使用 DPAPI，其他平台使用 <code>0600</code> 文件；下次更新登录会自动预填，保存后启动房间时若凭据过期会自动用保存的密码更新登录（需要网易安全验证或 4399 图形验证码时仍需手动更新），取消勾选或移除账号会删除；</li>
-            <li><strong>空闲账号保活</strong>：在「全局设置」开启后，无房间运行时按间隔刷新未过期账号的资料/头像；不会登录已过期账号。</li>
+            <li><strong>空闲账号保活</strong>：在「全局设置」开启后，无房间运行时按间隔刷新未过期账号的资料/头像；保存了密码的过期账号会自动更新登录，未保存密码的过期账号不会登录。</li>
           </ul>
           <div class="doc-callout doc-note">
             <strong>网易手游：</strong>已提供邮箱/密码直登，会注册新设备并使用
