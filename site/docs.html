@@ -160,7 +160,7 @@
             <li><strong>转服模式</strong>：玩家先进入本地 limbo 虚空世界，预加载资源包后默认自动转服（也可选择显示表单），再直连目标服务器。</li>
           </ul>
           <p>
-            `main` 开发版提供非交互式 CLI；旧版终端 TUI 已在 v0.5.x 移除。
+            `main` 开发版提供非交互式 CLI。
             此外还有多配置方案、每账号独立房间 runtime、账号头像、房间卡片与网易大厅二维码、
             玩家列表区分（已进服务器 / 仅加入房间）、自动刷新开关、空闲账号保活、可选本地保存密码、
             房间侧踢人、房间标签、准入等级、网易房间成员列表、手动好友申请、自动好友邀请（默认关闭，有封号风险）、
@@ -173,7 +173,7 @@
             v0.5.7 稳定版中。预发布版 <strong>v0.6.6</strong>（GitHub Pre-release）可在 Releases
             页面选择下载，包含 v0.5.7 之后的新改动（自研 HyperOS 风格界面、移动端布局重排、自动转服、
             房间组件、PROXY v2 等）；<code>main</code> 当前是开发版 <strong>v0.6.7-dev</strong>，
-            提供非交互式 CLI（旧版 TUI 已移除）与预发布之后的新修复。它们是测试版，长期使用仍推荐稳定版。
+            提供非交互式 CLI 与预发布之后的新修复。它们是测试版，长期使用仍推荐稳定版。
             普通用户也可以从
             <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain" target="_blank" rel="noreferrer">GitHub Actions 的测试版构建</a>
             下载 artifacts，解压方式与稳定版相同；只是可能不稳定，长期使用仍推荐 Releases。
@@ -248,7 +248,7 @@
           <p>
             <code>main</code> 开发版提供非交互式 CLI，连接正在运行的控制台
             （默认 <code>http://127.0.0.1:18321</code>），不会启动第二个房间管理器。
-            旧版终端 TUI 已在 v0.5.x 移除，不再提供。
+            <small>（早期 v0.5.x 曾短暂提供过终端 TUI，现已由上面的 CLI 取代。）</small>
           </p>
           <pre><code>cubedock status [--json]
 cubedock rooms [start|stop|restart]
@@ -706,7 +706,7 @@ cubedock help</code></pre>
               <tr><td>自动好友邀请（房间级一次性开关，默认关闭，有封号风险）</td><td>✅ 真实账号验证（<code>main</code>；已是好友跳过由单测覆盖）</td></tr>
               <tr><td>诊断包导出 / 日志轮转</td><td>✅ 本地测试（<code>main</code>）</td></tr>
               <tr><td>平台</td><td>✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名 APK/AAB 随 Release 提供）</td></tr>
-              <tr><td>命令行</td><td>✅ <code>main</code> 提供非交互式 CLI；旧版 TUI 已移除</td></tr>
+              <tr><td>命令行</td><td>✅ <code>main</code> 提供非交互式 CLI</td></tr>
               <tr><td>房间玩家区分 / 自动刷新 / 走秒 / 头像 / 二维码 / 保活 / 本地密码</td><td>✅ 本地测试与 WebUI 自动化测试</td></tr>
               <tr><td>网易手游会话导入（PE/资料）</td><td>✅ 真实抓包 + 本地端到端探针；同一 sauth 链路已真机开房/进服</td></tr>
               <tr><td>网易手游邮箱/密码直登</td><td>✅ 真机验证：登录 / 开房 / 进服</td></tr>
