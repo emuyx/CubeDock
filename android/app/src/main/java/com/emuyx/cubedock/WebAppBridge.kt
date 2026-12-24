@@ -29,8 +29,18 @@ class WebAppBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun isIgnoringBatteryOptimizations(): Boolean = activity.isIgnoringBatteryOptimizations()
 
+    /** Vendor ROM name (e.g. "MIUI / HyperOS") or "" on stock-like systems. */
+    @JavascriptInterface
+    fun batteryRomName(): String = activity.batteryRomName()
+
     @JavascriptInterface
     fun openBatterySettings() {
         activity.runOnUiThread { activity.openBatterySettings() }
+    }
+
+    /** Opens the vendor autostart/background manager, or app details as fallback. */
+    @JavascriptInterface
+    fun openBackgroundSettings() {
+        activity.runOnUiThread { activity.openBackgroundSettings() }
     }
 }

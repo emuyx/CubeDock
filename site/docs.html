@@ -170,8 +170,10 @@
           <div class="doc-callout doc-note">
             <strong>版本提示：</strong>本文档对应当前稳定版 v0.5.7；下载按钮指向 Releases。
             网易手游、4399 手游、Android App 和账号起名等功能均已包含在
-            v0.5.7 稳定版中。<code>main</code> 分支当前为开发版 v0.6.5-dev，
-            提供非交互式 CLI（旧版 TUI 已移除），包含尚未正式发布的新改动。
+            v0.5.7 稳定版中。<code>main</code> 的预发布版 <strong>v0.6.6</strong>（GitHub Pre-release）
+            提供非交互式 CLI（旧版 TUI 已移除），包含 v0.5.7 之后的新改动（自研 HyperOS 风格界面、
+            移动端布局重排、自动转服、房间组件、PROXY v2 等），可在 Releases 页面选择下载；
+            它是测试版，长期使用仍推荐稳定版。
             普通用户也可以从
             <a href="https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain" target="_blank" rel="noreferrer">GitHub Actions 的测试版构建</a>
             下载 artifacts，解压方式与稳定版相同；只是可能不稳定，长期使用仍推荐 Releases。
@@ -223,6 +225,13 @@
             配置和房间逻辑。Android 使用 Keystore 保存凭据，资源包通过系统文件选择器导入，
             前台服务用于锁屏/后台保活。Android 的控制台仅监听 127.0.0.1，由应用宿主注入本地会话
             Cookie，跳过管理员初始化/登录，并在应用内隐藏管理密码入口。
+          </div>
+          <div class="doc-callout doc-note">
+            <strong>Android 后台保活：</strong>先在 App 的「全局设置 → 常规 → 后台运行与电池优化」
+            中忽略系统电池优化。MIUI / HyperOS、ColorOS、OriginOS、EMUI / HarmonyOS、Flyme
+            等厂商系统还有独立的后台/自启动管理，即使系统电池优化已忽略，锁屏后仍可能被清理；
+            请在系统设置中允许 CubeDock 自启动、后台运行（省电策略设为「无限制」），
+            设置页的「打开后台设置」按钮会尝试打开对应页面。
           </div>
           <div class="doc-callout doc-note">
             <strong>数据文件：</strong><code>config.json</code>（全局设置 + 配置方案）、
@@ -696,7 +705,7 @@ cubedock help</code></pre>
               <tr><td>手动同意好友申请</td><td>✅ 实机验证</td></tr>
               <tr><td>自动好友邀请（房间级一次性开关，默认关闭，有封号风险）</td><td>✅ 真实账号验证（<code>main</code>；已是好友跳过由单测覆盖）</td></tr>
               <tr><td>诊断包导出 / 日志轮转</td><td>✅ 本地测试（<code>main</code>）</td></tr>
-              <tr><td>平台</td><td>✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名 APK/AAB 随 v0.5.7 提供）</td></tr>
+              <tr><td>平台</td><td>✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（真机登录/开房/进房、Keystore、SAF、后台保活已验证；签名 APK/AAB 随 Release 提供）</td></tr>
               <tr><td>命令行</td><td>✅ <code>main</code> 提供非交互式 CLI；旧版 TUI 已移除</td></tr>
               <tr><td>房间玩家区分 / 自动刷新 / 走秒 / 头像 / 二维码 / 保活 / 本地密码</td><td>✅ 本地测试与 WebUI 自动化测试</td></tr>
               <tr><td>网易手游会话导入（PE/资料）</td><td>✅ 真实抓包 + 本地端到端探针；同一 sauth 链路已真机开房/进服</td></tr>

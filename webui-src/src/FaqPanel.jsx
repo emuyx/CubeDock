@@ -81,6 +81,20 @@ const FAQ = [
     ),
   },
   {
+    question: 'Android 锁屏或切到后台后，房间会断开？',
+    answer: (
+      <Stack spacing={0.8}>
+        {text('先在「更多 → 全局设置 → 常规」里找到电池优化一栏并授权，忽略系统电池优化。')}
+        {text(
+          'MIUI / HyperOS、ColorOS、OriginOS、EMUI / HarmonyOS、Flyme 等厂商系统还有自己的后台管理：即使系统电池优化已忽略，锁屏后仍可能被清理。请在系统设置中允许 CubeDock 自启动和后台运行（省电策略设为「无限制」），并在最近任务里锁定 CubeDock（如果系统支持）。',
+        )}
+        {text(
+          '设置页的「打开后台设置」按钮会尝试跳到对应系统的页面；找不到时可在「应用信息 → 电池 / 省电策略」中手动设置。',
+        )}
+      </Stack>
+    ),
+  },
+  {
     question: '玩家进房后马上断开？',
     answer: (
       <Stack spacing={0.8}>

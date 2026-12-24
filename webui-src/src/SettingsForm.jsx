@@ -37,6 +37,7 @@ export default function SettingsForm({ status, onChanged }) {
   const [restoring, setRestoring] = useState(false);
   const [backupError, setBackupError] = useState('');
   const [batteryIgnored, setBatteryIgnored] = useState(null);
+  const [batteryRom, setBatteryRom] = useState('');
   const fileInput = useRef(null);
 
   const checkBatteryOptimization = () => {
@@ -47,8 +48,10 @@ export default function SettingsForm({ status, onChanged }) {
       } else {
         setBatteryIgnored(null);
       }
+      setBatteryRom(bridge && typeof bridge.batteryRomName === 'function' ? String(bridge.batteryRomName() || '') : '');
     } catch {
       setBatteryIgnored(null);
+      setBatteryRom('');
     }
   };
 
@@ -166,24 +169,46 @@ export default function SettingsForm({ status, onChanged }) {
                   <Chip
                     size="small"
                     color={batteryIgnored === null ? 'default' : batteryIgnored ? 'success' : 'warning'}
-                    label={batteryIgnored === null ? '无法检测' : batteryIgnored ? '已忽略电池优化' : '未忽略电池优化'}
+                    label={
+                      batteryIgnored === null
+                        ? '无法检测'
+                        : batteryIgnored
+                          ? '已忽略系统电池优化'
+                          : '未忽略系统电池优化'
+                    }
                   />
                 </Stack>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
                   锁屏或切换应用时允许 CubeDock 在后台运行，避免系统断开房间连接。
                   {batteryIgnored === false ? ' 当前尚未授权，建议前往开启。' : ''}
                 </Typography>
-                <Button
-                  variant={batteryIgnored ? 'outlined' : 'contained'}
-                  size="small"
-                  sx={{ mt: 1 }}
-                  onClick={() => {
-                    window.CubeDockNative?.openBatterySettings?.();
-                    setTimeout(checkBatteryOptimization, 800);
-                  }}
-                >
-                  {batteryIgnored ? '查看电池优化设置' : '去开启后台运行'}
-                </Button>
+                <Alert severity="warning" variant="outlined" sx={{ mt: 1 }}>
+                  {batteryRom
+                    ? `检测到 ${batteryRom}：厂商系统除了电池优化外还有自己的后台管理。即使这里显示已忽略电池优化，锁屏后仍可能被清理；请手动在系统设置中允许 CubeDock 自启动、后台运行（省电策略设为「无限制」）。`
+                    : '如果锁屏后房间仍被断开，可能是厂商系统的后台管理导致：请在系统设置中允许 CubeDock 自启动、后台运行（省电策略设为「无限制」）。MIUI / HyperOS、ColorOS、OriginOS、EMUI / HarmonyOS、Flyme 等系统通常需要手动设置。'}
+                </Alert>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ mt: 1 }}>
+                  <Button
+                    variant={batteryIgnored ? 'outlined' : 'contained'}
+                    size="small"
+                    onClick={() => {
+                      window.CubeDockNative?.openBatterySettings?.();
+                      setTimeout(checkBatteryOptimization, 800);
+                    }}
+                  >
+                    {batteryIgnored ? '查看电池优化设置' : '去开启后台运行'}
+                  </Button>
+                  {typeof window !== 'undefined' &&
+                    typeof window.CubeDockNative?.openBackgroundSettings === 'function' && (
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => window.CubeDockNative.openBackgroundSettings()}
+                      >
+                        {batteryRom ? `打开 ${batteryRom} 后台设置` : '打开应用后台设置'}
+                      </Button>
+                    )}
+                </Stack>
               </Box>
             )}
             <Box sx={grid}>

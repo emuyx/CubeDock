@@ -1,6 +1,7 @@
 package com.emuyx.cubedock
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -262,6 +263,37 @@ class MainActivity : ComponentActivity() {
         return power.isIgnoringBatteryOptimizations(packageName)
     }
 
+    /** Detects vendor ROMs that apply their own background limits besides Doze. */
+    internal fun batteryRomName(): String = detectedBatteryRom
+
+    private val detectedBatteryRom: String by lazy { detectBatteryRom() }
+
+    private fun detectBatteryRom(): String {
+        val id = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+        return when {
+            systemProperty("ro.miui.ui.version.name").isNotBlank() ||
+                systemProperty("ro.mi.os.version.name").isNotBlank() ||
+                id.contains("xiaomi") || id.contains("redmi") || id.contains("poco") -> "MIUI / HyperOS"
+            systemProperty("ro.build.version.emui").isNotBlank() ||
+                systemProperty("ro.build.version.harmony").isNotBlank() ||
+                id.contains("huawei") || id.contains("honor") -> "EMUI / HarmonyOS"
+            systemProperty("ro.build.version.opporom").isNotBlank() ||
+                systemProperty("ro.build.version.oplusrom").isNotBlank() ||
+                id.contains("oppo") || id.contains("realme") || id.contains("oneplus") -> "ColorOS"
+            systemProperty("ro.vivo.os.version").isNotBlank() ||
+                id.contains("vivo") || id.contains("iqoo") -> "OriginOS / Funtouch"
+            systemProperty("ro.flyme.version").isNotBlank() || id.contains("meizu") -> "Flyme"
+            id.contains("samsung") -> "One UI"
+            else -> ""
+        }
+    }
+
+    private fun systemProperty(name: String): String = runCatching {
+        val properties = Class.forName("android.os.SystemProperties")
+        val get = properties.getMethod("get", String::class.java)
+        (get.invoke(null, name) as? String).orEmpty()
+    }.getOrDefault("")
+
     internal fun openBatterySettings() {
         // Prefer the direct "allow background" prompt; fall back to the system
         // battery-optimization list on devices that do not expose it.
@@ -271,7 +303,79 @@ class MainActivity : ComponentActivity() {
         )
         val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
         runCatching { startActivity(direct) }
-            .onFailure { runCatching { startActivity(fallback) } }
+            .onFailure {
+                runCatching { startActivity(fallback) }
+                    .onFailure { openAppDetailsSettings() }
+            }
+    }
+
+    internal fun openBackgroundSettings() {
+        // Doze whitelist is not enough on vendor ROMs that have their own
+        // autostart/background managers. Try the known ROM pages first and
+        // fall back to the app details page.
+        for (intent in backgroundSettingsIntents()) {
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        openAppDetailsSettings()
+    }
+
+    private fun backgroundSettingsIntents(): List<Intent> {
+        val id = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
+        val intents = mutableListOf<Intent>()
+        if (id.contains("xiaomi") || id.contains("redmi") || id.contains("poco")) {
+            intents += Intent().setComponent(
+                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+            )
+            intents += Intent().setComponent(
+                ComponentName("com.miui.securitycenter", "com.miui.powerkeeper.ui.HiddenAppsContainerManagementActivity"),
+            )
+        }
+        if (id.contains("huawei") || id.contains("honor")) {
+            intents += Intent().setComponent(
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+            )
+            intents += Intent().setComponent(
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
+            )
+        }
+        if (id.contains("oppo") || id.contains("realme") || id.contains("oneplus")) {
+            intents += Intent().setComponent(
+                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+            )
+            intents += Intent().setComponent(
+                ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
+            )
+            intents += Intent().setComponent(
+                ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
+            )
+        }
+        if (id.contains("vivo") || id.contains("iqoo")) {
+            intents += Intent().setComponent(
+                ComponentName("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+            )
+            intents += Intent().setComponent(
+                ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+            )
+        }
+        if (id.contains("meizu")) {
+            intents += Intent().setComponent(
+                ComponentName("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity"),
+            )
+        }
+        if (id.contains("samsung")) {
+            intents += Intent().setComponent(
+                ComponentName("com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"),
+            )
+        }
+        return intents
+    }
+
+    private fun openAppDetailsSettings() {
+        val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        runCatching { startActivity(details) }
+            .onFailure {
+                runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }
     }
 
     internal fun startPackImport(profileId: String) {

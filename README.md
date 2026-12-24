@@ -15,7 +15,7 @@
 [项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
 
 > 当前稳定版是 **v0.5.7**，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
-> `main` 是开发版 **v0.6.5-dev**，包含尚未正式发布的新改动，偶尔也可能不太稳定。
+> 预发布版 **v0.6.6**（GitHub Pre-release）已包含 `main` 上的大量新改动，可在 [Releases](https://github.com/emuyx/CubeDock/releases) 页面选择下载；它是测试版，偶尔可能不太稳定，正式使用仍推荐稳定版。
 > 想尝鲜的话，普通用户也可以直接去 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) 下载 artifacts，解压方式和稳定版一样；只是不保证稳定，长期用还是推荐 Releases。
 
 ## 它适合谁
@@ -34,7 +34,7 @@
 3. 桌面端浏览器打开控制台（一般会自动打开，默认 `http://127.0.0.1:18321/`），第一次会让你创建管理员密码；Android 无需这一步。
 4. 按页面向导填服务器地址、登录网易账号、启动房间。手机在网易版 Minecraft 的「本地联机」里搜索房间号就能进。
 
-> 桌面端和 Android 版共用同一套引擎、账号、配置和房间逻辑。Android 使用 Keystore 保存凭据、系统文件选择器导入资源包，并通过前台服务在锁屏/后台保持运行。
+> 桌面端和 Android 版共用同一套引擎、账号、配置和房间逻辑。Android 使用 Keystore 保存凭据、系统文件选择器导入资源包，并通过前台服务在锁屏/后台保持运行；MIUI / HyperOS、ColorOS、OriginOS、EMUI / HarmonyOS、Flyme 等厂商系统还需在系统设置里允许 CubeDock 自启动和后台运行。
 >
 > 控制台以浏览器为主。`main` 开发版同时提供非交互式 CLI（`cubedock status`、`rooms`、`logs`、`accounts`、`config`、`diagnostics`、`backup` 等）；旧版 TUI 已在 v0.5.x 移除。完整纯 CLI 无头开房流程仍在完善中，详见使用文档。
 
@@ -106,7 +106,7 @@ Windows 一键构建：`.\scripts\build.ps1`。站点文件在 `site/`，`docs.h
 | 互通版 / 网易手游 / 4399 手游登录 | ✅ 真机验证登录、开房、进服 |
 | 多账号 / 多房间、配置方案与房间管理 | ✅ 实机验证 |
 | 房间组件 / 组件中心（可选） | ✅ 实机验证（仅大厅展示，客户端不加载） |
-| 平台 | ✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（签名 APK/AAB 随 v0.5.7 提供） |
+| 平台 | ✅ Windows / Linux / macOS 桌面端；Android arm64 / x86_64（签名 APK/AAB 随 Release 提供） |
 | 加密 / 动态资源包 | 🚧 暂不支持 |
 
 > 这些是目前的验证范围，不代表所有服务器/客户端组合都一定顺利。
