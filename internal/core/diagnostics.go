@@ -240,12 +240,26 @@ func diagnosticAccounts(accounts []AccountStatus) DiagnosticCheck {
 			"在「账号与房间」登录或导入账号")
 	}
 	expired, profileErrors, missingProfiles := 0, 0, 0
+	now := time.Now()
 	for _, account := range accounts {
-		if account.ExpiresAt != "" {
-			if expiry, err := time.Parse(time.RFC3339, account.ExpiresAt); err == nil &&
-				time.Now().After(expiry) {
-				expired++
+		sessionExpired := account.SessionError != ""
+		if !sessionExpired && account.ExpiresAt != "" {
+			if expiry, err := time.Parse(time.RFC3339, account.ExpiresAt); err == nil && now.After(expiry) {
+				// A successful live check after the recorded expiry means the
+				// session is still accepted by NetEase.
+				verifiedAfterExpiry := false
+				if account.SessionCheckedAt != "" {
+					if checked, checkErr := time.Parse(time.RFC3339, account.SessionCheckedAt); checkErr == nil && !checked.Before(expiry) {
+						verifiedAfterExpiry = true
+					}
+				}
+				if !verifiedAfterExpiry {
+					sessionExpired = true
+				}
 			}
+		}
+		if sessionExpired {
+			expired++
 		}
 		if account.ProfileError != "" {
 			profileErrors++

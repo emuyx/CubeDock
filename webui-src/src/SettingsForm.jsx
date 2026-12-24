@@ -265,7 +265,7 @@ export default function SettingsForm({ status, onChanged }) {
                 disabled={running || !form.keep_alive}
                 slotProps={{ htmlInput: { min: 5, max: 1440 } }}
                 sx={{ maxWidth: 220, mt: 1, ml: { xs: 0, sm: 6 } }}
-                helperText="未开房账号会定期刷新资料/头像；保存了密码的过期账号会自动更新登录。"
+                helperText="后台定期验证空闲账号的登录凭据并刷新资料/头像；凭据过期且保存了密码时会自动更新登录。"
               />
             </Box>
             <Box>

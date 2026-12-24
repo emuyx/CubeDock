@@ -24,6 +24,8 @@ type AccountAPI interface {
 	ReplaceAccount(index int, token string, meta core.AccountMeta) error
 	RemoveAccount(index int) error
 	UpdateAccountProfile(index int, name, uid string, level int, avatarURL, profileErr string) error
+	UpdateAccountHealthForToken(index int, token, name, uid string, level int, avatarURL, profileErr string) error
+	SetAccountSessionError(index int, token, message string) error
 	AssignAccountProfile(index int, profileID string) error
 	SetAccountKeepOnline(index int, enabled bool) error
 	AccountComponents(ctx context.Context, index int) ([]netease.Component, error)

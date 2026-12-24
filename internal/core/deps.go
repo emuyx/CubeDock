@@ -30,6 +30,19 @@ type AccountRenewer interface {
 	Renew(ctx context.Context, method netease.AuthMethod, account, password string) (token, expiresAt string, err error)
 }
 
+// AccountProber verifies a stored session's credentials against NetEase and
+// returns the account profile. netease.IsCredentialError reports sessions that
+// are no longer accepted.
+type AccountProber interface {
+	ProbeAccount(ctx context.Context, method netease.AuthMethod, token string) (auth.Profile, error)
+}
+
+type accountProberFunc func(context.Context, netease.AuthMethod, string) (auth.Profile, error)
+
+func (f accountProberFunc) ProbeAccount(ctx context.Context, method netease.AuthMethod, token string) (auth.Profile, error) {
+	return f(ctx, method, token)
+}
+
 // RoomOpener opens a TanLobby room and returns the host the manager supervises.
 type RoomOpener interface {
 	OpenRoom(ctx context.Context, profile config.Profile, info auth.RoomInfo, trace func(string)) (RoomHost, error)
@@ -69,6 +82,7 @@ type Dependencies struct {
 	Packs   PackPuller
 	Pinger  Pinger
 	Renewer AccountRenewer
+	Prober  AccountProber
 }
 
 func (d Dependencies) withDefaults() Dependencies {
@@ -89,6 +103,9 @@ func (d Dependencies) withDefaults() Dependencies {
 	}
 	if d.Pinger == nil {
 		d.Pinger = pingerFunc(pingUpstream)
+	}
+	if d.Prober == nil {
+		d.Prober = accountProberFunc(auth.LookupProfileFor)
 	}
 	return d
 }

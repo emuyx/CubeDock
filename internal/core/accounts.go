@@ -10,18 +10,24 @@ import (
 // AccountStatus is the non-secret account metadata exposed to the console.
 // The session token itself lives in the protected room-token file.
 type AccountStatus struct {
-	Index          int    `json:"index"`
-	Email          string `json:"email"`
-	Label          string `json:"label,omitempty"`
-	Name           string `json:"name,omitempty"`
-	UID            string `json:"uid,omitempty"`
-	Level          int    `json:"level,omitempty"`
-	AvatarURL      string `json:"avatar_url,omitempty"`
-	Platform       string `json:"platform,omitempty"`    // legacy label
-	AuthMethod     string `json:"auth_method,omitempty"` // interop / mobile_netease / mobile_4399
-	ExpiresAt      string `json:"expires_at,omitempty"`  // access_token 到期时间
-	ProfileError   string `json:"profile_error,omitempty"`
-	VerifiedAt     string `json:"verified_at,omitempty"`
+	Index        int    `json:"index"`
+	Email        string `json:"email"`
+	Label        string `json:"label,omitempty"`
+	Name         string `json:"name,omitempty"`
+	UID          string `json:"uid,omitempty"`
+	Level        int    `json:"level,omitempty"`
+	AvatarURL    string `json:"avatar_url,omitempty"`
+	Platform     string `json:"platform,omitempty"`    // legacy label
+	AuthMethod   string `json:"auth_method,omitempty"` // interop / mobile_netease / mobile_4399
+	ExpiresAt    string `json:"expires_at,omitempty"`  // access_token 到期时间
+	ProfileError string `json:"profile_error,omitempty"`
+	VerifiedAt   string `json:"verified_at,omitempty"`
+	// SessionCheckedAt is the last successful credential health check; it can
+	// postdate ExpiresAt when NetEase still accepts the stored session.
+	SessionCheckedAt string `json:"session_checked_at,omitempty"`
+	// SessionError is set when a live health check proved the session is no
+	// longer accepted by NetEase (e.g. expired or logged in elsewhere).
+	SessionError   string `json:"session_error,omitempty"`
 	ProfileID      string `json:"profile_id,omitempty"`
 	ProfileName    string `json:"profile_name,omitempty"`
 	ConnectionMode string `json:"connection_mode,omitempty"`
@@ -29,19 +35,21 @@ type AccountStatus struct {
 }
 
 type accountRecord struct {
-	Email        string `json:"email,omitempty"`
-	Label        string `json:"label,omitempty"`
-	Name         string `json:"name,omitempty"`
-	UID          string `json:"uid,omitempty"`
-	Level        int    `json:"level,omitempty"`
-	AvatarURL    string `json:"avatar_url,omitempty"`
-	Platform     string `json:"platform,omitempty"`
-	AuthMethod   string `json:"auth_method,omitempty"`
-	ExpiresAt    string `json:"expires_at,omitempty"`
-	ProfileError string `json:"profile_error,omitempty"`
-	VerifiedAt   string `json:"verified_at,omitempty"`
-	ProfileID    string `json:"profile_id,omitempty"`
-	KeepOnline   *bool  `json:"keep_online,omitempty"`
+	Email            string `json:"email,omitempty"`
+	Label            string `json:"label,omitempty"`
+	Name             string `json:"name,omitempty"`
+	UID              string `json:"uid,omitempty"`
+	Level            int    `json:"level,omitempty"`
+	AvatarURL        string `json:"avatar_url,omitempty"`
+	Platform         string `json:"platform,omitempty"`
+	AuthMethod       string `json:"auth_method,omitempty"`
+	ExpiresAt        string `json:"expires_at,omitempty"`
+	ProfileError     string `json:"profile_error,omitempty"`
+	VerifiedAt       string `json:"verified_at,omitempty"`
+	SessionCheckedAt string `json:"session_checked_at,omitempty"`
+	SessionError     string `json:"session_error,omitempty"`
+	ProfileID        string `json:"profile_id,omitempty"`
+	KeepOnline       *bool  `json:"keep_online,omitempty"`
 }
 
 // AccountMeta is supplied when a session is added or replaced.
@@ -72,6 +80,7 @@ func (m *Manager) accountStatusesLocked() []AccountStatus {
 			Platform:  record.Platform, AuthMethod: record.AuthMethod,
 			ExpiresAt:    record.ExpiresAt,
 			ProfileError: record.ProfileError, VerifiedAt: record.VerifiedAt,
+			SessionCheckedAt: record.SessionCheckedAt, SessionError: record.SessionError,
 			ProfileID:  record.ProfileID,
 			KeepOnline: m.accountKeepOnlineWithDefaultLocked(index, keepOnlineDefault),
 		}

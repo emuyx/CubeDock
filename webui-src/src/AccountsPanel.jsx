@@ -111,7 +111,16 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         : '互通版会话';
 
   const phaseOf = account => rooms[account.index]?.phase || 'stopped';
-  const expired = account => account.expires_at && new Date(account.expires_at) < new Date();
+  // A session counts as expired when a live health check proved it invalid, or
+  // when the recorded expiry time has passed without a later successful check.
+  const isSessionExpired = account => {
+    if (account.session_error) return true;
+    if (!account.expires_at) return false;
+    const expires = new Date(account.expires_at);
+    if (!(expires < new Date())) return false;
+    if (account.session_checked_at && new Date(account.session_checked_at) >= expires) return false;
+    return true;
+  };
   const needsName = account => !account.name && (account.profile_error || '').includes('缺少游戏名');
   // Open the naming dialog automatically for a new account, but only once per
   // account and only when the accounts page is visible and no other dialog is
@@ -127,7 +136,8 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
       setNameIndex(pending.index);
     }
   }, [active, running, nameIndex, addOpen, reloginIndex, bulkOpen, accounts]);
-  const hasError = account => Boolean(account.profile_error || rooms[account.index]?.last_error || expired(account));
+  const hasError = account =>
+    Boolean(account.profile_error || rooms[account.index]?.last_error || isSessionExpired(account));
   const needle = query.trim().toLowerCase();
   const visible = accounts
     .filter(account => {
@@ -352,7 +362,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
           {visible.map(account => {
             const room = rooms[account.index];
             const phase = room?.phase || 'stopped';
-            const sessionExpired = account.expires_at && new Date(account.expires_at) < new Date();
+            const sessionExpired = isSessionExpired(account);
             const profile = profileOf(account);
             return (
               <Card key={account.index} variant="outlined" sx={{ borderRadius: '18px' }}>
@@ -482,7 +492,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
               {visible.map(account => {
                 const room = rooms[account.index];
                 const phase = room?.phase || 'stopped';
-                const sessionExpired = account.expires_at && new Date(account.expires_at) < new Date();
+                const sessionExpired = isSessionExpired(account);
                 return (
                   <TableRow key={account.index} hover>
                     <TableCell>
@@ -524,10 +534,10 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
                             需要起名
                           </Typography>
                         )}
-                        {account.expires_at && (
+                        {(account.expires_at || account.session_error) && (
                           <Typography variant="caption" color={sessionExpired ? 'error' : 'text.secondary'}>
                             {sessionExpired
-                              ? '登录已过期，请更新登录'
+                              ? account.session_error || '登录已过期，请更新登录'
                               : `${new Date(account.expires_at).toLocaleDateString('zh-CN')} 到期`}
                           </Typography>
                         )}

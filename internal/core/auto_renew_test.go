@@ -196,10 +196,139 @@ func TestCredentialErrorClassification(t *testing.T) {
 	}
 }
 
-func TestAutoRenewExpiredAccountsAtStartup(t *testing.T) {
+type fakeProber struct {
+	mu      sync.Mutex
+	calls   int
+	tokens  []string
+	profile auth.Profile
+	err     error
+}
+
+func (f *fakeProber) set(err error, profile auth.Profile) {
+	f.mu.Lock()
+	f.err = err
+	f.profile = profile
+	f.mu.Unlock()
+}
+
+func (f *fakeProber) ProbeAccount(_ context.Context, _ netease.AuthMethod, token string) (auth.Profile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	f.tokens = append(f.tokens, token)
+	return f.profile, f.err
+}
+
+func (f *fakeProber) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func (f *fakeProber) lastToken() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.tokens) == 0 {
+		return ""
+	}
+	return f.tokens[len(f.tokens)-1]
+}
+
+func TestStartupHealthCheckRenewsActuallyExpiredSession(t *testing.T) {
 	manager := newTestManager(t)
+	prober := &fakeProber{}
+	credErr := fmt.Errorf("网易账号验证失败: %w", &netease.PEAuthError{Code: 2001, Message: "会话已过期"})
+	prober.set(credErr, auth.Profile{})
+	manager.deps.Prober = prober
 	if _, err := manager.AddAccount("old-token", AccountMeta{
-		Email: "expired@example.com", Name: "Expired", AuthMethod: "interop",
+		Email: "user@example.com", Name: "User", AuthMethod: "interop",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.SaveAccountPassword(0, "saved-password"); err != nil {
+		t.Fatal(err)
+	}
+	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-02T00:00:00Z"}
+	manager.deps.Renewer = renewer
+
+	manager.checkIdleAccounts(context.Background())
+	if prober.count() != 1 || prober.lastToken() != "old-token" {
+		t.Fatalf("prober calls=%d token=%q", prober.count(), prober.lastToken())
+	}
+	calls, method, account, password := renewer.snapshot()
+	if calls != 1 || method != string(netease.AuthInterop) || account != "user@example.com" || password != "saved-password" {
+		t.Fatalf("renewer calls=%d method=%q account=%q password=%q", calls, method, account, password)
+	}
+	if token, err := manager.Token(0); err != nil || token != "new-token" {
+		t.Fatalf("stored token = %q, %v", token, err)
+	}
+	accountStatus := manager.Accounts()[0]
+	if accountStatus.SessionError != "" || accountStatus.SessionCheckedAt == "" ||
+		accountStatus.ExpiresAt != "2099-01-02T00:00:00Z" {
+		t.Fatalf("account after live renewal = %+v", accountStatus)
+	}
+	events := manager.Snapshot().Events
+	if !hasEvent(events, "自动更新登录凭据") || !hasEvent(events, "账号健康检查：检查 1 个") {
+		t.Fatalf("missing health check events: %+v", events)
+	}
+
+	// The renewed session is valid, so a later pass does not log in again.
+	prober.set(nil, auth.Profile{Name: "User", UID: "42", Level: 7})
+	manager.checkIdleAccounts(context.Background())
+	if calls, _, _, _ := renewer.snapshot(); calls != 1 {
+		t.Fatalf("renewer calls after healthy probe = %d, want 1", calls)
+	}
+	if status := manager.Accounts()[0]; status.Name != "User" || status.Level != 7 {
+		t.Fatalf("profile not refreshed by health check: %+v", status)
+	}
+}
+
+func TestHealthCheckMarksSessionExpiredWithoutSavedPassword(t *testing.T) {
+	manager := newTestManager(t)
+	prober := &fakeProber{}
+	credErr := fmt.Errorf("网易账号验证失败: %w", &netease.PEAuthError{Code: 2001, Message: "会话已过期"})
+	prober.set(credErr, auth.Profile{})
+	manager.deps.Prober = prober
+	if _, err := manager.AddAccount("old-token", AccountMeta{
+		Email: "user@example.com", Name: "User", AuthMethod: "interop",
+		ExpiresAt: "2099-01-01T00:00:00Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-02T00:00:00Z"}
+	manager.deps.Renewer = renewer
+
+	manager.checkIdleAccounts(context.Background())
+	status := manager.Accounts()[0]
+	if status.SessionError != "登录已过期，请更新登录" || status.SessionCheckedAt == "" {
+		t.Fatalf("status after failed health check = %+v", status)
+	}
+	if calls, _, _, _ := renewer.snapshot(); calls != 0 {
+		t.Fatalf("renewer called %d times without a saved password", calls)
+	}
+	if !hasEvent(manager.Snapshot().Events, "登录凭据已过期") {
+		t.Fatalf("missing expired event: %+v", manager.Snapshot().Events)
+	}
+
+	// A later successful probe clears the error and refreshes the profile.
+	prober.set(nil, auth.Profile{Name: "Recovered", UID: "42", Level: 3})
+	manager.checkIdleAccounts(context.Background())
+	status = manager.Accounts()[0]
+	if status.SessionError != "" || status.Name != "Recovered" || status.Level != 3 {
+		t.Fatalf("status after recovery = %+v", status)
+	}
+	if !hasEvent(manager.Snapshot().Events, "登录凭据已验证有效") {
+		t.Fatalf("missing recovery event: %+v", manager.Snapshot().Events)
+	}
+}
+
+func TestHealthCheckRenewsWhenTimestampExpiredButLiveValid(t *testing.T) {
+	manager := newTestManager(t)
+	prober := &fakeProber{profile: auth.Profile{Name: "Fresh", UID: "42", Level: 5, AvatarURL: "https://avatar"}}
+	manager.deps.Prober = prober
+	if _, err := manager.AddAccount("old-token", AccountMeta{
+		Email: "user@example.com", Name: "User", AuthMethod: "interop",
 		ExpiresAt: "2020-01-01T00:00:00Z",
 	}); err != nil {
 		t.Fatal(err)
@@ -210,51 +339,17 @@ func TestAutoRenewExpiredAccountsAtStartup(t *testing.T) {
 	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-01T00:00:00Z"}
 	manager.deps.Renewer = renewer
 
-	if renewed := manager.autoRenewExpiredAccounts(context.Background()); renewed != 1 {
-		t.Fatalf("renewed = %d, want 1", renewed)
+	manager.checkIdleAccounts(context.Background())
+	if calls, _, _, _ := renewer.snapshot(); calls != 1 {
+		t.Fatalf("renewer calls = %d, want 1", calls)
 	}
-	calls, method, account, password := renewer.snapshot()
-	if calls != 1 || method != string(netease.AuthInterop) || account != "expired@example.com" || password != "saved-password" {
-		t.Fatalf("renewer calls=%d method=%q account=%q password=%q", calls, method, account, password)
+	if token, _ := manager.Token(0); token != "new-token" {
+		t.Fatalf("stored token = %q", token)
 	}
-	if token, err := manager.Token(0); err != nil || token != "new-token" {
-		t.Fatalf("stored token = %q, %v", token, err)
-	}
-	accounts := manager.Accounts()
-	if len(accounts) != 1 || accounts[0].ExpiresAt != "2099-01-01T00:00:00Z" {
-		t.Fatalf("accounts after startup renewal = %+v", accounts)
-	}
-	found := false
-	for _, event := range manager.Snapshot().Events {
-		if strings.Contains(event.Message, "自动更新登录凭据") {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("missing startup renewal event: %+v", manager.Snapshot().Events)
-	}
-	// The renewed expiry is no longer expired, so a second pass is a no-op.
-	if renewed := manager.autoRenewExpiredAccounts(context.Background()); renewed != 0 {
-		t.Fatalf("second pass renewed = %d, want 0", renewed)
-	}
-}
-
-func TestAutoRenewExpiredAccountsSkipsWithoutSavedPassword(t *testing.T) {
-	manager := newTestManager(t)
-	if _, err := manager.AddAccount("old-token", AccountMeta{
-		Email: "expired@example.com", Name: "Expired", AuthMethod: "interop",
-		ExpiresAt: "2020-01-01T00:00:00Z",
-	}); err != nil {
-		t.Fatal(err)
-	}
-	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-01T00:00:00Z"}
-	manager.deps.Renewer = renewer
-
-	if renewed := manager.autoRenewExpiredAccounts(context.Background()); renewed != 0 {
-		t.Fatalf("renewed = %d without a saved password", renewed)
-	}
-	if calls, _, _, _ := renewer.snapshot(); calls != 0 {
-		t.Fatalf("renewer calls = %d without a saved password", calls)
+	status := manager.Accounts()[0]
+	if status.Name != "Fresh" || status.Level != 5 || status.AvatarURL != "https://avatar" ||
+		status.ExpiresAt != "2099-01-01T00:00:00Z" || status.SessionError != "" {
+		t.Fatalf("status after timestamp-based renewal = %+v", status)
 	}
 }
 
@@ -265,16 +360,19 @@ func TestKeepAliveRenewsExpiredSavedPassword(t *testing.T) {
 	if err := manager.Configure(cfg); err != nil {
 		t.Fatal(err)
 	}
+	prober := &fakeProber{}
+	prober.set(fmt.Errorf("网易账号验证失败: %w", &netease.PEAuthError{Code: 2001, Message: "会话已过期"}), auth.Profile{})
+	manager.deps.Prober = prober
 	if _, err := manager.AddAccount("old-token", AccountMeta{
 		Email: "expired@example.com", Name: "Expired", AuthMethod: "interop",
-		ExpiresAt: "2020-01-01T00:00:00Z",
+		ExpiresAt: "2099-01-01T00:00:00Z",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.SaveAccountPassword(0, "saved-password"); err != nil {
 		t.Fatal(err)
 	}
-	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-01T00:00:00Z"}
+	renewer := &fakeRenewer{token: "new-token", expiresAt: "2099-01-02T00:00:00Z"}
 	manager.deps.Renewer = renewer
 
 	manager.keepAliveIdleAccounts()
@@ -284,4 +382,13 @@ func TestKeepAliveRenewsExpiredSavedPassword(t *testing.T) {
 	if token, err := manager.Token(0); err != nil || token != "new-token" {
 		t.Fatalf("stored token = %q, %v", token, err)
 	}
+}
+
+func hasEvent(events []Event, text string) bool {
+	for _, event := range events {
+		if strings.Contains(event.Message, text) {
+			return true
+		}
+	}
+	return false
 }

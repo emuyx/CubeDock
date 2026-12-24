@@ -205,10 +205,12 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		defer close(m.keepAliveDone)
 		m.keepAliveLoop()
 	}()
-	// Refresh accounts whose saved session expiry has already passed and that
-	// have a locally saved password. Wait briefly first so an auto-start room
-	// can register its runtime; accounts with an authenticating/online room are
-	// skipped here and handled by the room loop instead.
+	// Verify the stored credentials of every idle account at startup. A real
+	// health check (PE auth + profile read) finds sessions that are invalid
+	// even when the recorded expiry time is still in the future; expired
+	// accounts with a saved password are renewed automatically. Wait briefly
+	// first so an auto-start room can register its runtime; accounts with a
+	// room runtime are skipped here and handled by the room loop instead.
 	go func() {
 		timer := time.NewTimer(2 * time.Second)
 		defer timer.Stop()
@@ -217,7 +219,7 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 			return
 		case <-timer.C:
 		}
-		m.autoRenewExpiredAccounts(m.ctx)
+		m.checkIdleAccounts(m.ctx)
 	}()
 	return m, nil
 }

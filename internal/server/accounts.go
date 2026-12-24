@@ -176,11 +176,14 @@ func (h *consoleHandler) refreshProfile(w http.ResponseWriter, r *http.Request) 
 	if fetchErr != nil {
 		message := redact.Sanitize(fetchErr.Error(), token)
 		_ = h.accounts.UpdateAccountProfile(body.Index, "", "", 0, "", message)
+		if netease.IsCredentialError(fetchErr) {
+			_ = h.accounts.SetAccountSessionError(body.Index, token, "登录已过期，请更新登录")
+		}
 		h.state.Record("账号", fmt.Sprintf("房间 %d 游戏名解析失败：%s", body.Index+1, message))
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
-	if err := h.accounts.UpdateAccountProfile(body.Index, profile.Name, profile.UID, profile.Level, profile.AvatarURL, ""); err != nil {
+	if err := h.accounts.UpdateAccountHealthForToken(body.Index, token, profile.Name, profile.UID, profile.Level, profile.AvatarURL, ""); err != nil {
 		http.Error(w, "保存账号资料失败", http.StatusInternalServerError)
 		return
 	}

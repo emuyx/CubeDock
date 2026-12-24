@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/emuyx/cubedock/internal/auth"
 	"github.com/emuyx/cubedock/internal/interoplogin"
 	"github.com/emuyx/cubedock/internal/m4399login"
 	"github.com/emuyx/cubedock/internal/netease"
@@ -112,6 +113,8 @@ func (m *Manager) applyAutoRenewedToken(index int, oldToken, newToken, expiresAt
 	nextAccounts := append([]accountRecord(nil), m.accounts...)
 	nextAccounts[index].ExpiresAt = expiresAt
 	nextAccounts[index].VerifiedAt = time.Now().Format(time.RFC3339)
+	nextAccounts[index].SessionCheckedAt = time.Now().Format(time.RFC3339)
+	nextAccounts[index].SessionError = ""
 	nextAccounts[index].ProfileError = ""
 	if err := m.persistIdentityLocked(nextTokens, nextAccounts); err != nil {
 		return err
@@ -212,68 +215,197 @@ func (m *Manager) AutoRenewAccount(ctx context.Context, index int, emit func(str
 	return ok
 }
 
-// autoRenewExpiredAccounts renews accounts whose stored expiry time has passed
-// and that have a locally saved password. Accounts with a room that is online
-// or authenticating are skipped (the room loop handles expired sessions
-// reactively); rooms in the retry/upstream-offline phase pick up the new token
-// from runtime.token on their next attempt.
-func (m *Manager) autoRenewExpiredAccounts(ctx context.Context) int {
-	now := time.Now()
-	type renewTarget struct {
-		index  int
-		token  string
-		method netease.AuthMethod
+func (m *Manager) probeAccount(ctx context.Context, method netease.AuthMethod, token string) (auth.Profile, error) {
+	if m.deps.Prober != nil {
+		return m.deps.Prober.ProbeAccount(ctx, method, token)
 	}
-	var targets []renewTarget
+	return auth.LookupProfileFor(ctx, method, token)
+}
+
+// UpdateAccountHealthForToken applies a successful live health check (or
+// profile refresh) for the account at index, provided its token is unchanged.
+// It records the check time and clears any previous session error.
+func (m *Manager) UpdateAccountHealthForToken(index int, token, name, uid string, level int, avatarURL, profileErr string) error {
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if index < 0 || index >= len(m.tokens) || m.tokens[index] != token {
+		return fmt.Errorf("账号已变化")
+	}
+	if index >= len(m.accounts) {
+		return fmt.Errorf("账号已变化")
+	}
+	next := append([]accountRecord(nil), m.accounts...)
+	now := time.Now().Format(time.RFC3339)
+	next[index].Name = name
+	next[index].UID = uid
+	next[index].Level = level
+	next[index].AvatarURL = avatarURL
+	next[index].ProfileError = profileErr
+	if profileErr == "" && name != "" {
+		next[index].VerifiedAt = now
+	}
+	next[index].SessionCheckedAt = now
+	next[index].SessionError = ""
+	if err := m.store.SaveAccounts(next); err != nil {
+		return err
+	}
+	m.accounts = next
+	return nil
+}
+
+// SetAccountSessionError records that a live health check proved the stored
+// session is no longer accepted by NetEase.
+func (m *Manager) SetAccountSessionError(index int, token, message string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if index < 0 || index >= len(m.tokens) || m.tokens[index] != token || index >= len(m.accounts) {
+		return fmt.Errorf("账号已变化")
+	}
+	next := append([]accountRecord(nil), m.accounts...)
+	next[index].SessionError = message
+	next[index].SessionCheckedAt = time.Now().Format(time.RFC3339)
+	if err := m.store.SaveAccounts(next); err != nil {
+		return err
+	}
+	m.accounts = next
+	return nil
+}
+
+// accountHealthGap spaces live credential probes so NetEase's PE rate limit
+// (code 2100) is not hit when several accounts are checked together.
+var accountHealthGap = 5 * time.Second
+
+// checkIdleAccounts performs a live health check of every account that has no
+// room runtime (starting/online/retrying). A successful probe refreshes the
+// profile metadata and marks the session verified; a credential error marks
+// the session expired and, when a local password is saved, renews it with a
+// full password login. Accounts with active rooms are skipped because their
+// room loop already authenticates (and renews) the session.
+func (m *Manager) checkIdleAccounts(parent context.Context) {
+	type healthTarget struct {
+		index       int
+		token       string
+		method      netease.AuthMethod
+		expiresPast bool
+		hadError    bool
+	}
+	m.mu.Lock()
+	targets := make([]healthTarget, 0, len(m.accounts))
+	now := time.Now()
 	for index, account := range m.accounts {
 		if index >= len(m.tokens) || m.tokens[index] == "" {
 			continue
 		}
-		if strings.TrimSpace(account.ExpiresAt) == "" {
-			continue
-		}
-		expires, err := time.Parse(time.RFC3339, account.ExpiresAt)
-		if err != nil || expires.After(now) {
+		if _, busy := m.rooms.runtimes[index]; busy {
 			continue
 		}
 		method, err := netease.ParseAuthMethod(account.AuthMethod)
 		if err != nil {
 			continue
 		}
-		if _, busy := m.rooms.runtimes[index]; busy {
-			phase := ""
-			if index < len(m.status.Rooms) {
-				phase = m.status.Rooms[index].Phase
-			}
-			switch phase {
-			case "online", "creating", "authenticating", "refreshing", "upstream_offline", "starting", "stopping":
-				continue
+		expiresPast := false
+		if strings.TrimSpace(account.ExpiresAt) != "" {
+			if expires, parseErr := time.Parse(time.RFC3339, account.ExpiresAt); parseErr == nil && !expires.After(now) {
+				expiresPast = true
 			}
 		}
-		targets = append(targets, renewTarget{index: index, token: m.tokens[index], method: method})
+		targets = append(targets, healthTarget{
+			index: index, token: m.tokens[index], method: method,
+			expiresPast: expiresPast, hadError: account.SessionError != "",
+		})
 	}
 	m.mu.Unlock()
-	renewed := 0
+	if len(targets) == 0 {
+		return
+	}
+	base := parent
+	if base == nil {
+		base = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(base, 30*time.Minute)
+	defer cancel()
+	checked, healthy, renewed, failed := 0, 0, 0, 0
 	for position, target := range targets {
 		if ctx.Err() != nil {
-			return renewed
-		}
-		if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(message string) {
-			m.Record("账号", message)
-		}); ok {
-			renewed++
-		}
-		if position == len(targets)-1 {
 			break
 		}
-		timer := time.NewTimer(2 * time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return renewed
-		case <-timer.C:
+		// Re-check that the account is still idle and unchanged before the
+		// network probe (a room may have started in the meantime).
+		m.mu.Lock()
+		idle := true
+		if _, busy := m.rooms.runtimes[target.index]; busy {
+			idle = false
+		}
+		if target.index >= len(m.tokens) || m.tokens[target.index] != target.token {
+			idle = false
+		}
+		m.mu.Unlock()
+		if !idle {
+			continue
+		}
+		probeCtx, probeCancel := context.WithTimeout(ctx, 45*time.Second)
+		profile, err := m.probeAccount(probeCtx, target.method, target.token)
+		probeCancel()
+		checked++
+		switch {
+		case err == nil || errors.Is(err, netease.ErrProfileNameMissing):
+			profileErr := ""
+			if errors.Is(err, netease.ErrProfileNameMissing) {
+				profileErr = netease.ErrProfileNameMissing.Error()
+			}
+			if updateErr := m.UpdateAccountHealthForToken(target.index, target.token,
+				profile.Name, profile.UID, profile.Level, profile.AvatarURL, profileErr); updateErr != nil {
+				failed++
+				break
+			}
+			healthy++
+			if target.hadError {
+				m.Record("账号", fmt.Sprintf("账号 %d 登录凭据已验证有效", target.index+1))
+			}
+			// The recorded expiry time has passed, but the session still works;
+			// refresh it with the saved password to get a fresh expiry time.
+			if target.expiresPast {
+				if _, saved, passErr := m.AccountPassword(target.index); passErr == nil && saved {
+					if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(message string) {
+						m.Record("账号", message)
+					}); ok {
+						renewed++
+					}
+				}
+			}
+		case netease.IsCredentialError(err):
+			_, saved, passErr := m.AccountPassword(target.index)
+			renewedOK := false
+			if passErr == nil && saved {
+				if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(message string) {
+					m.Record("账号", message)
+				}); ok {
+					renewed++
+					renewedOK = true
+				}
+			}
+			if !renewedOK {
+				if markErr := m.SetAccountSessionError(target.index, target.token, "登录已过期，请更新登录"); markErr == nil && !target.hadError {
+					m.Record("账号", fmt.Sprintf("账号 %d 登录凭据已过期，请更新登录", target.index+1))
+				}
+				failed++
+			}
+		default:
+			// Network, rate-limit or service-discovery failures do not prove
+			// the credentials are invalid; keep the previous session state.
+			failed++
+		}
+		if position < len(targets)-1 {
+			timer := time.NewTimer(accountHealthGap)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+			case <-timer.C:
+			}
 		}
 	}
-	return renewed
+	if checked > 0 {
+		m.Record("账号", fmt.Sprintf("账号健康检查：检查 %d 个，有效 %d 个，自动更新 %d 个，失败 %d 个",
+			checked, healthy, renewed, failed))
+	}
 }
