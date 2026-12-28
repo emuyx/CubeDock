@@ -112,17 +112,81 @@ test('tablet app mode uses a navigation rail', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('page switches use the fade-through animation', async ({ page }) => {
+test('page switches slide both pages together', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
   await page.getByRole('navigation').getByRole('button', { name: '账号', exact: true }).click();
   await page.waitForFunction(
-    () => document.querySelector('[data-testid="page-content"]')?.classList.contains('cubedock-page-motion'),
+    () => document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
     null,
     { timeout: 2000 },
   );
-  const animation = await page.getByTestId('page-content').evaluate(element => getComputedStyle(element).animationName);
-  expect(animation).toBe('cubedockPageIn');
+  const slide = await page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="page-content"]');
+    const from = stage.querySelector('[data-slide-role="from"]');
+    const to = stage.querySelector('[data-slide-role="to"]');
+    return {
+      from: from ? getComputedStyle(from).transform : '',
+      to: to ? getComputedStyle(to).transform : '',
+      transition: from ? getComputedStyle(from).transitionProperty : '',
+    };
+  });
+  expect(slide.transition).toContain('transform');
+  expect(slide.from).not.toBe(slide.to);
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    null,
+    { timeout: 3000 },
+  );
+  await expect(page.getByRole('button', { name: '添加网易账号' })).toBeVisible();
+});
+
+test('mobile swipe follows the finger and holds mid-slide', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo.html?app=1');
+  const client = await page.context().newCDPSession(page);
+  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: 300, y: 400, id: 1 }],
+  });
+  await client.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: 200, y: 400, id: 1 }],
+  });
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    null,
+    { timeout: 2000 },
+  );
+  const read = () =>
+    page.evaluate(() => {
+      const stage = document.querySelector('[data-testid="page-content"]');
+      const from = stage.querySelector('[data-slide-role="from"]');
+      const to = stage.querySelector('[data-slide-role="to"]');
+      return {
+        from: from ? from.style.transform : '',
+        to: to ? to.style.transform : '',
+        transition: from ? getComputedStyle(from).transitionProperty : '',
+      };
+    });
+  await page.waitForTimeout(140);
+  const first = await read();
+  await page.waitForTimeout(220);
+  const second = await read();
+  expect(first.transition).not.toContain('transform');
+  expect(first.from).toBe(second.from);
+  expect(first.to).toBe(second.to);
+  expect(first.from).not.toBe('translate3d(0px, 0, 0)');
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    null,
+    { timeout: 3000 },
+  );
+  await expect(page.getByRole('button', { name: '添加网易账号' })).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('home exposes account dashboard shortcuts', async ({ page }) => {
@@ -235,5 +299,56 @@ test('mobile component center dialogs fit 390px', async ({ page }) => {
   await expect(picker).toHaveCount(0);
   await detail.getByRole('button', { name: '关闭' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('desktop page switches slide vertically as one plane', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/demo.html');
+  await page.getByRole('button', { name: '账号与房间', exact: true }).first().click();
+  await page.waitForFunction(
+    () => document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    null,
+    { timeout: 2000 },
+  );
+  const transforms = await page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="page-content"]');
+    const from = stage.querySelector('[data-slide-role="from"]');
+    const to = stage.querySelector('[data-slide-role="to"]');
+    return [from ? getComputedStyle(from).transform : '', to ? getComputedStyle(to).transform : ''];
+  });
+  expect(transforms[0]).not.toBe(transforms[1]);
+  for (const value of transforms) {
+    const matrix = value.match(/matrix\(([^)]+)\)/);
+    expect(matrix).not.toBeNull();
+    if (matrix) {
+      const parts = matrix[1].split(',').map(Number);
+      expect(Math.abs(parts[5])).toBeGreaterThan(0.5);
+      expect(Math.abs(parts[4])).toBeLessThan(0.5);
+    }
+  }
+  await page.waitForFunction(
+    () => !document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    null,
+    { timeout: 3000 },
+  );
+  await expect(page.getByRole('heading', { name: '网易账号与房间' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('desktop switches directly between account dashboards', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/demo.html');
+  const sidebar = page.getByRole('complementary');
+  await sidebar.getByText('方块小助手').first().click();
+  await expect(page.getByRole('heading', { name: '方块小助手' })).toBeVisible();
+  await sidebar.getByText('矿工阿明').first().click();
+  await expect(page.getByRole('heading', { name: '矿工阿明' })).toBeVisible();
+  // Rapidly switch again while the dashboard slide is running.
+  await sidebar.getByText('方块小助手').first().click();
+  await sidebar.getByText('建筑大师').first().click();
+  await expect(page.getByRole('heading', { name: '建筑大师' })).toBeVisible();
   expect(errors).toEqual([]);
 });

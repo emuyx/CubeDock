@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Alert,
   AppBar,
@@ -60,16 +59,6 @@ import { ConfigFormProvider } from './configForm.jsx';
 import { useAppearance } from './appearance.js';
 import AppearanceDialog from './AppearanceSettings.jsx';
 
-function viewTransitionsEnabled(appMode, animations = true) {
-  return (
-    animations &&
-    !appMode &&
-    typeof document !== 'undefined' &&
-    typeof document.startViewTransition === 'function' &&
-    !(typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
-  );
-}
-
 const DESKTOP_PAGE_ORDER = ['home', 'accounts', 'profiles', 'components', 'console', 'diagnostics', 'settings', 'faq'];
 const MOBILE_MAIN_ORDER = ['home', 'accounts', 'console', 'more'];
 const SUB_PAGES = ['profiles', 'components', 'diagnostics', 'settings', 'faq'];
@@ -92,6 +81,23 @@ function directionForPage(from, to, appMode) {
   const toIndex = DESKTOP_PAGE_ORDER.indexOf(to);
   if (fromIndex === -1 || toIndex === -1) return 'down';
   return toIndex >= fromIndex ? 'down' : 'up';
+}
+
+function slidePlaneTransform(current, role, progress) {
+  const forward = current.dir === 'down';
+  const offset =
+    role === 'from'
+      ? (forward ? -1 : 1) * progress * current.distance
+      : (forward ? 1 : -1) * (1 - progress) * current.distance;
+  return current.axis === 'x' ? `translate3d(${offset}px, 0, 0)` : `translate3d(0, ${offset}px, 0)`;
+}
+
+const accountPlaneKey = index => `account:${index}`;
+
+function accountIndexFromPlaneKey(key) {
+  if (typeof key !== 'string' || !key.startsWith('account:')) return null;
+  const parsed = Number(key.slice('account:'.length));
+  return Number.isInteger(parsed) ? parsed : null;
 }
 
 const APP_TITLES = {
@@ -147,153 +153,346 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [setupActive, setSetupActive] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [appMenuAnchor, setAppMenuAnchor] = useState(null);
-  const [pageMotion, setPageMotion] = useState(false);
-  const [motionDir, setMotionDir] = useState('down');
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [slide, setSlide] = useState(null);
   const contentRef = useRef(null);
+  const stageRef = useRef(null);
+  const planeRefs = useRef(new Map());
+  const slideRef = useRef(null);
+  const slideTimerRef = useRef(null);
+  const slideIdRef = useRef(0);
   const contentReady = Boolean(status);
   const appMode = isAppMode();
   const appearance = useAppearance();
   const animations = appearance.animations !== false;
   const wideApp = useMediaQuery(theme => theme.breakpoints.up('sm'));
   const isSetup = setupActive;
-  const canViewTransition = viewTransitionsEnabled(appMode, animations);
+  const activeKey = accountIndex !== null ? accountPlaneKey(accountIndex) : page;
+  // Latest navigation state for callbacks and native touch listeners.
+  const navStateRef = useRef({});
+  useEffect(() => {
+    navStateRef.current = { page, accountIndex, appMode, animations };
+  }, [page, accountIndex, appMode, animations]);
+  const bindPlaneRef = useCallback((key, node) => {
+    if (node) planeRefs.current.set(key, node);
+    else planeRefs.current.delete(key);
+  }, []);
 
-  const runTransition = useCallback(
-    (apply, dir = 'down') => {
-      if (!canViewTransition) {
-        apply();
+  const clearSlideTimer = useCallback(() => {
+    if (slideTimerRef.current) {
+      clearTimeout(slideTimerRef.current);
+      slideTimerRef.current = null;
+    }
+  }, []);
+
+  const commitPlane = useCallback(key => {
+    const idx = accountIndexFromPlaneKey(key);
+    if (idx !== null) {
+      setAccountIndex(idx);
+    } else {
+      setAccountIndex(null);
+      setPage(key);
+    }
+  }, []);
+
+  const finishSlide = useCallback(
+    (id, commit) => {
+      const current = slideRef.current;
+      if (!current || current.id !== id) return;
+      clearSlideTimer();
+      slideRef.current = null;
+      if (commit) commitPlane(current.toKey);
+      setSlide(null);
+    },
+    [clearSlideTimer, commitPlane],
+  );
+
+  const buildSlide = useCallback((fromKey, fromIndex, toKey, toIndex, dir, interactive) => {
+    const state = navStateRef.current;
+    const id = ++slideIdRef.current;
+    const next = {
+      id,
+      fromKey,
+      toKey,
+      fromIndex,
+      toIndex,
+      dir: dir || 'down',
+      axis: state.appMode ? 'x' : 'y',
+      interactive: !!interactive,
+      progress: 0,
+      animate: false,
+      measured: false,
+      duration: 460,
+      distance: 0,
+      stageHeight: 0,
+      fromHeight: 0,
+      toHeight: 0,
+    };
+    slideRef.current = next;
+    setSlide(next);
+    return id;
+  }, []);
+
+  const startSlide = useCallback(
+    opts => {
+      if (slideRef.current) return null;
+      const state = navStateRef.current;
+      const fromKey = state.accountIndex !== null ? accountPlaneKey(state.accountIndex) : state.page;
+      if (!fromKey || fromKey === opts.toKey) return null;
+      return buildSlide(
+        fromKey,
+        state.accountIndex,
+        opts.toKey,
+        opts.toIndex ?? null,
+        opts.dir || 'down',
+        !!opts.interactive,
+      );
+    },
+    [buildSlide],
+  );
+
+  const animateToPlane = useCallback(
+    (toKey, toIndex, opts = {}) => {
+      const state = navStateRef.current;
+      const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const noAnim = !state.animations || reduced;
+      const existing = slideRef.current;
+      let fromKey = state.accountIndex !== null ? accountPlaneKey(state.accountIndex) : state.page;
+      let fromIndex = state.accountIndex;
+      if (existing) {
+        if (existing.interactive) return;
+        clearSlideTimer();
+        if (toKey === existing.toKey) {
+          slideRef.current = null;
+          commitPlane(existing.toKey);
+          setSlide(null);
+          return;
+        }
+        commitPlane(existing.toKey);
+        fromKey = existing.toKey;
+        fromIndex = accountIndexFromPlaneKey(existing.toKey);
+        slideRef.current = null;
+        setSlide(null);
+      }
+      if (fromKey === toKey) return;
+      const toIdx = accountIndexFromPlaneKey(toKey);
+      let dir = opts.dir;
+      if (!dir) {
+        if (accountIndexFromPlaneKey(fromKey) !== null && accountIndexFromPlaneKey(toKey) !== null) {
+          dir = (toIdx ?? 0) >= (fromIndex ?? 0) ? 'down' : 'up';
+        } else if (accountIndexFromPlaneKey(toKey) !== null) {
+          dir = 'down';
+        } else if (accountIndexFromPlaneKey(fromKey) !== null) {
+          dir = 'up';
+        } else {
+          dir = directionForPage(fromKey, toKey, state.appMode);
+        }
+      }
+      if (noAnim) {
+        commitPlane(toKey);
         return;
       }
-      document.documentElement.dataset.navDir = dir;
-      document.startViewTransition(() => {
-        flushSync(apply);
-      });
+      buildSlide(fromKey, fromIndex, toKey, toIdx, dir, false);
     },
-    [canViewTransition],
+    [buildSlide, clearSlideTimer, commitPlane],
   );
 
   const goPage = useCallback(
     (key, dirOverride) => {
-      const dir = dirOverride || (accountIndex !== null && key === page ? 'up' : directionForPage(page, key, appMode));
-      runTransition(() => {
-        setAccountIndex(null);
-        setPage(key);
-        setMotionDir(dir);
-      }, dir);
+      animateToPlane(key, null, { dir: dirOverride });
     },
-    [accountIndex, appMode, page, runTransition],
+    [animateToPlane],
   );
 
   const openAccount = useCallback(
     index => {
-      runTransition(() => {
-        setAccountIndex(index);
-        setMotionDir('down');
-      }, 'down');
+      animateToPlane(accountPlaneKey(index), index, {});
     },
-    [runTransition],
+    [animateToPlane],
   );
 
   const closeAccount = useCallback(() => {
-    runTransition(() => {
-      setAccountIndex(null);
-      setMotionDir('up');
-    }, 'up');
-  }, [runTransition]);
+    animateToPlane(navStateRef.current.page, null, { dir: 'up' });
+  }, [animateToPlane]);
 
-  useEffect(() => {
-    if (!animations || canViewTransition) return undefined;
-    setPageMotion(false);
-    const raf = requestAnimationFrame(() => setPageMotion(true));
-    const timer = setTimeout(() => setPageMotion(false), 700);
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(timer);
+  const planeTransform = slidePlaneTransform;
+
+  // Measure both planes once per slide, before paint.
+  useLayoutEffect(() => {
+    const current = slideRef.current;
+    if (!current || current.measured) return;
+    const fromEl = planeRefs.current.get(current.fromKey);
+    const toEl = planeRefs.current.get(current.toKey);
+    if (!fromEl || !toEl) return;
+    const fromHeight = fromEl.offsetHeight;
+    const toHeight = toEl.offsetHeight;
+    const width = fromEl.offsetWidth || fromEl.parentElement?.clientWidth || window.innerWidth;
+    const maxHeight = Math.max(fromHeight, toHeight);
+    const distance = current.axis === 'x' ? width : maxHeight;
+    const updated = {
+      ...current,
+      measured: true,
+      fromHeight,
+      toHeight,
+      distance,
+      stageHeight: maxHeight,
     };
-  }, [page, accountIndex, appMode, canViewTransition, animations, motionDir]);
+    slideRef.current = updated;
+    setSlide(updated);
+  }, [slide]);
 
-  const motionClass = pageMotion
-    ? cx(
-        'cubedock-page-motion',
-        appMode ? motionDir === 'up' && 'cubedock-page-motion-back' : `cdp-vertical-${motionDir}`,
-      )
-    : undefined;
-  const subviewMotionClass = canViewTransition
-    ? undefined
-    : cx('cubedock-page-motion', appMode ? null : 'cdp-vertical-down');
+  // Run tap/click driven slides automatically to completion.
+  useEffect(() => {
+    const current = slideRef.current;
+    if (!current || !current.measured || current.interactive || current.animate) return undefined;
+    const id = current.id;
+    let timer = null;
+    const raf = requestAnimationFrame(() => {
+      const live = slideRef.current;
+      if (!live || live.id !== id) return;
+      const next = { ...live, animate: true, progress: 1, stageHeight: live.toHeight };
+      slideRef.current = next;
+      setSlide(next);
+      clearSlideTimer();
+      timer = setTimeout(() => finishSlide(id, true), live.duration + 50);
+      slideTimerRef.current = timer;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [slide, clearSlideTimer, finishSlide]);
 
-  // Mobile app horizontal swipe navigation. Native non-passive listeners are
-  // required so horizontal moves can call preventDefault() and stop the
-  // browser/WebView history-back gesture.
+  useEffect(() => () => clearSlideTimer(), [clearSlideTimer]);
+
+  // Mobile app horizontal swipe navigation. The page planes follow the
+  // finger in real time and stay where they are while the finger is held;
+  // releasing either completes or springs back.
   useEffect(() => {
     if (!appMode) return undefined;
     const node = contentRef.current;
     if (!node) return undefined;
     const IGNORE =
       'input, textarea, select, [role="dialog"], .cd-modal-root, .cd-drawer-root, .cd-menu-paper, .cd-tabs, .cd-table-wrap, .cd-slider, .cd-autocomplete';
-    let start = null;
+    let drag = null;
+
+    const swipeTarget = forward => {
+      const state = navStateRef.current;
+      if (state.accountIndex !== null) {
+        return forward ? null : { toKey: state.page, toIndex: null, dir: 'up' };
+      }
+      if (SUB_PAGES.includes(state.page)) {
+        return forward ? null : { toKey: 'more', toIndex: null, dir: 'up' };
+      }
+      if (MOBILE_MAIN_ORDER.includes(state.page)) {
+        const index = MOBILE_MAIN_ORDER.indexOf(state.page);
+        const next = index + (forward ? 1 : -1);
+        if (next >= 0 && next < MOBILE_MAIN_ORDER.length) {
+          return { toKey: MOBILE_MAIN_ORDER[next], toIndex: null, dir: forward ? 'down' : 'up' };
+        }
+      }
+      return null;
+    };
+
+    const applyDrag = (id, progress) => {
+      const current = slideRef.current;
+      if (!current || current.id !== id) return;
+      const clamped = Math.max(0, Math.min(1, progress));
+      const updated = { ...current, progress: clamped };
+      slideRef.current = updated;
+      if (!updated.measured) return;
+      const fromEl = planeRefs.current.get(updated.fromKey);
+      const toEl = planeRefs.current.get(updated.toKey);
+      if (fromEl) fromEl.style.transform = slidePlaneTransform(updated, 'from', clamped);
+      if (toEl) toEl.style.transform = slidePlaneTransform(updated, 'to', clamped);
+    };
+
+    const settle = (id, commit) => {
+      const current = slideRef.current;
+      if (!current || current.id !== id) return;
+      const duration = commit ? 420 : 320;
+      const next = {
+        ...current,
+        animate: true,
+        interactive: false,
+        duration,
+        progress: commit ? 1 : 0,
+        stageHeight: commit ? current.toHeight : current.fromHeight,
+      };
+      slideRef.current = next;
+      setSlide(next);
+      clearSlideTimer();
+      slideTimerRef.current = setTimeout(() => finishSlide(id, commit), duration + 50);
+    };
+
     const onStart = event => {
-      start = null;
+      drag = null;
       if (isSetup || event.touches.length !== 1) return;
       const target = event.target;
       if (target?.closest?.(IGNORE)) return;
       const touch = event.touches[0];
-      start = { x: touch.clientX, y: touch.clientY, time: Date.now(), horizontal: false };
+      drag = {
+        x: touch.clientX,
+        y: touch.clientY,
+        lastX: touch.clientX,
+        lastTime: Date.now(),
+        velocity: 0,
+        horizontal: false,
+        slideId: null,
+      };
     };
     const onMove = event => {
-      if (!start) return;
+      if (!drag) return;
       const touch = event.touches?.[0];
       if (!touch) return;
-      const dx = touch.clientX - start.x;
-      const dy = touch.clientY - start.y;
-      if (!start.horizontal) {
+      const dx = touch.clientX - drag.x;
+      const dy = touch.clientY - drag.y;
+      if (!drag.horizontal) {
         if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.1) {
-          start.horizontal = true;
+          drag.horizontal = true;
+          if (!slideRef.current) {
+            const target = swipeTarget(dx < 0);
+            if (target) {
+              const id = startSlide({ ...target, interactive: true });
+              if (id) drag.slideId = id;
+            }
+          }
         } else if (Math.abs(dy) > 26 && Math.abs(dy) > Math.abs(dx) * 1.2) {
           // Clearly a vertical scroll: let the page scroll normally.
-          start = null;
+          drag = null;
           return;
         }
       }
-      if (start.horizontal && event.cancelable) event.preventDefault();
+      if (!drag.horizontal) return;
+      if (event.cancelable) event.preventDefault();
+      const now = Date.now();
+      const dt = now - drag.lastTime;
+      if (dt > 0) {
+        drag.velocity = (touch.clientX - drag.lastX) / dt;
+        drag.lastX = touch.clientX;
+        drag.lastTime = now;
+      }
+      if (drag.slideId) {
+        const width = node.clientWidth || window.innerWidth || 1;
+        applyDrag(drag.slideId, Math.abs(dx) / width);
+      }
     };
     const onEnd = event => {
-      const session = start;
-      start = null;
+      const session = drag;
+      drag = null;
       if (!session) return;
+      if (session.horizontal && event.cancelable) event.preventDefault();
+      if (!session.slideId) return;
       const touch = event.changedTouches?.[0];
-      if (!touch) return;
-      const dx = touch.clientX - session.x;
-      const dy = touch.clientY - session.y;
-      const elapsed = Date.now() - session.time;
-      if (elapsed > 900 || Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.35) return;
-      if (event.cancelable) event.preventDefault();
+      const width = node.clientWidth || window.innerWidth || 1;
+      const dx = touch ? touch.clientX - session.x : 0;
+      const progress = Math.min(1, Math.max(0, Math.abs(dx) / width));
       const forward = dx < 0;
-      if (accountIndex !== null) {
-        if (!forward) {
-          window.CubeDockNative?.haptic?.();
-          closeAccount();
-        }
-        return;
-      }
-      const sequence = MOBILE_MAIN_ORDER;
-      if (sequence.includes(page)) {
-        const index = sequence.indexOf(page);
-        const next = index + (forward ? 1 : -1);
-        if (next >= 0 && next < sequence.length) {
-          window.CubeDockNative?.haptic?.();
-          goPage(sequence[next], forward ? 'down' : 'up');
-        }
-        return;
-      }
-      if (SUB_PAGES.includes(page) && !forward) {
-        window.CubeDockNative?.haptic?.();
-        goPage('more', 'up');
-      }
+      const commit = progress > 0.28 || (forward && session.velocity < -0.35) || (!forward && session.velocity > 0.35);
+      if (commit) window.CubeDockNative?.haptic?.();
+      settle(session.slideId, commit);
     };
     const onCancel = () => {
-      start = null;
+      const session = drag;
+      drag = null;
+      if (session?.slideId) settle(session.slideId, false);
     };
     node.addEventListener('touchstart', onStart, { passive: true });
     node.addEventListener('touchmove', onMove, { passive: false });
@@ -305,7 +504,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       node.removeEventListener('touchend', onEnd);
       node.removeEventListener('touchcancel', onCancel);
     };
-  }, [appMode, isSetup, accountIndex, page, closeAccount, goPage, contentReady]);
+  }, [appMode, isSetup, contentReady, startSlide, clearSlideTimer, finishSlide]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -436,6 +635,64 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     setStored('cubedock-setup-done', '1');
     setSetupActive(false);
   };
+
+  const stageStyle = slide
+    ? {
+        height: `${slide.measured ? slide.stageHeight : 0}px`,
+        transition: slide.animate ? `height ${slide.duration}ms var(--cd-slide-ease)` : 'none',
+        overflow: 'clip',
+      }
+    : undefined;
+  const planeVisible = key => (slide ? slide.fromKey === key || slide.toKey === key : activeKey === key);
+  const planeStyleFor = key => {
+    if (!slide) return undefined;
+    if (!slide.measured) {
+      return { position: 'absolute', top: 0, left: 0, width: '100%', visibility: 'hidden' };
+    }
+    const role = key === slide.fromKey ? 'from' : 'to';
+    return {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: '100%',
+      transform: planeTransform(slide, role, slide.progress),
+      transition: slide.animate ? `transform ${slide.duration}ms var(--cd-slide-ease)` : 'none',
+      willChange: 'transform',
+      pointerEvents: 'none',
+    };
+  };
+  const renderPlane = (key, content) => {
+    const visible = planeVisible(key);
+    const role = slide && visible ? (key === slide.fromKey ? 'from' : 'to') : undefined;
+    return (
+      <Box
+        key={key}
+        ref={node => bindPlaneRef(key, node)}
+        hidden={!visible}
+        data-slide-role={role}
+        className={cx('cd-slide-plane', role && 'cd-slide-plane-animating')}
+        style={visible ? planeStyleFor(key) : undefined}
+      >
+        {content}
+      </Box>
+    );
+  };
+  const targetPage = slide ? (accountIndexFromPlaneKey(slide.toKey) !== null ? page : slide.toKey) : page;
+  const shellPage = slide
+    ? accountIndexFromPlaneKey(slide.toKey) !== null
+      ? 'account'
+      : slide.toKey
+    : accountIndex !== null
+      ? 'account'
+      : page;
+  const accountPlaneIndices = [];
+  if (accountIndex !== null) accountPlaneIndices.push(accountIndex);
+  if (slide) {
+    for (const key of [slide.fromKey, slide.toKey]) {
+      const idx = accountIndexFromPlaneKey(key);
+      if (idx !== null && !accountPlaneIndices.includes(idx)) accountPlaneIndices.push(idx);
+    }
+  }
 
   const account = accountIndex !== null ? status.accounts?.[accountIndex] : null;
   const appTitle = isSetup
@@ -636,23 +893,12 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               borderRadius: '20px',
             }}
           >
-            <SidebarNav
-              page={accountIndex !== null ? 'account' : page}
-              onSelect={goPage}
-              onOpenAccount={openAccount}
-              status={status}
-            />
+            <SidebarNav page={shellPage} onSelect={goPage} onOpenAccount={openAccount} status={status} />
           </Box>
         )}
 
         <Box ref={contentRef} className={appMode ? 'cd-swipe-area' : undefined} sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Container
-            maxWidth={isSetup ? 'md' : 'xl'}
-            sx={{
-              py: { xs: 2.5, sm: 4 },
-              viewTransitionName: canViewTransition ? 'cd-content' : undefined,
-            }}
-          >
+          <Container maxWidth={isSetup ? 'md' : 'xl'} sx={{ py: { xs: 2.5, sm: 4 } }}>
             {error && (
               <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setError('')}>
                 {error}
@@ -661,87 +907,94 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
 
             {isSetup ? (
               <ConfigFormProvider status={status} onChanged={refresh}>
-                <Box className={subviewMotionClass}>
-                  <SetupWizard status={status} onChanged={refresh} onDone={finishSetup} />
-                </Box>
+                <SetupWizard status={status} onChanged={refresh} onDone={finishSetup} />
               </ConfigFormProvider>
             ) : (
               <ConfigFormProvider status={status} onChanged={refresh}>
-                {accountIndex !== null && status.accounts?.[accountIndex] ? (
-                  <Box key={accountIndex} className={subviewMotionClass}>
-                    <AccountDashboard
-                      status={status}
-                      accountIndex={accountIndex}
-                      onChanged={refresh}
-                      autoRefresh={autoRefresh}
-                      onAutoRefreshChange={setAutoRefresh}
-                      onBack={closeAccount}
-                      onOpenProfiles={() => goPage('profiles')}
-                    />
-                  </Box>
-                ) : (
-                  <Stack spacing={2.6} data-testid="page-content" className={motionClass}>
-                    <Box hidden={page !== 'home'}>
-                      {appMode ? (
-                        <MobileHome
-                          status={status}
-                          onChanged={refresh}
-                          onOpenSetup={openSetup}
-                          onOpenAccount={openAccount}
-                        />
-                      ) : (
-                        <Overview
-                          status={status}
-                          onChanged={refresh}
-                          onOpenSetup={openSetup}
-                          onOpenAccount={openAccount}
-                        />
-                      )}
-                    </Box>
-                    <Box hidden={page !== 'accounts'}>
-                      <AccountsPanel
+                <Box
+                  ref={stageRef}
+                  data-testid="page-content"
+                  data-slide-active={slide ? 'true' : undefined}
+                  className={cx('cd-slide-stage', slide && 'cd-slide-stage-active')}
+                  style={stageStyle}
+                >
+                  {renderPlane(
+                    'home',
+                    appMode ? (
+                      <MobileHome
                         status={status}
-                        active={page === 'accounts'}
                         onChanged={refresh}
-                        onOpenDashboard={openAccount}
+                        onOpenSetup={openSetup}
+                        onOpenAccount={openAccount}
                       />
-                    </Box>
-                    <Box hidden={page !== 'profiles'}>
-                      <ProfilesPanel
+                    ) : (
+                      <Overview
                         status={status}
-                        active={page === 'profiles'}
-                        onOpenComponentCenter={() => goPage('components')}
+                        onChanged={refresh}
+                        onOpenSetup={openSetup}
+                        onOpenAccount={openAccount}
                       />
-                    </Box>
-                    <Box hidden={page !== 'components'}>
-                      <ComponentCenterPage
-                        status={status}
-                        active={page === 'components'}
-                        onOpenProfiles={() => goPage('profiles')}
-                      />
-                    </Box>
-                    <Box hidden={page !== 'console'}>
-                      <LogsPanel
-                        events={status.events || []}
-                        debugEnabled={!!status.config?.debug}
-                        onDebugChanged={refresh}
-                        active={page === 'console'}
-                      />
-                    </Box>
-                    <Box hidden={page !== 'diagnostics'}>
-                      <DiagnosticsPanel status={status} active={page === 'diagnostics'} onOpenSetup={openSetup} />
-                    </Box>
-                    <Box hidden={page !== 'faq'}>
-                      <FaqPanel />
-                    </Box>
-                    <Box hidden={page !== 'settings'}>
-                      <SettingsForm status={status} onChanged={refresh} />
-                    </Box>
-                    <Box hidden={page !== 'more'}>
-                      <MorePanel onSelect={goPage} />
-                    </Box>
-                  </Stack>
-                )}
+                    ),
+                  )}
+                  {renderPlane(
+                    'accounts',
+                    <AccountsPanel
+                      status={status}
+                      active={targetPage === 'accounts'}
+                      onChanged={refresh}
+                      onOpenDashboard={openAccount}
+                    />,
+                  )}
+                  {renderPlane(
+                    'profiles',
+                    <ProfilesPanel
+                      status={status}
+                      active={targetPage === 'profiles'}
+                      onOpenComponentCenter={() => goPage('components')}
+                    />,
+                  )}
+                  {renderPlane(
+                    'components',
+                    <ComponentCenterPage
+                      status={status}
+                      active={targetPage === 'components'}
+                      onOpenProfiles={() => goPage('profiles')}
+                    />,
+                  )}
+                  {renderPlane(
+                    'console',
+                    <LogsPanel
+                      events={status.events || []}
+                      debugEnabled={!!status.config?.debug}
+                      onDebugChanged={refresh}
+                      active={targetPage === 'console'}
+                    />,
+                  )}
+                  {renderPlane(
+                    'diagnostics',
+                    <DiagnosticsPanel status={status} active={targetPage === 'diagnostics'} onOpenSetup={openSetup} />,
+                  )}
+                  {renderPlane('faq', <FaqPanel />)}
+                  {renderPlane('settings', <SettingsForm status={status} onChanged={refresh} />)}
+                  {renderPlane('more', <MorePanel onSelect={goPage} />)}
+                  {accountPlaneIndices.map(idx =>
+                    status.accounts?.[idx]
+                      ? renderPlane(
+                          accountPlaneKey(idx),
+                          <AccountDashboard
+                            key={idx}
+                            status={status}
+                            accountIndex={idx}
+                            onChanged={refresh}
+                            autoRefresh={autoRefresh}
+                            onAutoRefreshChange={setAutoRefresh}
+                            onBack={closeAccount}
+                            onOpenProfiles={() => goPage('profiles')}
+                          />,
+                        )
+                      : null,
+                  )}
+                </Box>
               </ConfigFormProvider>
             )}
           </Container>
@@ -774,7 +1027,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
             <Brand />
           </Toolbar>
           <SidebarNav
-            page={accountIndex !== null ? 'account' : page}
+            page={shellPage}
             onSelect={key => {
               goPage(key);
               setNavOpen(false);
@@ -788,7 +1041,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         </Drawer>
       )}
 
-      {appMode && !isSetup && <MobileAppShell page={accountIndex !== null ? 'accounts' : page} onSelect={goPage} />}
+      {appMode && !isSetup && <MobileAppShell page={shellPage} onSelect={goPage} />}
 
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
