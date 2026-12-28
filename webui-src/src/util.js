@@ -15,6 +15,24 @@ export function phaseLabel(phase) {
   return phaseLabels[phase] || phase || '未知';
 }
 
+export const errorStageLabels = {
+  login: '登录凭据',
+  pe: '网易 PE 认证',
+  discovery: '网易服务发现',
+  node: '转发节点',
+  raknet: 'RakNet',
+  crypto: '加密握手',
+  room: '开房',
+  signaling: '信令',
+  webrtc: 'WebRTC',
+  upstream: '上游服务器',
+  packs: '资源包',
+};
+
+export function errorStageLabel(stage) {
+  return errorStageLabels[stage] || stage || '';
+}
+
 // isProxyRoom resolves the connection mode for one account's room instead of
 // assuming a single global mode.
 export function isProxyRoom(status, index) {

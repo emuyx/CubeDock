@@ -169,6 +169,13 @@ func TestAutoRenewRequiresSavedPassword(t *testing.T) {
 	if token, _ := manager.Token(0); token != "token-00" {
 		t.Fatalf("token changed without a saved password: %q", token)
 	}
+	roomStatus := manager.Snapshot().Rooms[0]
+	if roomStatus.ErrorStage != ErrorStageLogin || roomStatus.ErrorHint == "" {
+		t.Fatalf("error guidance missing: stage=%q hint=%q", roomStatus.ErrorStage, roomStatus.ErrorHint)
+	}
+	if top := manager.Snapshot(); top.ErrorStage != ErrorStageLogin || top.ErrorHint == "" {
+		t.Fatalf("top-level error guidance missing: stage=%q hint=%q", top.ErrorStage, top.ErrorHint)
+	}
 
 	manager.Stop()
 	waitForStop(t, manager)

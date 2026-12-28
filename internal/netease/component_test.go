@@ -3,9 +3,11 @@ package netease
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func newComponentTestClient(t *testing.T, handler http.Handler) *Client {
@@ -352,5 +354,110 @@ func TestClaimFreeComponentRejectsPointsItem(t *testing.T) {
 	}
 	if purchased {
 		t.Fatal("purchase request must not be sent for a points item")
+	}
+}
+
+func TestSearchComponentsSendsPagination(t *testing.T) {
+	var keywordBody map[string]any
+	client := newComponentTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		switch r.URL.Path {
+		case "/pe-item/query/search-by-keyword/":
+			keywordBody = body
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0, "total": "40",
+				"entities": []map[string]any{
+					{"item_id": "1", "res_name": "材质一", "diamond": 0, "points": 0, "first_type": 3},
+					{"item_id": "2", "res_name": "玩法一", "diamond": 0, "points": 0, "first_type": 2},
+				},
+			})
+		case "/pe-item/query/search-by-type/":
+			keywordBody = body
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "total": "0", "entities": []map[string]any{}})
+		default:
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	result, err := client.SearchComponents(context.Background(), ComponentQuery{
+		Keyword: "材质", FirstType: 3, SecondType: 11, Offset: 20, Length: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keywordBody["offset"] != float64(20) || keywordBody["length"] != float64(10) ||
+		keywordBody["first_type"] != float64(3) || keywordBody["second_type"] != float64(11) ||
+		keywordBody["channel_id"] != float64(5) {
+		t.Fatalf("keyword body = %v", keywordBody)
+	}
+	// Keyword search with first_type keeps only the requested category.
+	if len(result.Components) != 1 || result.Components[0].ItemID != "1" || result.Total != 40 {
+		t.Fatalf("result = %+v", result)
+	}
+	if _, err := client.SearchComponents(context.Background(), ComponentQuery{
+		FirstType: 3, Offset: 50, Length: 99,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if keywordBody["first_type"] != float64(3) || keywordBody["offset"] != float64(50) || keywordBody["length"] != float64(50) {
+		t.Fatalf("type body = %v", keywordBody)
+	}
+}
+
+func TestClaimFreeComponentTimeoutReturnsUnconfirmed(t *testing.T) {
+	client := newComponentTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/pe-item/query/search-by-id-list":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"entities": []map[string]any{
+					{"item_id": "3", "res_name": "免费材质", "diamond": 0, "points": 0},
+				},
+			})
+		case "/pe-purchase-item/":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "entity": map[string]any{"entity_id": "90001"}})
+		case "/buy-item-result":
+			// Purchase accepted but the order has not settled yet.
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "entity": map[string]any{}})
+		default:
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	claim, err := client.ClaimFreeComponent(ctx, "3")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want deadline exceeded", err)
+	}
+	if claim.OrderID != "90001" || claim.Confirmed {
+		t.Fatalf("claim = %+v, want unconfirmed order", claim)
+	}
+}
+
+func TestClaimFreeComponentPurchaseFailure(t *testing.T) {
+	attempts := 0
+	client := newComponentTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/pe-item/query/search-by-id-list":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"entities": []map[string]any{
+					{"item_id": "4", "res_name": "免费材质", "diamond": 0, "points": 0},
+				},
+			})
+		case "/pe-purchase-item/":
+			attempts++
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 10002, "message": "领取失败"})
+		default:
+			t.Fatalf("unexpected path %q", r.URL.Path)
+		}
+	}))
+	if _, err := client.ClaimFreeComponent(context.Background(), "4"); err == nil {
+		t.Fatal("expected purchase failure error")
+	}
+	if attempts != 1 {
+		t.Fatalf("purchase attempts = %d, want 1", attempts)
 	}
 }

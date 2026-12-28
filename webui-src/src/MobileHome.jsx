@@ -4,7 +4,7 @@ import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.js';
 import { api } from './api.js';
-import { copyText, phaseLabel } from './util.js';
+import { copyText, errorStageLabel, phaseLabel } from './util.js';
 import { useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import LiveDuration from './LiveDuration.jsx';
@@ -73,7 +73,18 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
 
   return (
     <Stack spacing={2}>
-      {status.last_error && <Alert severity="warning">{status.last_error}</Alert>}
+      {status.last_error && (
+        <Alert severity="warning">
+          <Stack spacing={0.5}>
+            <Typography variant="body2">{status.last_error}</Typography>
+            {status.error_hint && (
+              <Typography variant="caption" color="text.secondary" display="block">
+                {status.error_stage ? `${errorStageLabel(status.error_stage)} · ` : ''}建议：{status.error_hint}
+              </Typography>
+            )}
+          </Stack>
+        </Alert>
+      )}
 
       {accounts.length === 0 && onOpenSetup && (
         <Alert

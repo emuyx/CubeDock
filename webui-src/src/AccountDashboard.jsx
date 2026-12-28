@@ -56,7 +56,7 @@ import {
   startRoom,
   stopRoom,
 } from './api.js';
-import { copyText, downloadText, roomTagValues, timestamp } from './util.js';
+import { copyText, downloadText, errorStageLabel, roomTagValues, timestamp } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
@@ -616,7 +616,14 @@ export default function AccountDashboard({
             )}
             {room.last_error && (
               <Alert severity="error" sx={{ mt: 1.6 }}>
-                {room.last_error}
+                <Stack spacing={0.5}>
+                  <Typography variant="body2">{room.last_error}</Typography>
+                  {room.error_hint && (
+                    <Typography variant="caption" color="text.secondary" display="block">
+                      {room.error_stage ? `${errorStageLabel(room.error_stage)} · ` : ''}建议：{room.error_hint}
+                    </Typography>
+                  )}
+                </Stack>
               </Alert>
             )}
             <Divider sx={{ my: 2 }} />

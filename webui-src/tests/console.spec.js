@@ -121,9 +121,7 @@ test('page switches use the fade-through animation', async ({ page }) => {
     null,
     { timeout: 2000 },
   );
-  const animation = await page
-    .getByTestId('page-content')
-    .evaluate(element => getComputedStyle(element).animationName);
+  const animation = await page.getByTestId('page-content').evaluate(element => getComputedStyle(element).animationName);
   expect(animation).toBe('cubedockPageIn');
 });
 
@@ -206,5 +204,36 @@ test('mobile settings exposes battery optimization status', async ({ page }) => 
   await page.getByRole('button', { name: '全局设置', exact: true }).click();
   await expect(page.getByText('后台运行与电池优化')).toBeVisible();
   await expect(page.getByRole('button', { name: '去开启后台运行' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('mobile component center dialogs fit 390px', async ({ page }) => {
+  const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo.html?app=1');
+
+  await page.getByRole('navigation').getByRole('button', { name: '更多', exact: true }).click();
+  await page.getByRole('button', { name: '组件中心', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '组件中心', level: 5 })).toBeVisible();
+
+  await page.getByRole('tab', { name: /已拥有/ }).click();
+  await expect(page.getByText('经典材质').first()).toBeVisible();
+  await page.getByText('经典材质').first().click();
+
+  const detail = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '加入配置方案' }) });
+  await expect(detail).toBeVisible();
+  await expect(detail.getByText('经典材质').first()).toBeVisible();
+
+  await detail.getByRole('button', { name: '加入配置方案' }).click();
+  const picker = page.getByRole('dialog').filter({ hasText: '选择配置方案' });
+  await expect(picker).toBeVisible();
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  await picker.getByRole('button', { name: '取消' }).click();
+  await expect(picker).toHaveCount(0);
+  await detail.getByRole('button', { name: '关闭' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

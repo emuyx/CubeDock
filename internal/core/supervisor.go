@@ -618,6 +618,8 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 			status.RetryAt = ""
 			status.Attempts = 0
 			status.LastError = ""
+			status.ErrorStage = ""
+			status.ErrorHint = ""
 			status.OwnerPing = 0
 			status.PerfLv = 0
 			status.RoomRefreshSeconds = 0
@@ -801,6 +803,8 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 						status.RoomID = host.RoomID()
 						status.ConnectedAt = openedAt.Format(time.RFC3339)
 						status.LastError = ""
+						status.ErrorStage = ""
+						status.ErrorHint = ""
 					})
 					rl.event(fmt.Sprintf("房间 %d 已上线（配置方案「%s」，协议 %d，上游 %s），房主机器人持续保活",
 						host.RoomID(), profile.Name, info.ProtocolID, upstreamDescription(profile)))
@@ -844,17 +848,20 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			phase = s.manager.status.Rooms[index].Phase
 		}
 		s.manager.mu.Unlock()
+		errorStage, errorHint := guideRoomError(err, message, phase)
 		rl.debug(fmt.Sprintf("第 %d 次尝试失败：阶段=%s 房间号=%d 节点=%s 就绪广播=%ds 错误=%s；%.0f 秒后重试",
 			attempts, phase, roomID, nodeSummary, cfg.ReadyBroadcastSeconds, message, delay.Seconds()))
 		s.manager.updateRoom(index, func(status *RoomStatus) {
 			status.Phase = "retrying"
 			status.LastError = message
+			status.ErrorStage = errorStage
+			status.ErrorHint = errorHint
 			status.RoomID = 0
 			status.Players = 0
 			status.RetryAt = time.Now().Add(delay).Format(time.RFC3339)
 			status.UpstreamOnline = false
 		})
-		rl.event(fmt.Sprintf("%s；%.0f 秒后重试", message, delay.Seconds()))
+		rl.event(fmt.Sprintf("%s；%.0f 秒后重试（建议：%s）", message, delay.Seconds(), errorHint))
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():

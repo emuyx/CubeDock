@@ -2,10 +2,131 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/emuyx/cubedock/internal/netease"
 )
+
+// Component-center read caching and request pacing. The NetEase component
+// APIs are private client endpoints; caching repeated lookups for 60 seconds
+// and spacing outgoing requests to one per second per account keeps the
+// console responsive without hammering them.
+var (
+	componentCacheTTL     = 60 * time.Second
+	componentRateInterval = time.Second
+)
+
+const componentCacheMaxEntries = 256
+
+// componentAPI is the subset of *netease.Client used by the component center.
+// It is an interface so tests can substitute a fake client.
+type componentAPI interface {
+	OwnedComponents(ctx context.Context) ([]netease.Component, error)
+	SearchComponents(ctx context.Context, query netease.ComponentQuery) (netease.ComponentSearchResult, error)
+	ComponentDetails(ctx context.Context, itemIDs []string) ([]netease.Component, error)
+	SearchDevelopers(ctx context.Context, keyword string, offset, length int) (netease.ComponentDeveloperResult, error)
+	DeveloperComponents(ctx context.Context, developerID string, query netease.ComponentQuery) (netease.ComponentSearchResult, error)
+	ClaimFreeComponent(ctx context.Context, itemID string) (netease.ComponentClaim, error)
+}
+
+type componentCacheEntry struct {
+	value   any
+	expires time.Time
+}
+
+type componentGate struct {
+	mu   sync.Mutex
+	last time.Time
+}
+
+type componentCenterState struct {
+	mu      sync.Mutex
+	entries map[string]componentCacheEntry
+	gates   map[string]*componentGate
+}
+
+func newComponentCenterState() *componentCenterState {
+	return &componentCenterState{
+		entries: make(map[string]componentCacheEntry),
+		gates:   make(map[string]*componentGate),
+	}
+}
+
+func (s *componentCenterState) get(key string, now time.Time) (any, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	entry, ok := s.entries[key]
+	if !ok {
+		return nil, false
+	}
+	if !entry.expires.After(now) {
+		delete(s.entries, key)
+		return nil, false
+	}
+	return entry.value, true
+}
+
+func (s *componentCenterState) put(key string, value any, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.entries) >= componentCacheMaxEntries {
+		for k, entry := range s.entries {
+			if !entry.expires.After(now) {
+				delete(s.entries, k)
+			}
+		}
+		if len(s.entries) >= componentCacheMaxEntries {
+			for k := range s.entries {
+				delete(s.entries, k)
+				break
+			}
+		}
+	}
+	s.entries[key] = componentCacheEntry{value: value, expires: now.Add(componentCacheTTL)}
+}
+
+func (s *componentCenterState) invalidatePrefix(prefix string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.entries {
+		if strings.HasPrefix(key, prefix) {
+			delete(s.entries, key)
+		}
+	}
+}
+
+// wait blocks until at least componentRateInterval has passed since the last
+// request for the same account.
+func (s *componentCenterState) wait(ctx context.Context, account string) error {
+	s.mu.Lock()
+	gate := s.gates[account]
+	if gate == nil {
+		gate = &componentGate{}
+		s.gates[account] = gate
+	}
+	s.mu.Unlock()
+	gate.mu.Lock()
+	defer gate.mu.Unlock()
+	if !gate.last.IsZero() {
+		if delay := componentRateInterval - time.Since(gate.last); delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return ctx.Err()
+			case <-timer.C:
+			}
+		}
+	}
+	gate.last = time.Now()
+	return nil
+}
 
 // componentClient resolves the account's PE/social session for component-center
 // requests. Read-only metadata is public, but NetEase still requires a signed
@@ -22,60 +143,129 @@ func (m *Manager) componentClient(ctx context.Context, index int) (*netease.Clie
 	return client, nil
 }
 
+func (m *Manager) componentAPIFor(ctx context.Context, index int) (componentAPI, error) {
+	if m.componentClientFactory != nil {
+		return m.componentClientFactory(ctx, index)
+	}
+	return m.componentClient(ctx, index)
+}
+
+// componentOwnerKey identifies one account session for cache isolation and
+// rate limiting without storing the raw session token in map keys.
+func (m *Manager) componentOwnerKey(index int) string {
+	m.mu.Lock()
+	token := ""
+	if index >= 0 && index < len(m.tokens) {
+		token = strings.TrimSpace(m.tokens[index])
+	}
+	m.mu.Unlock()
+	sum := sha256.Sum256([]byte(token))
+	return fmt.Sprintf("%d:%s", index, hex.EncodeToString(sum[:8]))
+}
+
+func (m *Manager) componentState() *componentCenterState {
+	if m.componentCenter == nil {
+		m.componentCenter = newComponentCenterState()
+	}
+	return m.componentCenter
+}
+
+// componentRead serves one read-only component-center call through the cache
+// and per-account rate gate. Only successful results are cached.
+func componentRead[T any](m *Manager, ctx context.Context, index int, op string, args any, load func(componentAPI) (T, error)) (T, error) {
+	var zero T
+	state := m.componentState()
+	owner := m.componentOwnerKey(index)
+	key := owner + "|" + op
+	if args != nil {
+		if raw, err := json.Marshal(args); err == nil {
+			key += "|" + string(raw)
+		}
+	}
+	if value, ok := state.get(key, time.Now()); ok {
+		if typed, ok := value.(T); ok {
+			return typed, nil
+		}
+	}
+	if err := state.wait(ctx, owner); err != nil {
+		return zero, err
+	}
+	client, err := m.componentAPIFor(ctx, index)
+	if err != nil {
+		return zero, err
+	}
+	value, err := load(client)
+	if err != nil {
+		return zero, err
+	}
+	state.put(key, value, time.Now())
+	return value, nil
+}
+
 // AccountComponents lists the components owned by one account. The list is a
 // convenience/"favorites" source for the room component picker; room components
 // do not require ownership.
 func (m *Manager) AccountComponents(ctx context.Context, index int) ([]netease.Component, error) {
-	client, err := m.componentClient(ctx, index)
-	if err != nil {
-		return nil, err
-	}
-	return client.OwnedComponents(ctx)
+	return componentRead(m, ctx, index, "owned", nil, func(client componentAPI) ([]netease.Component, error) {
+		return client.OwnedComponents(ctx)
+	})
 }
 
 // ComponentSearch performs a read-only component-center search.
 func (m *Manager) ComponentSearch(ctx context.Context, index int, query netease.ComponentQuery) (netease.ComponentSearchResult, error) {
-	client, err := m.componentClient(ctx, index)
-	if err != nil {
-		return netease.ComponentSearchResult{}, err
-	}
-	return client.SearchComponents(ctx, query)
+	return componentRead(m, ctx, index, "search", query, func(client componentAPI) (netease.ComponentSearchResult, error) {
+		return client.SearchComponents(ctx, query)
+	})
 }
 
 // ComponentDetails resolves names/metadata for item ids configured on a room
 // profile. Ownership is not required.
 func (m *Manager) ComponentDetails(ctx context.Context, index int, itemIDs []string) ([]netease.Component, error) {
-	client, err := m.componentClient(ctx, index)
-	if err != nil {
-		return nil, err
-	}
-	return client.ComponentDetails(ctx, itemIDs)
+	return componentRead(m, ctx, index, "details", itemIDs, func(client componentAPI) ([]netease.Component, error) {
+		return client.ComponentDetails(ctx, itemIDs)
+	})
 }
 
 // ComponentDevelopers searches component-center developers.
 func (m *Manager) ComponentDevelopers(ctx context.Context, index int, keyword string, offset, length int) (netease.ComponentDeveloperResult, error) {
-	client, err := m.componentClient(ctx, index)
-	if err != nil {
-		return netease.ComponentDeveloperResult{}, err
-	}
-	return client.SearchDevelopers(ctx, keyword, offset, length)
+	args := struct {
+		Keyword string
+		Offset  int
+		Length  int
+	}{Keyword: keyword, Offset: offset, Length: length}
+	return componentRead(m, ctx, index, "developers", args, func(client componentAPI) (netease.ComponentDeveloperResult, error) {
+		return client.SearchDevelopers(ctx, keyword, offset, length)
+	})
 }
 
 // DeveloperComponents lists one developer's components.
 func (m *Manager) DeveloperComponents(ctx context.Context, index int, developerID string, query netease.ComponentQuery) (netease.ComponentSearchResult, error) {
-	client, err := m.componentClient(ctx, index)
-	if err != nil {
-		return netease.ComponentSearchResult{}, err
-	}
-	return client.DeveloperComponents(ctx, developerID, query)
+	args := struct {
+		DeveloperID string
+		Query       netease.ComponentQuery
+	}{DeveloperID: developerID, Query: query}
+	return componentRead(m, ctx, index, "developer-items", args, func(client componentAPI) (netease.ComponentSearchResult, error) {
+		return client.DeveloperComponents(ctx, developerID, query)
+	})
 }
 
 // ClaimComponent claims a free component for the account. Paid items are
-// rejected by the client before any purchase request is sent.
+// rejected by the client before any purchase request is sent. A successful
+// claim invalidates the account's cached component lists.
 func (m *Manager) ClaimComponent(ctx context.Context, index int, itemID string) (netease.ComponentClaim, error) {
-	client, err := m.componentClient(ctx, index)
+	state := m.componentState()
+	owner := m.componentOwnerKey(index)
+	if err := state.wait(ctx, owner); err != nil {
+		return netease.ComponentClaim{}, err
+	}
+	client, err := m.componentAPIFor(ctx, index)
 	if err != nil {
 		return netease.ComponentClaim{}, err
 	}
-	return client.ClaimFreeComponent(ctx, itemID)
+	claim, err := client.ClaimFreeComponent(ctx, itemID)
+	if err != nil {
+		return claim, err
+	}
+	state.invalidatePrefix(owner)
+	return claim, nil
 }

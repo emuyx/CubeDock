@@ -282,7 +282,14 @@ func diagnosticAccounts(accounts []AccountStatus) DiagnosticCheck {
 	hint := ""
 	if expired > 0 || profileErrors > 0 || missingProfiles > 0 {
 		status = DiagnosticWarn
-		hint = "重新登录过期账号，或为账号重新选择配置方案"
+		hints := make([]string, 0, 2)
+		if expired > 0 {
+			hints = append(hints, "在「账号与房间」更新过期账号的登录（保存了密码时启动/开房会自动尝试更新）")
+		}
+		if profileErrors > 0 || missingProfiles > 0 {
+			hints = append(hints, "为账号重新选择配置方案或重新登录")
+		}
+		hint = strings.Join(hints, "；")
 	}
 	return diagnostic("accounts", "账号", "网易账号", status, detail, hint)
 }

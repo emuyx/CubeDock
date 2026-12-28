@@ -56,6 +56,8 @@ type RoomStatus struct {
 	RetryAt         string `json:"retry_at"`
 	Attempts        int    `json:"attempts"`
 	LastError       string `json:"last_error"`
+	ErrorStage      string `json:"error_stage,omitempty"`
+	ErrorHint       string `json:"error_hint,omitempty"`
 	// Transfer-node diagnostics for this room instance.
 	TransferNodeID     int    `json:"transfer_node_id,omitempty"`
 	TransferNodeType   string `json:"transfer_node_type,omitempty"`
@@ -93,6 +95,8 @@ type Status struct {
 	RetryAt         string          `json:"retry_at"`
 	Attempts        int             `json:"attempts"`
 	LastError       string          `json:"last_error"`
+	ErrorStage      string          `json:"error_stage,omitempty"`
+	ErrorHint       string          `json:"error_hint,omitempty"`
 	UpstreamOnline  bool            `json:"upstream_online"`
 	UpstreamVersion string          `json:"upstream_version"`
 	TokenSet        bool            `json:"token_set"`
@@ -145,6 +149,11 @@ type Manager struct {
 	// identity files and NetEase login limits are not hit concurrently.
 	renewMu sync.Mutex
 
+	// componentCenter caches read-only component-center results and paces
+	// outgoing requests per account. componentClientFactory is a test seam.
+	componentCenter        *componentCenterState
+	componentClientFactory func(context.Context, int) (componentAPI, error)
+
 	players playerRegistry
 
 	ctx           context.Context
@@ -172,23 +181,24 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
-		dir:           dir,
-		logger:        logger,
-		store:         store,
-		deps:          deps,
-		config:        newConfigStore(dir, cfg),
-		tokens:        append([]string(nil), tokens...),
-		accounts:      accounts,
-		status:        Status{Phase: "stopped"},
-		events:        newEventLog(logger, cfg.Debug),
-		preparedPacks: make(map[string]bool),
-		packCheckedAt: make(map[string]time.Time),
-		members:       newMemberDirectory(),
-		socialClients: make(map[int]socialAccountClient),
-		ctx:           ctx,
-		cancel:        cancel,
-		keepAliveDone: make(chan struct{}),
-		exit:          make(chan struct{}),
+		dir:             dir,
+		logger:          logger,
+		store:           store,
+		deps:            deps,
+		config:          newConfigStore(dir, cfg),
+		tokens:          append([]string(nil), tokens...),
+		accounts:        accounts,
+		status:          Status{Phase: "stopped"},
+		events:          newEventLog(logger, cfg.Debug),
+		preparedPacks:   make(map[string]bool),
+		packCheckedAt:   make(map[string]time.Time),
+		members:         newMemberDirectory(),
+		socialClients:   make(map[int]socialAccountClient),
+		componentCenter: newComponentCenterState(),
+		ctx:             ctx,
+		cancel:          cancel,
+		keepAliveDone:   make(chan struct{}),
+		exit:            make(chan struct{}),
 	}
 	m.rooms = newRoomSupervisor(m)
 	if m.deps.Packs == nil {
@@ -335,6 +345,8 @@ func (m *Manager) Snapshot() Status {
 
 	s.Players = 0
 	s.LastError = ""
+	s.ErrorStage = ""
+	s.ErrorHint = ""
 	s.UpstreamOnline = false
 	s.UpstreamVersion = ""
 	first := -1
@@ -356,6 +368,8 @@ func (m *Manager) Snapshot() Status {
 		}
 		if s.LastError == "" && status.LastError != "" {
 			s.LastError = roomLabel(index, len(s.Rooms)) + status.LastError
+			s.ErrorStage = status.ErrorStage
+			s.ErrorHint = status.ErrorHint
 		}
 		if rank, ok := phaseRank[status.Phase]; ok && rank < best {
 			best = rank
