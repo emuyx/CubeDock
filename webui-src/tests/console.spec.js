@@ -145,6 +145,10 @@ test('mobile swipe follows the finger and holds mid-slide', async ({ page }) => 
   const errors = watchPageErrors(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
+  await expect(page.getByRole('button', { name: '启动全部房间' })).toBeVisible();
+  await page.evaluate(
+    () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
   const client = await page.context().newCDPSession(page);
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await client.send('Input.dispatchTouchEvent', {
