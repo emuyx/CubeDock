@@ -19,7 +19,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'SCTP wire test failed' }
 
     New-Item -ItemType Directory -Path build\bin -Force | Out-Null
-    Remove-Item build\bin\CubeDockMain.exe, build\bin\limbo.exe -Force -ErrorAction SilentlyContinue
+    Remove-Item build\bin\CubeDockMain.exe -Force -ErrorAction SilentlyContinue
     go build -trimpath -o build\bin\CubeDockMain.exe ./cmd/cubedock
     if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 
@@ -29,8 +29,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'limbo test failed' }
         go vet ./...
         if ($LASTEXITCODE -ne 0) { throw 'limbo vet failed' }
-        go build -trimpath -o ../build/bin/limbo.exe .
-        if ($LASTEXITCODE -ne 0) { throw 'limbo build failed' }
     } finally {
         Pop-Location
     }
@@ -42,9 +40,9 @@ try {
         go build -trimpath -o build/CubeDock.exe ./cmd/cubedock-launcher
         if ($LASTEXITCODE -ne 0) { throw 'launcher build failed' }
     } finally {
-        Remove-Item (Join-Path $payload 'CubeDockMain.exe'), (Join-Path $payload 'limbo.exe') -Force -ErrorAction SilentlyContinue
+        Remove-Item (Join-Path $payload 'CubeDockMain.exe') -Force -ErrorAction SilentlyContinue
     }
-    Write-Output 'Build complete: build/CubeDock.exe (launcher), build/bin/CubeDockMain.exe, build/bin/limbo.exe'
+    Write-Output 'Build complete: build/CubeDock.exe (launcher), build/bin/CubeDockMain.exe'
 } finally {
     Pop-Location
 }

@@ -23,7 +23,7 @@ keep-alive are implemented.
   into the console with no administrator setup/login; password setup and login
   are disabled in this mode and the admin-password menu is hidden
 
-Built locally on 2026-12-06 with Go 1.27.4, `gomobile`, NDK r27c,
+Built locally on 2026-12-06 with Go 1.27.5, `gomobile`, NDK r27c,
 JDK 21 and Gradle 8.12. The build produces one APK per ABI rather than a
 universal APK.
 
@@ -39,7 +39,7 @@ cd android
 ```
 
 If the Gradle wrapper is absent, Android Studio can generate it, or run
-`gradle wrapper --gradle-version 8.9` with a local Gradle install.
+`gradle wrapper --gradle-version 8.12` with a local Gradle install.
 
 The script binds one AAR containing both arm64 and x86_64, and Gradle ABI
 splits produce:

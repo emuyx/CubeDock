@@ -14,8 +14,8 @@
 
 [项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
 
-> 稳定版 **v0.5.7**：推荐日常使用，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
-> 预发布版 **v0.6.6**（GitHub Pre-release）在 [Releases](https://github.com/emuyx/CubeDock/releases) 页面可选；`main` 当前是开发版 **v0.6.8-dev**。想尝鲜也可以看 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain)，只是可能不太稳定 (｡•́︿•̀｡)
+> 稳定版 **v0.6.9**：推荐日常使用，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
+> `main` 持续开发中；想尝鲜也可以看 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain)，只是可能不太稳定 (｡•́︿•̀｡)
 
 ## 它适合谁
 
@@ -33,7 +33,7 @@
 4. 按向导填好服务器地址、登录网易账号、启动房间。手机在游戏「本地联机」里搜索房间号就能进。
 
 > Android 使用 Keystore 保存凭据，并通过前台服务在锁屏/后台保持运行；MIUI / HyperOS、ColorOS、OriginOS、EMUI / HarmonyOS、Flyme 等厂商系统还需在系统设置里允许 CubeDock 自启动和后台运行。
-> 桌面端和 Android 共用同一套引擎、账号、配置和房间逻辑。控制台以浏览器为主；`main` 开发版还提供非交互式 CLI，详见使用文档。
+> 桌面端和 Android 共用同一套引擎、账号、配置和房间逻辑。控制台以浏览器为主；此外还提供非交互式 CLI，详见使用文档。
 
 更细的步骤、常见问题和故障排查都在 [使用文档](https://emuyx.github.io/CubeDock/docs.html)。第一次用不用着急，慢慢来 (｡•ᴗ•｡)
 
@@ -74,7 +74,6 @@
 git clone https://github.com/emuyx/CubeDock.git
 cd CubeDock
 go build -trimpath -o build/bin/CubeDockMain ./cmd/cubedock
-(cd limbo && go build -trimpath -o ../build/bin/limbo .)
 ./build/bin/CubeDockMain
 ```
 

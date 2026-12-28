@@ -74,7 +74,7 @@ try {
         } elseif (Get-Command gradle.bat -ErrorAction SilentlyContinue) {
             gradle.bat $tasks --no-daemon
         } else {
-            Write-Output 'Gradle not found. Open android/ in Android Studio or install Gradle 8.9+ to assemble the APK/AAB.'
+            Write-Output 'Gradle not found. Open android/ in Android Studio or install Gradle 8.12 to assemble the APK/AAB.'
             return
         }
         if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
