@@ -21,7 +21,6 @@ import { getBackup, restoreConfig } from './api.js';
 import { useConfigForm } from './configForm.jsx';
 import { downloadText, timestamp } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
-import { FieldHint } from './HelpTip.jsx';
 import { AppearanceSettings } from './AppearanceSettings.jsx';
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
@@ -212,18 +211,6 @@ export default function SettingsForm({ status, onChanged }) {
               </Box>
             )}
             <Box sx={grid}>
-              <TextField
-                label="limbo 程序路径（可选）"
-                value={form.limbo_path || ''}
-                onChange={event => update('limbo_path', event.target.value)}
-                disabled={running}
-                fullWidth
-                helperText={
-                  <FieldHint help="所有转服方案共用这一个辅助程序。留空时使用主程序同目录的 limbo（Windows 为 limbo.exe）。">
-                    留空时自动查找
-                  </FieldHint>
-                }
-              />
               <TextField
                 label="控制台端口"
                 value={form.web_port ?? 18321}

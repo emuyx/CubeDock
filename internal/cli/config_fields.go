@@ -35,8 +35,6 @@ func getConfigField(cfg config.Config, path string) (string, error) {
 		return strconv.FormatBool(cfg.TransferStatusFilter), nil
 	case "ready_broadcast_seconds":
 		return strconv.Itoa(cfg.ReadyBroadcastSeconds), nil
-	case "limbo_path":
-		return cfg.LimboPath, nil
 	default:
 		return "", fmt.Errorf("未知配置字段: %s", path)
 	}
@@ -184,8 +182,6 @@ func setConfigField(cfg *config.Config, path, value string) error {
 			return fmt.Errorf("ready_broadcast_seconds: %w", err)
 		}
 		cfg.ReadyBroadcastSeconds = seconds
-	case "limbo_path":
-		cfg.LimboPath = value
 	default:
 		return fmt.Errorf("未知配置字段: %s", path)
 	}

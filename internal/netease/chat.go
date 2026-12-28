@@ -38,6 +38,10 @@ var chatRefreshInterval = 20 * time.Minute
 // not a connection error and reconnects immediately without the retry delay.
 var errChatRefresh = errors.New("聊天连接定时刷新")
 
+// chatListClient bounds the chat server-list fetch; the long-lived chat loop
+// context has no deadline, so a hung endpoint must not stall reconnect indefinitely.
+var chatListClient = &http.Client{Timeout: 20 * time.Second}
+
 type chatServer struct {
 	IP   string      `json:"IP"`
 	Port flexibleInt `json:"Port"`
@@ -325,7 +329,7 @@ func (c *ChatClient) chatServers(ctx context.Context, listURL string) ([]chatSer
 		return nil, err
 	}
 	request.Header.Set("User-Agent", "libhttpclient/1.0.0.0")
-	response, err := http.DefaultClient.Do(request)
+	response, err := chatListClient.Do(request)
 	if err != nil {
 		return nil, fmt.Errorf("读取聊天服务器列表失败: %w", err)
 	}

@@ -153,21 +153,31 @@ export default function AccountDashboard({
   const [friendsError, setFriendsError] = useState('');
   const [friendBusy, setFriendBusy] = useState('');
   const [query, setQuery] = useState('');
+  const packsSeqRef = useRef(0);
+  const diagnosticsSeqRef = useRef(0);
 
   const loadPacks = async () => {
     if (!profile || profile.connection_mode !== 'transfer') return;
+    const seq = ++packsSeqRef.current;
+    const profileId = profile.id;
     setPacksBusy(true);
     setPacksError('');
     try {
-      setPacks(await getPacks(profile.id));
+      const result = await getPacks(profileId);
+      if (packsSeqRef.current !== seq) return;
+      setPacks(result);
     } catch (failure) {
-      setPacksError(failure.message || '读取资源包失败');
+      if (packsSeqRef.current === seq) setPacksError(failure.message || '读取资源包失败');
     } finally {
-      setPacksBusy(false);
+      if (packsSeqRef.current === seq) setPacksBusy(false);
     }
   };
 
   useEffect(() => {
+    packsSeqRef.current += 1;
+    diagnosticsSeqRef.current += 1;
+    setDiagnosticsBusy(false);
+    setPacksBusy(false);
     setDiagnostics(null);
     setDiagnosticsError('');
     setPacks(null);
@@ -267,31 +277,38 @@ export default function AccountDashboard({
 
   const loadDiagnostics = async () => {
     if (!profile) return;
+    const seq = ++diagnosticsSeqRef.current;
+    const profileId = profile.id;
     setDiagnosticsBusy(true);
     setDiagnosticsError('');
     try {
-      setDiagnostics(await getDiagnostics(profile.id));
+      const result = await getDiagnostics(profileId);
+      if (diagnosticsSeqRef.current !== seq) return;
+      setDiagnostics(result);
     } catch (failure) {
-      setDiagnosticsError(failure.message || '运行诊断失败');
+      if (diagnosticsSeqRef.current === seq) setDiagnosticsError(failure.message || '运行诊断失败');
     } finally {
-      setDiagnosticsBusy(false);
+      if (diagnosticsSeqRef.current === seq) setDiagnosticsBusy(false);
     }
   };
 
   const pullPacks = async () => {
     if (!profile) return;
+    const seq = ++packsSeqRef.current;
+    const profileId = profile.id;
     setPacksBusy(true);
     setPacksError('');
     setPacksNotice('');
     try {
-      const result = await refreshPacks(profile.id);
+      const result = await refreshPacks(profileId);
+      if (packsSeqRef.current !== seq) return;
       setPacks(result);
       setPacksNotice(`已拉取 ${result.pulled || 0} 个资源包，跳过 ${result.skipped || 0} 个。`);
       if (result.warnings?.length) setPacksError(result.warnings.join('；'));
     } catch (failure) {
-      setPacksError(failure.message || '拉取资源包失败');
+      if (packsSeqRef.current === seq) setPacksError(failure.message || '拉取资源包失败');
     } finally {
-      setPacksBusy(false);
+      if (packsSeqRef.current === seq) setPacksBusy(false);
     }
   };
 

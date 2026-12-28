@@ -81,6 +81,7 @@ type roomSupervisor struct {
 	// never held across pull/limbo/network waits.
 	lifecycleMu sync.Mutex
 	limboMu     sync.Mutex
+	limboGen    uint64
 	actionsMu   sync.Mutex
 	actions     map[int]*sync.Mutex
 

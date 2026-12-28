@@ -19,6 +19,7 @@ type socialAccountClient struct {
 // before the room must not be reused after the room stops.
 func (m *Manager) dropSocialClient(index int) {
 	m.socialMu.Lock()
+	m.socialGen++
 	delete(m.socialClients, index)
 	m.socialMu.Unlock()
 }
@@ -54,18 +55,29 @@ func (m *Manager) socialAdminFor(ctx context.Context, index int) (netease.Social
 	}
 
 	m.socialMu.Lock()
-	defer m.socialMu.Unlock()
+	gen := m.socialGen
 	if cached, ok := m.socialClients[index]; ok && cached.token == token {
-		return cached.client, nil
+		client := cached.client
+		m.socialMu.Unlock()
+		return client, nil
 	}
+	m.socialMu.Unlock()
+
+	// OpenSocial performs network authentication; keep socialMu free so room
+	// shutdown (dropSocialClient) is never blocked behind it.
 	client, err := auth.OpenSocial(ctx, method, token)
 	if err != nil {
 		return nil, err
 	}
-	if m.socialClients == nil {
-		m.socialClients = make(map[int]socialAccountClient)
+
+	m.socialMu.Lock()
+	if m.socialGen == gen {
+		if m.socialClients == nil {
+			m.socialClients = make(map[int]socialAccountClient)
+		}
+		m.socialClients[index] = socialAccountClient{token: token, client: client}
 	}
-	m.socialClients[index] = socialAccountClient{token: token, client: client}
+	m.socialMu.Unlock()
 	return client, nil
 }
 

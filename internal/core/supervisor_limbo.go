@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -34,12 +35,12 @@ func (s *roomSupervisor) ensureLimboProcess(profile config.Profile) error {
 	s.manager.mu.Unlock()
 
 	s.limboMu.Lock()
-	defer s.limboMu.Unlock()
-
+	gen := s.limboGen
 	s.manager.mu.Lock()
 	group = s.limbos[profile.ID]
 	if group != nil && group.process != nil {
 		s.manager.mu.Unlock()
+		s.limboMu.Unlock()
 		return nil
 	}
 	if group == nil {
@@ -50,10 +51,17 @@ func (s *roomSupervisor) ensureLimboProcess(profile config.Profile) error {
 	group.err = nil
 	group.wait = make(chan struct{})
 	s.manager.mu.Unlock()
+	s.limboMu.Unlock()
 
+	// StartLimbo can take several seconds; do not hold limboMu while it runs,
+	// so Stop()/stopAllLimbos are never blocked behind a start.
 	process, err := s.manager.deps.Limbo.StartLimbo(s.manager.dir, profile, s.manager.logger, func(line string) {
 		s.recordLimboLine(profile.Name, line)
 	})
+
+	s.limboMu.Lock()
+	stopped := s.limboGen != gen
+	s.limboMu.Unlock()
 
 	s.manager.mu.Lock()
 	group.starting = false
@@ -62,6 +70,13 @@ func (s *roomSupervisor) ensureLimboProcess(profile config.Profile) error {
 		close(group.wait)
 		s.manager.mu.Unlock()
 		return err
+	}
+	if stopped {
+		group.err = errors.New("limbo 启动期间房间已全部停止")
+		close(group.wait)
+		s.manager.mu.Unlock()
+		process.Stop()
+		return group.err
 	}
 	group.process = process
 	close(group.wait)
@@ -161,6 +176,7 @@ func (s *roomSupervisor) releaseLimbo(profileID string) {
 // process exits.
 func (s *roomSupervisor) stopAllLimbos() {
 	s.limboMu.Lock()
+	s.limboGen++
 	s.manager.mu.Lock()
 	groups := s.limbos
 	s.limbos = make(map[string]*limboGroup)

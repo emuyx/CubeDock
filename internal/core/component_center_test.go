@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -107,6 +108,44 @@ func newComponentCenterTestManager(t *testing.T, api componentAPI) *Manager {
 		componentCacheTTL = oldTTL
 	})
 	return manager
+}
+
+func TestComponentCenterGateSerializesConcurrentRequests(t *testing.T) {
+	oldRate := componentRateInterval
+	componentRateInterval = 60 * time.Millisecond
+	t.Cleanup(func() { componentRateInterval = oldRate })
+	state := newComponentCenterState()
+	var active, maxActive int32
+	var wg sync.WaitGroup
+	start := time.Now()
+	for range []string{"a", "b"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := state.withGate(context.Background(), "0", func() error {
+				now := atomic.AddInt32(&active, 1)
+				for {
+					prev := atomic.LoadInt32(&maxActive)
+					if now <= prev || atomic.CompareAndSwapInt32(&maxActive, prev, now) {
+						break
+					}
+				}
+				time.Sleep(20 * time.Millisecond)
+				atomic.AddInt32(&active, -1)
+				return nil
+			})
+			if err != nil {
+				t.Errorf("withGate: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(&maxActive); got != 1 {
+		t.Fatalf("concurrent same-account requests overlapped: max active = %d", got)
+	}
+	if elapsed := time.Since(start); elapsed < 60*time.Millisecond {
+		t.Fatalf("two gated requests took %v, want >= ~60ms pacing", elapsed)
+	}
 }
 
 func TestComponentCenterCachesReadsAndExpires(t *testing.T) {

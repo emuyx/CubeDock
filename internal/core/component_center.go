@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -101,31 +102,37 @@ func (s *componentCenterState) invalidatePrefix(prefix string) {
 	}
 }
 
-// wait blocks until at least componentRateInterval has passed since the last
-// request for the same account.
-func (s *componentCenterState) wait(ctx context.Context, account string) error {
+func (s *componentCenterState) gateFor(account string) *componentGate {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	gate := s.gates[account]
 	if gate == nil {
 		gate = &componentGate{}
 		s.gates[account] = gate
 	}
-	s.mu.Unlock()
+	return gate
+}
+
+// withGate runs fn after at least componentRateInterval has passed since the
+// previous request for the same account. The gate is held for the duration of
+// fn so concurrent requests for one account are serialized.
+func (s *componentCenterState) withGate(ctx context.Context, account string, fn func() error) error {
+	gate := s.gateFor(account)
 	gate.mu.Lock()
 	defer gate.mu.Unlock()
 	if !gate.last.IsZero() {
 		if delay := componentRateInterval - time.Since(gate.last); delay > 0 {
 			timer := time.NewTimer(delay)
+			defer timer.Stop()
 			select {
 			case <-ctx.Done():
-				timer.Stop()
 				return ctx.Err()
 			case <-timer.C:
 			}
 		}
 	}
 	gate.last = time.Now()
-	return nil
+	return fn()
 }
 
 // componentClient resolves the account's PE/social session for component-center
@@ -164,6 +171,8 @@ func (m *Manager) componentOwnerKey(index int) string {
 }
 
 func (m *Manager) componentState() *componentCenterState {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if m.componentCenter == nil {
 		m.componentCenter = newComponentCenterState()
 	}
@@ -187,18 +196,29 @@ func componentRead[T any](m *Manager, ctx context.Context, index int, op string,
 			return typed, nil
 		}
 	}
-	if err := state.wait(ctx, owner); err != nil {
-		return zero, err
-	}
-	client, err := m.componentAPIFor(ctx, index)
+	var value T
+	err := state.withGate(ctx, strconv.Itoa(index), func() error {
+		if cached, ok := state.get(key, time.Now()); ok {
+			if typed, ok := cached.(T); ok {
+				value = typed
+				return nil
+			}
+		}
+		client, err := m.componentAPIFor(ctx, index)
+		if err != nil {
+			return err
+		}
+		loaded, err := load(client)
+		if err != nil {
+			return err
+		}
+		value = loaded
+		state.put(key, value, time.Now())
+		return nil
+	})
 	if err != nil {
 		return zero, err
 	}
-	value, err := load(client)
-	if err != nil {
-		return zero, err
-	}
-	state.put(key, value, time.Now())
 	return value, nil
 }
 
@@ -255,14 +275,15 @@ func (m *Manager) DeveloperComponents(ctx context.Context, index int, developerI
 func (m *Manager) ClaimComponent(ctx context.Context, index int, itemID string) (netease.ComponentClaim, error) {
 	state := m.componentState()
 	owner := m.componentOwnerKey(index)
-	if err := state.wait(ctx, owner); err != nil {
-		return netease.ComponentClaim{}, err
-	}
-	client, err := m.componentAPIFor(ctx, index)
-	if err != nil {
-		return netease.ComponentClaim{}, err
-	}
-	claim, err := client.ClaimFreeComponent(ctx, itemID)
+	var claim netease.ComponentClaim
+	err := state.withGate(ctx, strconv.Itoa(index), func() error {
+		client, err := m.componentAPIFor(ctx, index)
+		if err != nil {
+			return err
+		}
+		claim, err = client.ClaimFreeComponent(ctx, itemID)
+		return err
+	})
 	if err != nil {
 		return claim, err
 	}

@@ -142,7 +142,10 @@ type Manager struct {
 
 	// socialMu guards the lazily-authenticated account social clients. They are
 	// keyed by account index and token; a token change re-authenticates.
+	// socialGen increments on dropSocialClient so an in-flight OpenSocial that
+	// started before the drop does not cache a stale client afterwards.
 	socialMu      sync.Mutex
+	socialGen     uint64
 	socialClients map[int]socialAccountClient
 
 	// renewMu serializes automatic password logins across accounts so device
