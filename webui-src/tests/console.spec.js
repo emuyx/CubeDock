@@ -117,7 +117,18 @@ test('page switches slide both pages together', async ({ page }) => {
   await page.goto('/demo.html?app=1');
   await page.getByRole('navigation').getByRole('button', { name: '账号', exact: true }).click();
   await page.waitForFunction(
-    () => document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    () => {
+      const stage = document.querySelector('[data-testid="page-content"]');
+      if (!stage?.hasAttribute('data-slide-active')) return false;
+      const from = stage.querySelector('[data-slide-role="from"]');
+      const to = stage.querySelector('[data-slide-role="to"]');
+      return Boolean(
+        from &&
+          to &&
+          getComputedStyle(from).transitionProperty.includes('transform') &&
+          getComputedStyle(to).transitionProperty.includes('transform'),
+      );
+    },
     null,
     { timeout: 2000 },
   );
@@ -160,7 +171,12 @@ test('mobile swipe follows the finger and holds mid-slide', async ({ page }) => 
     touchPoints: [{ x: 200, y: 400, id: 1 }],
   });
   await page.waitForFunction(
-    () => document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    () => {
+      const stage = document.querySelector('[data-testid="page-content"]');
+      const from = stage?.querySelector('[data-slide-role="from"]');
+      const to = stage?.querySelector('[data-slide-role="to"]');
+      return Boolean(stage?.hasAttribute('data-slide-active') && from?.style.transform && to?.style.transform);
+    },
     null,
     { timeout: 2000 },
   );
@@ -312,7 +328,19 @@ test('desktop page switches slide vertically as one plane', async ({ page }) => 
   await page.goto('/demo.html');
   await page.getByRole('button', { name: '账号与房间', exact: true }).first().click();
   await page.waitForFunction(
-    () => document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
+    () => {
+      const stage = document.querySelector('[data-testid="page-content"]');
+      if (!stage?.hasAttribute('data-slide-active')) return false;
+      const from = stage.querySelector('[data-slide-role="from"]');
+      const to = stage.querySelector('[data-slide-role="to"]');
+      if (!from || !to) return false;
+      if (!getComputedStyle(from).transitionProperty.includes('transform')) return false;
+      const translateY = el => {
+        const matrix = getComputedStyle(el).transform.match(/matrix\(([^)]+)\)/);
+        return matrix ? Math.abs(Number(matrix[1].split(',')[5])) : 0;
+      };
+      return translateY(from) > 0.5 && translateY(to) > 0.5;
+    },
     null,
     { timeout: 2000 },
   );
