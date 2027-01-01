@@ -10,17 +10,45 @@ function handleGlobalKeydown(event) {
   const top = escapeStack[escapeStack.length - 1];
   if (!top) return;
   event.stopPropagation();
-  top(event);
+  top.run(event);
 }
 
-export function useEscape(handler, active = true) {
+function syntheticEscape() {
+  if (typeof KeyboardEvent === 'function') {
+    return new KeyboardEvent('keydown', {
+      key: 'Escape',
+      code: 'Escape',
+      keyCode: 27,
+      which: 27,
+      bubbles: true,
+      cancelable: true,
+    });
+  }
+  return { key: 'Escape', code: 'Escape', keyCode: 27, which: 27 };
+}
+
+// dismissTopOverlay closes the topmost overlay that wants to consume the
+// Android back button (dialogs, drawers, menus, popovers, selects and
+// autocomplete lists). Tooltips register with back=false so a lingering hint
+// does not swallow the back press.
+export function dismissTopOverlay() {
+  for (let index = escapeStack.length - 1; index >= 0; index -= 1) {
+    const entry = escapeStack[index];
+    if (!entry.back) continue;
+    entry.run(syntheticEscape());
+    return true;
+  }
+  return false;
+}
+
+export function useEscape(handler, active = true, back = true) {
   const ref = useRef(handler);
   useEffect(() => {
     ref.current = handler;
   });
   useEffect(() => {
     if (!active) return undefined;
-    const entry = event => ref.current(event);
+    const entry = { run: event => ref.current(event), back };
     if (escapeStack.length === 0) {
       document.addEventListener('keydown', handleGlobalKeydown, false);
     }
@@ -32,7 +60,7 @@ export function useEscape(handler, active = true) {
         document.removeEventListener('keydown', handleGlobalKeydown, false);
       }
     };
-  }, [active]);
+  }, [active, back]);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,76 @@
 const jsonHeaders = { 'Content-Type': 'application/json' };
 
+// Client-side request budgets (ms). Slow server endpoints get a budget aligned
+// with their handler deadlines; everything else uses DEFAULT_TIMEOUT.
+const DEFAULT_TIMEOUT = 60000;
+const LOGIN_TIMEOUT = 30000;
+const PATH_TIMEOUTS = {
+  status: 10000,
+  'session/import': 200000,
+  'session/interop-login': 200000,
+  'session/mobile-login': 200000,
+  'session/4399-login': 200000,
+  'account/profile': 150000,
+  'account/set-name': 100000,
+  'packs/refresh': 150000,
+  diagnostics: 20000,
+  'diagnostics/bundle': 30000,
+  start: 300000,
+  stop: 300000,
+  'room/start': 300000,
+  'room/stop': 300000,
+  'room/restart': 300000,
+};
+
+function timeoutError() {
+  const error = new Error('请求超时，请稍后重试');
+  error.name = 'TimeoutError';
+  return error;
+}
+
+function abortError() {
+  const error = new Error('请求已取消');
+  error.name = 'AbortError';
+  return error;
+}
+
+// fetchWithTimeout rejects with TimeoutError / AbortError itself instead of
+// relying on fetch honouring the signal: the demo API replaces window.fetch
+// and ignores AbortSignal, and callers rely on the error name to tell a user
+// cancellation ("AbortError") apart from a timeout.
+function fetchWithTimeout(url, init, timeout, externalSignal) {
+  const controller = new AbortController();
+  const race = [fetch(url, { ...init, signal: controller.signal })];
+  let timer = null;
+  let abortListener = null;
+  if (timeout > 0) {
+    race.push(
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(timeoutError());
+          controller.abort();
+        }, timeout);
+      }),
+    );
+  }
+  if (externalSignal) {
+    race.push(
+      new Promise((_, reject) => {
+        abortListener = () => {
+          reject(abortError());
+          controller.abort();
+        };
+        if (externalSignal.aborted) abortListener();
+        else externalSignal.addEventListener('abort', abortListener, { once: true });
+      }),
+    );
+  }
+  return Promise.race(race).finally(() => {
+    if (timer) clearTimeout(timer);
+    if (abortListener) externalSignal.removeEventListener('abort', abortListener);
+  });
+}
+
 function redirectToLogin() {
   if (window.location.pathname === '/login') return;
   // Preserve the explicit app-mode hint across the redirect.
@@ -8,12 +79,14 @@ function redirectToLogin() {
 }
 
 export async function api(path, data, method = 'POST', options = {}) {
-  const init = { method, credentials: 'same-origin', headers: {}, signal: options.signal };
+  const init = { method, credentials: 'same-origin', headers: {} };
   if (data !== undefined) {
     init.headers = jsonHeaders;
     init.body = JSON.stringify(data);
   }
-  const response = await fetch(`/api/${path}`, init);
+  const pathKey = String(path).split('?')[0];
+  const timeout = options.timeout ?? PATH_TIMEOUTS[pathKey] ?? DEFAULT_TIMEOUT;
+  const response = await fetchWithTimeout(`/api/${path}`, init, timeout, options.signal);
   if (response.status === 401) {
     redirectToLogin();
     throw new Error('登录已过期，请重新登录');
@@ -35,7 +108,11 @@ export const getDiagnostics = profileId =>
   api(`diagnostics${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`, undefined, 'GET');
 
 export async function getDiagnosticsBundle() {
-  const response = await fetch('/api/diagnostics/bundle', { credentials: 'same-origin' });
+  const response = await fetchWithTimeout(
+    '/api/diagnostics/bundle',
+    { credentials: 'same-origin' },
+    PATH_TIMEOUTS['diagnostics/bundle'],
+  );
   if (response.status === 401) {
     redirectToLogin();
     throw new Error('登录已过期，请重新登录');
@@ -176,12 +253,16 @@ export const setSocialVisible = (index, dataType, visible, account) =>
 export const runConsole = command => api('console', { command });
 
 export async function login(username, password) {
-  const response = await fetch('/api/login', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: jsonHeaders,
-    body: JSON.stringify({ username, password }),
-  });
+  const response = await fetchWithTimeout(
+    '/api/login',
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: jsonHeaders,
+      body: JSON.stringify({ username, password }),
+    },
+    LOGIN_TIMEOUT,
+  );
   if (!response.ok) {
     throw new Error((await response.text()) || '登录失败');
   }
@@ -197,18 +278,26 @@ export async function logout() {
 }
 
 export async function getSetupStatus() {
-  const response = await fetch('/api/setup/status', { credentials: 'same-origin', cache: 'no-store' });
+  const response = await fetchWithTimeout(
+    '/api/setup/status',
+    { credentials: 'same-origin', cache: 'no-store' },
+    10000,
+  );
   if (!response.ok) throw new Error((await response.text()) || '读取初始化状态失败');
   return response.json();
 }
 
 export async function completeSetup(username, password, confirm) {
-  const response = await fetch('/api/setup', {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: jsonHeaders,
-    body: JSON.stringify({ username, password, confirm }),
-  });
+  const response = await fetchWithTimeout(
+    '/api/setup',
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: jsonHeaders,
+      body: JSON.stringify({ username, password, confirm }),
+    },
+    LOGIN_TIMEOUT,
+  );
   if (!response.ok) throw new Error((await response.text()) || '创建管理员账户失败');
   return response.json();
 }

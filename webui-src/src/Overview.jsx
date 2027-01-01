@@ -32,18 +32,18 @@ function Metric({ label, value, hint }) {
 
 export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount }) {
   const notify = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState('');
   const [share, setShare] = useState(null);
   const { accounts, activeRooms, stopped, online, allStarted, allOnline } = roomView(status);
   const call = async path => {
-    setBusy(true);
+    setBusyAction(path);
     try {
       await api(path, {});
       await onChanged?.();
     } catch (failure) {
       notify(failure.message || '操作失败', 'error');
     } finally {
-      setBusy(false);
+      setBusyAction('');
     }
   };
 
@@ -125,26 +125,28 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               variant="contained"
               size="large"
               startIcon={<PlayArrow />}
-              disabled={busy || allStarted || accounts.length === 0}
+              disabled={!!busyAction || allStarted || accounts.length === 0}
               onClick={() => call('start')}
             >
-              {allStarted
-                ? allOnline
-                  ? '全部房间在线'
-                  : '全部房间已启动'
-                : activeRooms.length
-                  ? '启动其余房间'
-                  : '启动全部房间'}
+              {busyAction === 'start'
+                ? '正在启动…'
+                : allStarted
+                  ? allOnline
+                    ? '全部房间在线'
+                    : '全部房间已启动'
+                  : activeRooms.length
+                    ? '启动其余房间'
+                    : '启动全部房间'}
             </Button>
             <Button
               variant="outlined"
               size="large"
               color="inherit"
               startIcon={<Stop />}
-              disabled={busy || activeRooms.length === 0}
+              disabled={!!busyAction || activeRooms.length === 0}
               onClick={() => call('stop')}
             >
-              停止全部房间
+              {busyAction === 'stop' ? '正在停止…' : '停止全部房间'}
             </Button>
           </Stack>
         </Stack>

@@ -351,7 +351,7 @@ export function Tooltip({ title, placement = 'bottom', arrow = true, children, s
   const anchorRef = useRef(null);
   const bubbleRef = useRef(null);
   const [position, setPosition] = useState(null);
-  useEscape(() => setOpen(false), open);
+  useEscape(() => setOpen(false), open, false);
 
   useLayoutEffect(() => {
     if (!open || !title) {

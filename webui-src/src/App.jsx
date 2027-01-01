@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Alert, Snackbar, ThemeProvider, createAppTheme } from './ui/index.js';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Box, Button, ThemeProvider, createAppTheme } from './ui/index.js';
 import { AppearanceContext } from './appearance.js';
-import { getStored, setStored } from './util.js';
+import { copyText, getStored, setStored } from './util.js';
 import LoginView from './LoginView.jsx';
 import ConsoleView from './ConsoleView.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
@@ -16,6 +16,8 @@ export const useConfirm = () => useContext(ConfirmContext);
 const THEME_MODES = ['dark', 'light', 'system'];
 const GLASS_MODES = ['frosted', 'liquid', 'off'];
 const SYSTEM_LIGHT_QUERY = '(prefers-color-scheme: light)';
+const MAX_TOASTS = 4;
+const TOAST_AUTO_HIDE_MS = 4500;
 
 function systemPrefersLight() {
   return (
@@ -25,9 +27,68 @@ function systemPrefersLight() {
   );
 }
 
+// The Android WebView's prefers-color-scheme follows the app theme's
+// isLightTheme attribute rather than the system dark-mode setting, so the host
+// exposes the real system state through the bridge instead.
+function nativeSystemLight() {
+  try {
+    if (typeof window.CubeDockNative?.systemTheme === 'function') {
+      const value = window.CubeDockNative.systemTheme();
+      if (value === 'light') return true;
+      if (value === 'dark') return false;
+    }
+  } catch {
+    // Fall back to matchMedia when the bridge is unavailable or fails.
+  }
+  return null;
+}
+
+function initialSystemLight() {
+  const native = nativeSystemLight();
+  return native === null ? systemPrefersLight() : native;
+}
+
+// One toast entry. Errors stay until dismissed and offer a copy button; other
+// severities auto-hide after a few seconds.
+function ToastItem({ toast, onDismiss }) {
+  const [copied, setCopied] = useState(false);
+  const isError = toast.severity === 'error';
+  useEffect(() => {
+    if (isError) return undefined;
+    const timer = setTimeout(() => onDismiss(toast.id), TOAST_AUTO_HIDE_MS);
+    return () => clearTimeout(timer);
+  }, [isError, onDismiss, toast.id]);
+  const copy = async () => {
+    try {
+      await copyText(toast.message);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard blocked; keep the toast open so the text can be selected.
+    }
+  };
+  return (
+    <Alert
+      severity={toast.severity}
+      variant="filled"
+      onClose={() => onDismiss(toast.id)}
+      action={
+        isError ? (
+          <Button size="small" color="inherit" onClick={copy}>
+            {copied ? '已复制' : '复制'}
+          </Button>
+        ) : null
+      }
+      sx={{ width: '100%' }}
+    >
+      {toast.message}
+    </Alert>
+  );
+}
+
 export default function App() {
   const appMode = isAppMode();
-  const [systemLight, setSystemLight] = useState(systemPrefersLight);
+  const [systemLight, setSystemLight] = useState(initialSystemLight);
   const [themePref, setThemePref] = useState(() => {
     const stored = getStored('cubedock-theme', '');
     if (THEME_MODES.includes(stored)) return stored;
@@ -40,7 +101,8 @@ export default function App() {
   });
   const [animations, setAnimations] = useState(() => getStored('cubedock-animations', '1') !== '0');
   const [background, setBackground] = useState(() => getStored('cubedock-background', '1') !== '0');
-  const [toast, setToast] = useState({ open: false, message: '', severity: 'info' });
+  const [toasts, setToasts] = useState([]);
+  const toastSeq = useRef(0);
   const [confirmRequest, setConfirmRequest] = useState(null);
 
   useEffect(() => {
@@ -49,7 +111,16 @@ export default function App() {
   }, [appMode]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    if (typeof window === 'undefined') return undefined;
+    const native = nativeSystemLight();
+    if (native !== null) {
+      setSystemLight(native);
+      window.cubedockSystemThemeChanged = light => setSystemLight(!!light);
+      return () => {
+        delete window.cubedockSystemThemeChanged;
+      };
+    }
+    if (typeof window.matchMedia !== 'function') return undefined;
     const mql = window.matchMedia(SYSTEM_LIGHT_QUERY);
     const update = () => setSystemLight(mql.matches);
     update();
@@ -88,8 +159,20 @@ export default function App() {
     window.CubeDockNative?.setTheme?.(uiTheme.palette.background.default, mode === 'light');
   }, [mode, uiTheme]);
 
-  const notify = (message, severity = 'info') => setToast({ open: true, message, severity });
-  const closeToast = () => setToast(current => ({ ...current, open: false }));
+  const dismissToast = useCallback(id => {
+    setToasts(current => current.filter(item => item.id !== id));
+  }, []);
+  const notify = useCallback((message, severity = 'info') => {
+    const text = String(message ?? '');
+    if (!text) return;
+    toastSeq.current += 1;
+    const id = toastSeq.current;
+    setToasts(current => {
+      if (current.some(item => item.message === text && item.severity === severity)) return current;
+      const next = [...current, { id, message: text, severity }];
+      return next.length > MAX_TOASTS ? next.slice(next.length - MAX_TOASTS) : next;
+    });
+  }, []);
   const toggleMode = () =>
     setThemePref(current => {
       const resolved = current === 'system' ? systemMode : current;
@@ -148,17 +231,16 @@ export default function App() {
                 toggleBackground={toggleBackground}
               />
             )}
-            <Snackbar
-              open={toast.open}
-              autoHideDuration={4500}
-              onClose={closeToast}
-              anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-              sx={appMode ? { bottom: 'calc(96px + var(--cd-inset-bottom))' } : undefined}
-            >
-              <Alert severity={toast.severity} variant="filled" onClose={closeToast} sx={{ width: '100%' }}>
-                {toast.message}
-              </Alert>
-            </Snackbar>
+            {toasts.length > 0 && (
+              <Box
+                className="cd-toast-stack"
+                sx={appMode ? { bottom: 'calc(96px + var(--cd-inset-bottom))' } : undefined}
+              >
+                {toasts.map(item => (
+                  <ToastItem key={item.id} toast={item} onDismiss={dismissToast} />
+                ))}
+              </Box>
+            )}
             <ConfirmDialog
               open={confirmRequest !== null}
               title={confirmRequest?.title || '确认操作'}

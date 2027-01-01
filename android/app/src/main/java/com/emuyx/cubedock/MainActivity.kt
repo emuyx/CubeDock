@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -34,6 +35,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import mobile.Mobile
 import java.io.File
 
+private const val LIGHT_BACKGROUND = "#f6f6f8"
+private const val DARK_BACKGROUND = "#0c0c0f"
+
 /**
  * Renders the existing WebUI from the loopback console. The Go engine lives in
  * CubeDockService and owns all room/auth state.
@@ -42,6 +46,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private val handler = Handler(Looper.getMainLooper())
     private var loaded = false
+
+    // System night mode from Configuration.uiMode. WebView's
+    // prefers-color-scheme follows the app theme's isLightTheme, not this, so
+    // the WebUI reads the real system state through the CubeDockNative bridge.
+    @Volatile
+    private var systemLight = false
     private var insetTopDp = 0f
     private var insetBottomDp = 0f
     private var insetLeftDp = 0f
@@ -62,13 +72,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        systemLight = systemNight(resources.configuration)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         webView = buildWebView()
         setContentView(webView)
         applyInsets()
-        applyTheme("#141625", false)
+        applyTheme(if (systemLight) LIGHT_BACKGROUND else DARK_BACKGROUND, systemLight)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // Let the WebUI close dialogs, leave the account dashboard or
@@ -148,7 +159,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
             )
-            setBackgroundColor(Color.rgb(20, 22, 37))
+            setBackgroundColor(Color.parseColor(if (systemLight) LIGHT_BACKGROUND else DARK_BACKGROUND))
             overScrollMode = View.OVER_SCROLL_NEVER
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
@@ -170,6 +181,14 @@ class MainActivity : ComponentActivity() {
                 // The WebUI uses this token to select MobileAppShell even
                 // after /login redirects drop the ?app=1 query parameter.
                 userAgentString = userAgentString + " CubeDockApp/1.0"
+                // The WebUI applies its own light/dark theme; never let
+                // WebView algorithmically darken the page.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setAlgorithmicDarkeningAllowed(false)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    @Suppress("DEPRECATION")
+                    forceDark = WebSettings.FORCE_DARK_OFF
+                }
             }
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
@@ -437,6 +456,28 @@ class MainActivity : ComponentActivity() {
         val base = name.substringAfterLast('/').substringAfterLast('\\')
         val cleaned = base.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").trim('_', '.')
         return if (cleaned.isBlank()) "pack-${System.currentTimeMillis()}.mcpack" else cleaned.take(120)
+    }
+
+    private fun systemNight(configuration: Configuration): Boolean =
+        (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    internal val systemThemeIsLight: Boolean
+        get() = systemLight
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val light = systemNight(newConfig)
+        if (light == systemLight) return
+        systemLight = light
+        // Let the WebUI decide: it re-applies the effective theme (manual
+        // light/dark or system) through setTheme, so native bars stay in sync
+        // without overriding an explicit in-app choice.
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript(
+                "window.cubedockSystemThemeChanged && window.cubedockSystemThemeChanged($light)",
+                null,
+            )
+        }
     }
 
     override fun onDestroy() {

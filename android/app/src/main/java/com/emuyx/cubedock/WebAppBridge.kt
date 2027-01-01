@@ -8,6 +8,14 @@ class WebAppBridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun platform(): String = "android"
 
+    /**
+     * Current system night-mode state ("light" or "dark") from
+     * Configuration.uiMode. WebView's prefers-color-scheme follows the app
+     * theme, so the WebUI asks the host for the real system setting instead.
+     */
+    @JavascriptInterface
+    fun systemTheme(): String = if (activity.systemThemeIsLight) "light" else "dark"
+
     @JavascriptInterface
     fun importPacks(profileId: String) {
         activity.runOnUiThread { activity.startPackImport(profileId) }

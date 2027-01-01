@@ -566,7 +566,7 @@ export default function AccountDashboard({
                   disabled={!!busy || busyPhase || phase !== 'stopped'}
                   onClick={() => act('start', startRoom, '房间正在启动')}
                 >
-                  启动
+                  {busy === 'start' ? '启动中…' : '启动'}
                 </Button>
                 <Button
                   variant="outlined"
@@ -575,7 +575,7 @@ export default function AccountDashboard({
                   disabled={!!busy || busyPhase || phase === 'stopped'}
                   onClick={() => act('stop', stopRoom, '正在停止房间')}
                 >
-                  停止
+                  {busy === 'stop' ? '停止中…' : '停止'}
                 </Button>
                 <Button
                   variant="outlined"
@@ -584,7 +584,7 @@ export default function AccountDashboard({
                   disabled={!!busy || busyPhase || phase === 'stopped'}
                   onClick={() => act('restart', restartRoom, '正在重连房间')}
                 >
-                  重连
+                  {busy === 'restart' ? '重连中…' : '重连'}
                 </Button>
               </Box>
             </Stack>
@@ -748,7 +748,7 @@ export default function AccountDashboard({
                   disabled={status.running || !!busy}
                   onClick={() => act('profile', refreshProfile, '账号资料已刷新')}
                 >
-                  刷新资料
+                  {busy === 'profile' ? '刷新中…' : '刷新资料'}
                 </Button>
               </Stack>
             </Stack>

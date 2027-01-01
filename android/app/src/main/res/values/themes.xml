@@ -2,7 +2,7 @@
 <resources>
     <style name="Theme.CubeDock" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#141625</item>
+        <item name="android:windowBackground">#f6f6f8</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>

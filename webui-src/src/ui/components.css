@@ -739,6 +739,29 @@
   box-shadow: var(--cd-shadow-3);
 }
 
+/* Toast stack: errors stay until dismissed, other toasts auto-hide. */
+.cd-toast-stack {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: var(--cd-z-snackbar);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.cd-toast-stack > * {
+  pointer-events: auto;
+  animation: cdSnackbarIn var(--cd-motion-base) var(--cd-ease);
+}
+
+.cd-toast-stack .cd-alert {
+  box-shadow: var(--cd-shadow-3);
+}
+
 /* ------------------------------------------------------------------ */
 /* Form fields                                                         */
 /* ------------------------------------------------------------------ */

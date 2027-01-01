@@ -38,6 +38,7 @@ import {
 } from './ui/index.js';
 import { getStatus, logout } from './api.js';
 import { getStored, setStored } from './util.js';
+import { dismissTopOverlay } from './ui/hooks.js';
 import PhaseDot from './StatusDot.jsx';
 import AccountDashboard from './AccountDashboard.jsx';
 import AccountsPanel from './AccountsPanel.jsx';
@@ -509,22 +510,11 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
     window.cubedockHandleBack = () => {
-      // Let the topmost overlay close. Dispatch on the modal element itself:
-      // the overlay listens for Escape at document level.
-      const overlay = document.querySelector('.cd-modal-root, .cd-drawer-root');
-      if (overlay) {
-        overlay.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'Escape',
-            code: 'Escape',
-            keyCode: 27,
-            which: 27,
-            bubbles: true,
-            cancelable: true,
-          }),
-        );
-        return true;
-      }
+      // Close the topmost overlay first: dialogs, drawers, menus, popovers,
+      // selects and autocomplete lists all live on the escape stack. Tooltips
+      // are skipped inside dismissTopOverlay so they do not swallow the back
+      // press.
+      if (dismissTopOverlay()) return true;
       if (accountIndex !== null) {
         closeAccount();
         return true;

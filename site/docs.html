@@ -404,7 +404,7 @@ cubedock help</code></pre>
           <ul>
             <li><strong>配置方案</strong>：每个账号在添加时选择一套方案；</li>
             <li><strong>更新登录</strong>：凭据过期后，在账号页点「更新登录」，用对应方式的邮箱密码或新的 sauth 重新登录；如果保存了密码，启动房间时会自动更新登录；</li>
-            <li><strong>头像与资料</strong>：账号列表、侧栏和仪表盘显示头像；在账号仪表盘点「刷新资料」可更新头像/等级；</li>
+            <li><strong>头像与资料</strong>：账号列表、侧栏和仪表盘显示头像；在账号仪表盘点「刷新资料」可更新头像/等级；刷新失败时会保留已保存的昵称、等级和头像，只提示错误；</li>
             <li><strong>本地保存密码</strong>：更新登录时可勾选「在本机保存密码」。Windows 使用 DPAPI，其他平台使用 <code>0600</code> 文件；下次更新登录会自动预填，保存后启动房间时若凭据过期会自动用保存的密码更新登录（需要网易安全验证或 4399 图形验证码时仍需手动更新），取消勾选或移除账号会删除；</li>
             <li><strong>空闲账号保活</strong>：在「全局设置」开启后，后台按间隔用当前凭据实际验证没有运行房间的空闲账号并刷新资料/头像；验证为过期且保存了密码的账号会自动更新登录，未保存密码的账号会标记为登录已过期。启动程序时也会先做一次健康验证。</li>
           </ul>
@@ -654,6 +654,14 @@ cubedock help</code></pre>
               </div>
             </details>
             <details class="faq-item">
+              <summary>外观主题 / 跟随系统</summary>
+              <div class="faq-body">
+                <p>在「外观设置」中可选择深色、浅色或跟随系统。Android App 的「跟随系统」
+                会跟随手机系统的深色/浅色模式设置，切换系统外观时自动更新；桌面网页跟随
+                浏览器/系统外观设置。</p>
+              </div>
+            </details>
+            <details class="faq-item">
               <summary>自动好友邀请安全吗？</summary>
               <div class="faq-body">
                 <p>自动向房间成员发送好友申请可能触发网易风控，存在封号风险。开关默认关闭，
@@ -666,7 +674,8 @@ cubedock help</code></pre>
               <div class="faq-body">
                 <p>在「诊断」页点击「导出诊断包」，或使用 CLI <code>cubedock diagnostics --out 文件</code>。
                 诊断包包含版本/平台、脱敏配置与状态、诊断检查和最近日志（含轮转备份），
-                不含 token、密码或完整 UID。提 Issue 时附上它即可，请不要发送账号或数据目录。</p>
+                不含 token、密码或完整 UID。提 Issue 时附上它即可，请不要发送账号或数据目录。
+                页面右下角的错误提示会保留到手动关闭，可以直接点「复制」分享完整错误文本。</p>
               </div>
             </details>
             <details class="faq-item">
