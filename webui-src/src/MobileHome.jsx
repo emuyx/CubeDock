@@ -1,10 +1,11 @@
+import { roomView } from './roomView.js';
 import React, { useState } from 'react';
 import { Alert, Box, Button, Card, CardContent, IconButton, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.js';
 import { api } from './api.js';
-import { copyText, errorStageLabel, phaseLabel } from './util.js';
+import { copyText, errorStageLabel } from './util.js';
 import { useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import LiveDuration from './LiveDuration.jsx';
@@ -36,25 +37,12 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
   const notify = useToast();
   const [busy, setBusy] = useState(false);
   const [share, setShare] = useState(null);
-  const accounts = status.accounts || [];
-  const rooms = status.rooms || [];
-  const profiles = status.config?.profiles || [];
-  const profileOf = index =>
-    profiles.find(profile => profile.id === (accounts[index]?.profile_id || profiles[0]?.id)) || profiles[0];
-  const activeRooms = rooms
-    .map((room, index) => ({ room, index }))
-    .filter(({ room }) => room.phase && room.phase !== 'stopped');
-  const roomIds = activeRooms.map(({ room }) => room.room_id).filter(Boolean);
-  const multiplier = activeRooms.length > 1;
-  const allStarted = accounts.length > 0 && activeRooms.length === accounts.length;
-  const allOnline = accounts.length > 0 && activeRooms.every(({ room }) => room.phase === 'online');
-
-  const call = async (path, message) => {
+  const { accounts, activeRooms, stopped, online, allStarted, allOnline } = roomView(status);
+  const call = async path => {
     setBusy(true);
     try {
       await api(path, {});
-      notify(message, 'success');
-      onChanged?.();
+      await onChanged?.();
     } catch (failure) {
       notify(failure.message || '操作失败', 'error');
     } finally {
@@ -108,46 +96,23 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
                 本地联机房间
               </Typography>
             </Stack>
-            <Typography variant="caption" color="text.secondary" noWrap>
-              {activeRooms.length}/{accounts.length} 运行中
-            </Typography>
           </Stack>
 
-          {roomIds.length === 0 ? (
-            <Typography variant="h4" sx={{ mt: 1.4, color: 'text.disabled' }}>
-              未启动
-            </Typography>
-          ) : (
-            <Stack spacing={1} sx={{ mt: 1.4 }}>
-              {roomIds.map((roomId, index) => (
-                <Stack key={`${roomId}-${index}`} direction="row" spacing={0.8} alignItems="center">
-                  <Typography
-                    variant={multiplier ? 'h4' : 'h3'}
-                    fontFamily="ui-monospace, monospace"
-                    fontWeight={800}
-                    sx={{ letterSpacing: '0.02em', lineHeight: 1.1, wordBreak: 'break-all' }}
-                  >
-                    {roomId}
-                  </Typography>
-                  <IconButton size="small" aria-label="复制房间号" onClick={() => copyRoom(roomId)}>
-                    <ContentCopy fontSize="small" />
-                  </IconButton>
-                  {multiplier && (
-                    <Typography variant="caption" color="text.secondary" noWrap>
-                      房间 {index + 1}
-                    </Typography>
-                  )}
-                </Stack>
-              ))}
-            </Stack>
-          )}
-
+          <Typography variant="h4" sx={{ mt: 1, fontWeight: 800 }}>
+            {activeRooms.length ? (
+              <>
+                {online} / {accounts.length} 在线
+              </>
+            ) : (
+              '未启动'
+            )}
+          </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {multiplier
-              ? '玩家搜索任一房间号都可以进入同一个世界。'
-              : roomIds.length
-                ? '在网易我的世界「本地联机」中搜索这个房间号。'
-                : '启动房间后，房间号会显示在这里。'}
+            {activeRooms.some(row => row.roomId)
+              ? '按方案选择下方房间号，在「本地联机」中搜索。'
+              : activeRooms.length
+                ? '暂无可分享的房间号，请查看下方房间状态。'
+                : '启动房间后，可在下方复制房间号。'}
           </Typography>
 
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} sx={{ mt: 2 }}>
@@ -157,7 +122,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
               fullWidth
               startIcon={<PlayArrow />}
               disabled={busy || allStarted || accounts.length === 0}
-              onClick={() => call('start', '剩余房间正在启动')}
+              onClick={() => call('start')}
             >
               {allStarted
                 ? allOnline
@@ -174,7 +139,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
               fullWidth
               startIcon={<Stop />}
               disabled={busy || activeRooms.length === 0}
-              onClick={() => call('stop', '正在停止全部房间')}
+              onClick={() => call('stop')}
             >
               停止全部房间
             </Button>
@@ -215,7 +180,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
               gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
             }}
           >
-            {activeRooms.map(({ room, index }) => (
+            {activeRooms.map(({ room, index, roomId, profile, profileName }) => (
               <Card key={index} variant="outlined" sx={{ borderRadius: '18px' }}>
                 <CardContent sx={{ p: 1.6, '&:last-child': { pb: 1.6 } }}>
                   <Stack direction="row" spacing={1.2} alignItems="center">
@@ -225,8 +190,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
                         {accounts[index]?.name || accounts[index]?.label || `房间 ${index + 1}`}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" noWrap display="block">
-                        {room.profile_name || '默认配置'} ·{' '}
-                        {room.connection_mode === 'proxy' ? `${room.players ?? 0} 人` : '人数不可见'}
+                        {profileName} · {room.connection_mode === 'proxy' ? `${room.players ?? 0} 人` : '人数不可见'}
                       </Typography>
                     </Box>
                     <PhaseDot phase={room.phase} />
@@ -239,11 +203,11 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
                       noWrap
                       sx={{ flexGrow: 1 }}
                     >
-                      {room.room_id || '未开房'}
+                      {roomId || '未开房'}
                     </Typography>
-                    {room.room_id ? (
+                    {roomId ? (
                       <Tooltip title="复制房间号">
-                        <IconButton size="small" aria-label="复制房间号" onClick={() => copyRoom(room.room_id)}>
+                        <IconButton size="small" aria-label="复制房间号" onClick={() => copyRoom(roomId)}>
                           <ContentCopy sx={{ fontSize: 18 }} />
                         </IconButton>
                       </Tooltip>
@@ -253,12 +217,12 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
                         <IconButton
                           size="small"
                           aria-label="分享房间二维码"
-                          disabled={!room.room_id || !accounts[index]?.uid}
+                          disabled={!roomId || !accounts[index]?.uid}
                           onClick={() =>
                             setShare({
-                              roomId: room.room_id,
+                              roomId,
                               ownerUid: accounts[index]?.uid,
-                              roomName: profileOf(index)?.room_name,
+                              roomName: profile?.room_name,
                             })
                           }
                         >
@@ -277,21 +241,20 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
         </Stack>
       )}
 
-      {accounts.length > 0 && (
+      {stopped.length > 0 && (
         <Stack spacing={1}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 0.5 }}>
             <Typography variant="subtitle1" fontWeight={800}>
-              账号仪表盘
+              {activeRooms.length ? '未启动的账号' : '账号仪表盘'}
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              {accounts.length} 个
+              {stopped.length} 个
             </Typography>
           </Stack>
           <Card>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
-              {accounts.map((account, index) => {
-                const room = rooms[index];
-                const phase = room?.phase && room.phase !== 'stopped' ? phaseLabel(room.phase) : '未开房';
+              {stopped.map(({ account, index }, position) => {
+                const phase = '未开房';
                 const name = account.name || account.label || account.email || `房间 ${index + 1}`;
                 return (
                   <button
@@ -301,7 +264,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
                     onClick={() => onOpenAccount?.(index)}
                     className="cd-mobile-account-row"
                     style={{
-                      borderTop: index ? '1px solid var(--cd-divider)' : 0,
+                      borderTop: position ? '1px solid var(--cd-divider)' : 0,
                     }}
                   >
                     <AccountAvatar account={account} size={36} />

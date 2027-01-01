@@ -2828,3 +2828,12 @@ body.cubedock-app .cd-tab {
 .cd-switch-thumb {
   will-change: transform;
 }
+
+.cd-reading-surface {
+  min-width: 0;
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: var(--cd-radius-xl);
+  background: var(--cd-surface);
+  background: color-mix(in srgb, var(--cd-surface) 94%, transparent);
+  box-shadow: 0 4px 20px rgb(0 0 0 / 6%);
+}

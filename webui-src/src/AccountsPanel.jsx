@@ -1,3 +1,4 @@
+import { shareableId } from './roomView.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { isAppMode } from './appMode.js';
 import {
@@ -222,7 +223,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   };
 
   return (
-    <Stack spacing={2}>
+    <Stack className="cd-reading-surface" spacing={2}>
       <Stack spacing={1.5}>
         <Stack
           direction={{ xs: 'column', md: 'row' }}
@@ -390,7 +391,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
                   </Stack>
 
                   <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
-                    {room?.room_id ? (
+                    {shareableId(room) ? (
                       <Stack direction="row" spacing={0.2} alignItems="center">
                         <Typography variant="caption" fontFamily="ui-monospace, monospace">
                           {room.room_id}
@@ -580,7 +581,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
                       <PhaseDot phase={phase} />
                     </TableCell>
                     <TableCell>
-                      {room?.room_id ? (
+                      {shareableId(room) ? (
                         <Stack direction="row" spacing={0.5} alignItems="center">
                           <Typography variant="body2" fontFamily="ui-monospace, monospace">
                             {room.room_id}

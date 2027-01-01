@@ -1,3 +1,4 @@
+import { shareableId } from './roomView.js';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -482,7 +483,7 @@ export default function AccountDashboard({
                 <Typography variant="overline" color="text.secondary" fontWeight={800}>
                   本地联机房间
                 </Typography>
-                {room.room_id ? (
+                {shareableId(room) ? (
                   <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.4 }}>
                     <Typography variant="h3" fontFamily="ui-monospace, monospace" sx={{ wordBreak: 'break-all' }}>
                       {room.room_id}
@@ -1048,7 +1049,7 @@ export default function AccountDashboard({
       <ShareRoomDialog
         open={shareOpen}
         onClose={() => setShareOpen(false)}
-        roomId={room.room_id}
+        roomId={shareableId(room)}
         ownerUid={account?.uid}
         roomName={effectiveRoom?.room_name}
       />

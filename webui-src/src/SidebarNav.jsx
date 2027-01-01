@@ -1,3 +1,4 @@
+import { shareableId } from './roomView.js';
 import React, { useState } from 'react';
 import { Box, Button, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
@@ -124,7 +125,7 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
               <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.2 }}>
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="caption" color="text.secondary" noWrap display="block">
-                    {room?.room_id
+                    {shareableId(room)
                       ? `${room.room_id} · ${proxy ? `${room.players ?? 0} 人` : '转服模式（人数不可见）'}`
                       : '未开房'}
                   </Typography>
@@ -151,7 +152,7 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
                       <IconButton
                         size="small"
                         aria-label="复制房间号"
-                        disabled={!room?.room_id}
+                        disabled={!shareableId(room)}
                         onClick={event => {
                           event.stopPropagation();
                           copyRoom(room.room_id);

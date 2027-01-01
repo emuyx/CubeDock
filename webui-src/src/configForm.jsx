@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
 
@@ -57,6 +57,7 @@ export function duplicateProfile(profile, profiles) {
 export function ConfigFormProvider({ status, onChanged, children }) {
   const notify = useToast();
   const [form, setForm] = useState(null);
+  const editVersion = useRef(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,7 +70,12 @@ export function ConfigFormProvider({ status, onChanged, children }) {
   const [seenRevision, setSeenRevision] = useState(() => status.config_revision);
 
   useEffect(() => {
-    if (!dirty && status.config) {
+    if (status.config_revision < seenRevision) return;
+    if (
+      !dirty &&
+      status.config &&
+      (JSON.stringify(form) !== signature || signature !== seenSignature || status.config_revision !== seenRevision)
+    ) {
       setForm(JSON.parse(JSON.stringify(status.config)));
       setSeenSignature(signature);
       setSeenRevision(status.config_revision);
@@ -77,10 +83,11 @@ export function ConfigFormProvider({ status, onChanged, children }) {
     } else if (dirty) {
       setExternalChanged(signature !== seenSignature);
     }
-  }, [signature, dirty, seenSignature, status.config_revision]);
+  }, [signature, dirty, seenSignature, seenRevision, status.config_revision, status.config, form]);
 
   const update = (field, value) => {
     setForm(current => ({ ...current, [field]: value }));
+    editVersion.current++;
     setDirty(true);
     setError('');
   };
@@ -90,6 +97,7 @@ export function ConfigFormProvider({ status, onChanged, children }) {
       ...current,
       profiles: (current.profiles || []).map(profile => (profile.id === id ? { ...profile, [field]: value } : profile)),
     }));
+    editVersion.current++;
     setDirty(true);
     setError('');
   };
@@ -98,6 +106,7 @@ export function ConfigFormProvider({ status, onChanged, children }) {
     const profiles = form?.profiles || [];
     const profile = newProfile(profiles.length, profiles);
     setForm(current => ({ ...current, profiles: [...(current.profiles || []), profile] }));
+    editVersion.current++;
     setDirty(true);
     setError('');
     return profile;
@@ -109,6 +118,7 @@ export function ConfigFormProvider({ status, onChanged, children }) {
     if (!source) return null;
     const profile = duplicateProfile(source, profiles);
     setForm(current => ({ ...current, profiles: [...(current.profiles || []), profile] }));
+    editVersion.current++;
     setDirty(true);
     setError('');
     return profile;
@@ -119,13 +129,15 @@ export function ConfigFormProvider({ status, onChanged, children }) {
       ...current,
       profiles: (current.profiles || []).filter(profile => profile.id !== id),
     }));
+    editVersion.current++;
     setDirty(true);
     setError('');
   };
 
   const save = async event => {
     event?.preventDefault();
-    if (!form) return false;
+    if (!form || busy) return false;
+    const submitted = editVersion.current;
     setBusy(true);
     setError('');
     try {
@@ -139,10 +151,15 @@ export function ConfigFormProvider({ status, onChanged, children }) {
       if (typeof result?.config_revision === 'number') {
         setSeenRevision(result.config_revision);
       }
+      setSeenSignature(JSON.stringify(form));
+      await onChanged?.();
+      if (editVersion.current !== submitted) {
+        notify('已保存提交时的设置，后续修改尚未保存', 'success');
+        return false;
+      }
       notify('设置已保存', 'success');
       setDirty(false);
       setExternalChanged(false);
-      onChanged?.();
       return true;
     } catch (failure) {
       setError(failure.message || '保存设置失败');

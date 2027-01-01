@@ -1172,7 +1172,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
                       取消修改
                     </Button>
                   )}
-                  <Button type="submit" variant="contained" startIcon={<Save />} disabled={busy}>
+                  <Button type="submit" variant="contained" startIcon={<Save />} disabled={busy || !dirty}>
                     {busy ? '保存中…' : '保存配置方案'}
                   </Button>
                 </Stack>

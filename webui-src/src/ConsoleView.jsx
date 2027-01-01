@@ -540,12 +540,16 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     };
   }, [appMode, accountIndex, page, closeAccount, goPage]);
 
+  const loadSequence = useRef(0);
   const load = useCallback(async () => {
+    const request = ++loadSequence.current;
     try {
       const next = await getStatus();
+      if (request !== loadSequence.current) return;
       setStatus(next);
       setError('');
     } catch (failure) {
+      if (request !== loadSequence.current) return;
       if (failure.message !== '登录已过期，请重新登录') setError(failure.message || '读取状态失败');
     }
   }, []);
@@ -577,10 +581,12 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     }
   }, [status]);
 
+  const refreshSequence = useRef(0);
   const refresh = async () => {
+    const request = ++refreshSequence.current;
     setRefreshing(true);
     await load();
-    setRefreshing(false);
+    if (request === refreshSequence.current) setRefreshing(false);
   };
 
   const logoutAction = async () => {
@@ -808,40 +814,70 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 </Tooltip>
               )}
               <Tooltip title="刷新">
-                <IconButton
-                  onClick={refresh}
-                  disabled={refreshing}
-                  aria-label="刷新"
-                  sx={{ display: { xs: 'none', sm: 'inline-flex' } }}
-                >
+                <IconButton onClick={refresh} disabled={refreshing} aria-label="刷新">
                   <Refresh />
                 </IconButton>
               </Tooltip>
-              <Tooltip title="外观设置">
-                <IconButton aria-label="外观设置" onClick={() => setAppearanceOpen(true)}>
-                  <Tune />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
-                <IconButton
-                  onClick={toggleBackground}
-                  color={background ? 'primary' : 'default'}
-                  aria-label={background ? '隐藏星空背景' : '显示星空背景'}
-                >
-                  {background ? <Wallpaper /> : <HideImage />}
-                </IconButton>
-              </Tooltip>
-              <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-                <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-                  {mode === 'dark' ? <LightMode /> : <DarkMode />}
-                </IconButton>
-              </Tooltip>
+              {wideApp && (
+                <>
+                  {' '}
+                  <Tooltip title="外观设置">
+                    <IconButton aria-label="外观设置" onClick={() => setAppearanceOpen(true)}>
+                      <Tune />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
+                    <IconButton
+                      onClick={toggleBackground}
+                      color={background ? 'primary' : 'default'}
+                      aria-label={background ? '隐藏星空背景' : '显示星空背景'}
+                    >
+                      {background ? <Wallpaper /> : <HideImage />}
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
+                    <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
+                      {mode === 'dark' ? <LightMode /> : <DarkMode />}
+                    </IconButton>
+                  </Tooltip>
+                </>
+              )}{' '}
               <Tooltip title="管理员">
                 <IconButton aria-label="管理员菜单" onClick={event => setMenuAnchor(event.currentTarget)}>
                   <AccountCircle />
                 </IconButton>
               </Tooltip>
               <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+                {!wideApp && (
+                  <MenuItem
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      setAppearanceOpen(true);
+                    }}
+                  >
+                    外观设置
+                  </MenuItem>
+                )}
+                {!wideApp && (
+                  <MenuItem
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      toggleBackground();
+                    }}
+                  >
+                    {background ? '隐藏星空背景' : '显示星空背景'}
+                  </MenuItem>
+                )}
+                {!wideApp && (
+                  <MenuItem
+                    onClick={() => {
+                      setMenuAnchor(null);
+                      toggleMode();
+                    }}
+                  >
+                    {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
+                  </MenuItem>
+                )}
                 <MenuItem
                   onClick={() => {
                     setMenuAnchor(null);

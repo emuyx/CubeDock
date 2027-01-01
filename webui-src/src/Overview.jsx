@@ -1,3 +1,4 @@
+import { roomView } from './roomView.js';
 import React, { useState } from 'react';
 import { Alert, Box, Button, Divider, IconButton, List, ListItemButton, ListItemText, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
@@ -13,7 +14,7 @@ import PhaseDot from './StatusDot.jsx';
 
 function Metric({ label, value, hint }) {
   return (
-    <Box sx={{ minWidth: 92 }}>
+    <Box sx={{ minWidth: 0 }}>
       <Typography variant="caption" color="text.secondary" display="block">
         {label}
       </Typography>
@@ -33,25 +34,12 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
   const notify = useToast();
   const [busy, setBusy] = useState(false);
   const [share, setShare] = useState(null);
-  const accounts = status.accounts || [];
-  const rooms = status.rooms || [];
-  const profiles = status.config?.profiles || [];
-  const profileOf = index =>
-    profiles.find(profile => profile.id === (accounts[index]?.profile_id || profiles[0]?.id)) || profiles[0];
-  const activeRooms = rooms
-    .map((room, index) => ({ room, index }))
-    .filter(({ room }) => room.phase && room.phase !== 'stopped');
-  const roomIds = activeRooms.map(({ room }) => room.room_id).filter(Boolean);
-  const multiplier = activeRooms.length > 1;
-  const allStarted = accounts.length > 0 && activeRooms.length === accounts.length;
-  const allOnline = accounts.length > 0 && activeRooms.every(({ room }) => room.phase === 'online');
-
-  const call = async (path, message) => {
+  const { accounts, activeRooms, stopped, online, allStarted, allOnline } = roomView(status);
+  const call = async path => {
     setBusy(true);
     try {
       await api(path, {});
-      notify(message, 'success');
-      onChanged?.();
+      await onChanged?.();
     } catch (failure) {
       notify(failure.message || '操作失败', 'error');
     } finally {
@@ -96,7 +84,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
         </Alert>
       )}
 
-      <Box>
+      <Box className="cd-reading-surface">
         <Stack
           direction={{ xs: 'column', md: 'row' }}
           spacing={{ xs: 2, md: 3 }}
@@ -110,41 +98,21 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                 本地联机房间
               </Typography>
             </Stack>
-            {roomIds.length === 0 ? (
-              <Typography variant="h5" sx={{ mt: 1, color: 'text.disabled' }}>
-                未启动
-              </Typography>
-            ) : (
-              <Stack spacing={0.2} sx={{ mt: 0.5 }}>
-                {roomIds.map((roomId, index) => (
-                  <Stack key={`${roomId}-${index}`} direction="row" spacing={0.6} alignItems="center">
-                    <Typography
-                      variant={multiplier ? 'h4' : 'h2'}
-                      fontFamily="ui-monospace, monospace"
-                      sx={{ wordBreak: 'break-all', lineHeight: 1.15 }}
-                    >
-                      {roomId}
-                    </Typography>
-                    {multiplier && (
-                      <Typography variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
-                        房间 {index + 1}
-                      </Typography>
-                    )}
-                    <Tooltip title="复制房间号">
-                      <IconButton size="small" onClick={() => copyRoom(roomId)} aria-label="复制房间号">
-                        <ContentCopy sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    </Tooltip>
-                  </Stack>
-                ))}
-              </Stack>
-            )}
+            <Typography variant="h4" sx={{ mt: 1, fontWeight: 800 }}>
+              {activeRooms.length ? (
+                <>
+                  {online} / {accounts.length} 在线
+                </>
+              ) : (
+                '未启动'
+              )}
+            </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              {multiplier
-                ? '玩家搜索任一房间号都可以进入同一个世界。'
-                : roomIds.length
-                  ? '在网易我的世界「本地联机」中搜索这个房间号。'
-                  : '启动房间后，房间号会显示在这里。'}
+              {activeRooms.some(row => row.roomId)
+                ? '按方案选择下方房间号，在「本地联机」中搜索。'
+                : activeRooms.length
+                  ? '暂无可分享的房间号，请查看下方房间状态。'
+                  : '启动房间后，可在下方复制房间号。'}
             </Typography>
           </Box>
 
@@ -158,7 +126,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               size="large"
               startIcon={<PlayArrow />}
               disabled={busy || allStarted || accounts.length === 0}
-              onClick={() => call('start', '剩余房间正在启动')}
+              onClick={() => call('start')}
             >
               {allStarted
                 ? allOnline
@@ -174,7 +142,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               color="inherit"
               startIcon={<Stop />}
               disabled={busy || activeRooms.length === 0}
-              onClick={() => call('stop', '正在停止全部房间')}
+              onClick={() => call('stop')}
             >
               停止全部房间
             </Button>
@@ -183,9 +151,9 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
 
         <Divider sx={{ my: { xs: 2, sm: 2.5 } }} />
 
-        <Stack direction="row" spacing={{ xs: 2.4, sm: 5 }} flexWrap="wrap" useFlexGap rowGap={1.6}>
+        <Stack sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1 }}>
           <Metric label="在线玩家" value={status.players ?? 0} hint="仅代理模式" />
-          <Metric label="账号" value={accounts.length} hint={`${activeRooms.length} 个房间运行中`} />
+          <Metric label="账号" value={accounts.length} hint={`${activeRooms.length} 个运行中`} />
           <Metric
             label="在线时间"
             value={<LiveDuration since={status.running ? status.connected_at : ''} />}
@@ -195,7 +163,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
       </Box>
 
       {activeRooms.length > 0 && (
-        <Box>
+        <Box className="cd-reading-surface">
           <Stack direction="row" justifyContent="space-between" alignItems="baseline">
             <Typography variant="h6">运行中的房间</Typography>
             <Typography variant="caption" color="text.secondary">
@@ -203,7 +171,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
             </Typography>
           </Stack>
           <Box>
-            {activeRooms.map(({ room, index }) => (
+            {activeRooms.map(({ room, index, roomId, profile, profileName }) => (
               <Box key={index} sx={{ py: 1.4, borderTop: 1, borderColor: 'divider' }}>
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
@@ -231,15 +199,15 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                       flexWrap="wrap"
                       useFlexGap
                     >
-                      <Typography variant="caption" fontFamily="ui-monospace, monospace">
-                        {room.room_id || '未开房'}
+                      <Typography variant="h6" fontWeight={750} fontFamily="var(--cd-mono)">
+                        {roomId || '未开房'}
                       </Typography>
-                      {room.room_id ? (
+                      {roomId ? (
                         <Tooltip title="复制房间号">
                           <IconButton
                             size="small"
                             aria-label="复制房间号"
-                            onClick={() => copyRoom(room.room_id)}
+                            onClick={() => copyRoom(roomId)}
                             sx={{ p: 0.3 }}
                           >
                             <ContentCopy sx={{ fontSize: 14 }} />
@@ -250,7 +218,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                         {room.connection_mode === 'proxy' ? `${room.players ?? 0} 人` : '人数不可见'}
                       </Typography>
                       <Typography variant="caption" color="text.secondary" noWrap>
-                        · {room.profile_name || '默认配置'}
+                        · {profileName}
                       </Typography>
                     </Stack>
                   </Box>
@@ -261,12 +229,12 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                           size="small"
                           aria-label="分享房间二维码"
                           title="分享房间二维码"
-                          disabled={!room.room_id || !accounts[index]?.uid}
+                          disabled={!roomId || !accounts[index]?.uid}
                           onClick={() =>
                             setShare({
-                              roomId: room.room_id,
+                              roomId,
                               ownerUid: accounts[index]?.uid,
-                              roomName: profileOf(index)?.room_name,
+                              roomName: profile?.room_name,
                             })
                           }
                         >
@@ -285,12 +253,12 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
         </Box>
       )}
 
-      {accounts.length > 0 && (
+      {stopped.length > 0 && (
         <Box>
           <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-            <Typography variant="h6">账号仪表盘</Typography>
+            <Typography variant="h6">{activeRooms.length ? '未启动的账号' : '账号仪表盘'}</Typography>
             <Typography variant="caption" color="text.secondary">
-              {accounts.length} 个
+              {stopped.length} 个
             </Typography>
           </Stack>
           <List
@@ -304,16 +272,15 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               bgcolor: 'background.paper',
             }}
           >
-            {accounts.map((account, index) => {
-              const room = rooms[index];
+            {stopped.map(({ account, index }, position) => {
               const name = account.name || account.label || account.email || `房间 ${index + 1}`;
-              const phase = room?.phase && room.phase !== 'stopped' ? '在线' : '未开房';
+              const phase = '未开房';
               return (
                 <ListItemButton
                   key={index}
                   aria-label={`打开 ${name} 的仪表盘`}
                   onClick={() => onOpenAccount?.(index)}
-                  sx={{ minHeight: 56, px: 1.5, borderTop: index ? 1 : 0, borderColor: 'divider' }}
+                  sx={{ minHeight: 56, px: 1.5, borderTop: position ? 1 : 0, borderColor: 'divider' }}
                 >
                   <AccountAvatar account={account} size={32} />
                   <ListItemText
