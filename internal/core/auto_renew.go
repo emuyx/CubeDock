@@ -253,6 +253,24 @@ func (m *Manager) UpdateAccountHealthForToken(index int, token, name, uid string
 	return nil
 }
 
+// SetAccountProfileError records a profile lookup failure without touching the
+// stored identity (name/UID/level/avatar) or verification timestamps. It is
+// guarded by the session token so a concurrent re-login is never overwritten.
+func (m *Manager) SetAccountProfileError(index int, token, message string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if index < 0 || index >= len(m.tokens) || m.tokens[index] != token || index >= len(m.accounts) {
+		return fmt.Errorf("账号已变化")
+	}
+	next := append([]accountRecord(nil), m.accounts...)
+	next[index].ProfileError = message
+	if err := m.store.SaveAccounts(next); err != nil {
+		return err
+	}
+	m.accounts = next
+	return nil
+}
+
 // SetAccountSessionError records that a live health check proved the stored
 // session is no longer accepted by NetEase.
 func (m *Manager) SetAccountSessionError(index int, token, message string) error {

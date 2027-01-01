@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/emuyx/cubedock/internal/config"
@@ -44,6 +45,11 @@ type Engine struct {
 	logger    *log.Logger
 	logWriter *rotatingLog
 	*core.Manager
+
+	// stuckRooms records rooms that were still running when the last Shutdown
+	// timed out. Close then uses a bounded wait instead of blocking forever.
+	stuckMu    sync.Mutex
+	stuckRooms []int
 }
 
 // New prepares the data directory runtime and starts the room manager.
@@ -110,16 +116,36 @@ func (e *Engine) LogPath() string {
 	return e.logWriter.Path()
 }
 
-// Shutdown asks every room to stop and waits for the runtime map to drain.
+// Shutdown asks every room to stop and waits for the runtime map to drain. If
+// the timeout expires, the remaining room indexes are recorded so Close can
+// avoid an unbounded wait.
 func (e *Engine) Shutdown(timeout time.Duration) {
-	stopManager(e.Manager, timeout)
+	stuck := stopManager(e.Manager, timeout)
+	e.stuckMu.Lock()
+	e.stuckRooms = stuck
+	e.stuckMu.Unlock()
+	if len(stuck) > 0 {
+		e.logf("关闭超时：房间 %v 仍在运行；Close 将不再无限等待", stuck)
+	}
 }
 
 // Close stops background maintenance and releases the log file. Stop must have
-// been called first.
+// been called first. When Shutdown already timed out, the wait for stuck rooms
+// is bounded so the process can still exit.
 func (e *Engine) Close() error {
 	if e.Manager != nil {
-		e.Manager.Close()
+		e.stuckMu.Lock()
+		stuck := e.stuckRooms
+		e.stuckRooms = nil
+		e.stuckMu.Unlock()
+		if len(stuck) > 0 {
+			left := e.Manager.CloseTimed(0)
+			if len(left) > 0 {
+				e.logf("Close：房间 %v 仍未退出，不再等待", left)
+			}
+		} else {
+			e.Manager.Close()
+		}
 	}
 	if e.logWriter == nil {
 		return nil
@@ -129,12 +155,19 @@ func (e *Engine) Close() error {
 	return err
 }
 
+func (e *Engine) logf(format string, args ...any) {
+	if e.logger != nil {
+		e.logger.Printf(format, args...)
+	}
+}
+
 // stopManager keeps calling Stop while waiting because an auto-start/auth flow
 // that was already in progress can register a runtime just after the first
-// Stop.
-func stopManager(manager *core.Manager, timeout time.Duration) {
+// Stop. It returns the indexes of rooms still running when the timeout expires
+// (nil when everything drained in time).
+func stopManager(manager *core.Manager, timeout time.Duration) []int {
 	if manager == nil {
-		return
+		return nil
 	}
 	manager.Stop()
 	done := make(chan struct{})
@@ -149,11 +182,11 @@ func stopManager(manager *core.Manager, timeout time.Duration) {
 	for {
 		select {
 		case <-done:
-			return
+			return nil
 		case <-ticker.C:
 			manager.Stop()
 		case <-timer.C:
-			return
+			return manager.RunningRoomIndexes()
 		}
 	}
 }

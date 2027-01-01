@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -668,6 +669,42 @@ func (s *roomSupervisor) Wait() {
 	<-idle
 }
 
+// waitIdle waits up to timeout for every room runtime to drain. timeout <= 0
+// only checks whether the supervisor is already idle.
+func (s *roomSupervisor) waitIdle(timeout time.Duration) bool {
+	s.manager.mu.Lock()
+	idle := s.idle
+	s.manager.mu.Unlock()
+	select {
+	case <-idle:
+		return true
+	default:
+	}
+	if timeout <= 0 {
+		return false
+	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-idle:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// runtimeIndexes returns the sorted indexes of rooms that still have a runtime.
+func (s *roomSupervisor) runtimeIndexes() []int {
+	s.manager.mu.Lock()
+	defer s.manager.mu.Unlock()
+	indexes := make([]int, 0, len(s.runtimes))
+	for index := range s.runtimes {
+		indexes = append(indexes, index)
+	}
+	sort.Ints(indexes)
+	return indexes
+}
+
 // run supervises one account's room: upstream check, authentication, room
 // creation and the retry/backoff loop.
 func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Profile, token string, authMethod netease.AuthMethod) {
@@ -709,6 +746,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			status.RoomID = 0
 			status.Players = 0
 			status.RetryAt = ""
+			status.ConnectedAt = ""
 			status.RoomRefreshSeconds = 0
 			status.NextRoomRefreshAt = ""
 			attempts = status.Attempts
@@ -859,6 +897,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			status.ErrorHint = errorHint
 			status.RoomID = 0
 			status.Players = 0
+			status.ConnectedAt = ""
 			status.RetryAt = time.Now().Add(delay).Format(time.RFC3339)
 			status.UpstreamOnline = false
 		})
@@ -1542,6 +1581,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				status.Phase = "refreshing"
 				status.NextRoomRefreshAt = ""
 				status.RetryAt = ""
+				status.ConnectedAt = ""
 				status.LastError = ""
 			})
 			guests := s.disconnectRoomGuests(host, rl)

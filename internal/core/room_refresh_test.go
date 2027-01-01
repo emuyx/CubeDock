@@ -117,6 +117,9 @@ func TestRoomAutoRefreshReopensRoom(t *testing.T) {
 	if rooms[0].Attempts != 1 {
 		t.Fatalf("refresh incremented attempts to %d", rooms[0].Attempts)
 	}
+	if rooms[0].ConnectedAt == "" {
+		t.Fatal("recreated room has no ConnectedAt")
+	}
 	if rooms[0].LastError != "" || rooms[0].RetryAt != "" {
 		t.Fatalf("refresh left error/retry state: %q %q", rooms[0].LastError, rooms[0].RetryAt)
 	}

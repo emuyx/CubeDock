@@ -82,8 +82,10 @@ type RoomStatus struct {
 	AutoFriendMembers bool `json:"auto_friend_members,omitempty"`
 }
 
-// Status is the console snapshot. The top-level room fields mirror the first
-// active room for older clients; Players is the total across active rooms.
+// Status is the console snapshot. The top-level room fields mirror the
+// highest-priority active room (lowest phaseRank, ties go to the lowest index);
+// Players is the total across active rooms, and LastError/ErrorStage/ErrorHint
+// describe the first room with an error.
 type Status struct {
 	Phase           string          `json:"phase"`
 	Running         bool            `json:"running"`
@@ -289,22 +291,60 @@ func (m *Manager) Close() {
 	if m == nil {
 		return
 	}
-	m.closeOnce.Do(func() {
-		if m.cancel != nil {
-			m.cancel()
-		}
-	})
+	m.cancelBackground()
 	// Tests and adapters rely on Close to release every room goroutine and
 	// its final status write; otherwise TempDir cleanup can race with persist.
 	if m.rooms != nil {
 		m.rooms.Stop()
 		m.rooms.Wait()
 	}
-	if m.keepAliveDone != nil {
-		select {
-		case <-m.keepAliveDone:
-		case <-time.After(5 * time.Second):
+	m.waitKeepAlive()
+}
+
+// CloseTimed is Close with a bounded wait for room runtimes. It returns the
+// sorted indexes of rooms that were still running when the timeout expired so
+// an exiting process can log them instead of blocking forever. A timeout <= 0
+// only checks whether rooms already drained.
+func (m *Manager) CloseTimed(timeout time.Duration) []int {
+	if m == nil {
+		return nil
+	}
+	m.cancelBackground()
+	var stuck []int
+	if m.rooms != nil {
+		m.rooms.Stop()
+		if !m.rooms.waitIdle(timeout) {
+			stuck = m.rooms.runtimeIndexes()
 		}
+	}
+	m.waitKeepAlive()
+	return stuck
+}
+
+// RunningRoomIndexes lists the room indexes that still have a runtime
+// (starting, running or stopping), sorted ascending.
+func (m *Manager) RunningRoomIndexes() []int {
+	if m == nil || m.rooms == nil {
+		return nil
+	}
+	return m.rooms.runtimeIndexes()
+}
+
+func (m *Manager) cancelBackground() {
+	m.closeOnce.Do(func() {
+		if m.cancel != nil {
+			m.cancel()
+		}
+	})
+}
+
+func (m *Manager) waitKeepAlive() {
+	if m.keepAliveDone == nil {
+		return
+	}
+	select {
+	case <-m.keepAliveDone:
+	case <-time.After(5 * time.Second):
 	}
 }
 
@@ -352,15 +392,12 @@ func (m *Manager) Snapshot() Status {
 	s.ErrorHint = ""
 	s.UpstreamOnline = false
 	s.UpstreamVersion = ""
-	first := -1
-	best := len(phaseRank)
+	primaryIndex := -1
+	best := len(phaseRank) + 1
 	for index := range s.Rooms {
 		status := &s.Rooms[index]
 		if status.Phase == "" || status.Phase == "stopped" {
 			continue
-		}
-		if first < 0 {
-			first = index
 		}
 		s.Players += status.Players
 		if status.UpstreamOnline {
@@ -374,24 +411,27 @@ func (m *Manager) Snapshot() Status {
 			s.ErrorStage = status.ErrorStage
 			s.ErrorHint = status.ErrorHint
 		}
-		if rank, ok := phaseRank[status.Phase]; ok && rank < best {
+		rank, ok := phaseRank[status.Phase]
+		if !ok {
+			rank = len(phaseRank)
+		}
+		// Strictly-less keeps the lowest index on ties, and the first active
+		// room when none has a ranked phase.
+		if primaryIndex < 0 || rank < best {
+			primaryIndex = index
 			best = rank
 		}
 	}
-	if first < 0 {
+	if primaryIndex < 0 {
 		s.Phase = "stopped"
 		s.RoomID, s.Account, s.ProtocolID = 0, "", 0
 		s.ConnectedAt, s.RetryAt, s.Attempts = "", "", 0
 		return s
 	}
-	primary := s.Rooms[first]
+	primary := s.Rooms[primaryIndex]
+	s.Phase = primary.Phase
 	s.RoomID, s.Account, s.ProtocolID = primary.RoomID, primary.Account, primary.ProtocolID
 	s.ConnectedAt, s.RetryAt, s.Attempts = primary.ConnectedAt, primary.RetryAt, primary.Attempts
-	for phase, rank := range phaseRank {
-		if rank == best {
-			s.Phase = phase
-		}
-	}
 	return s
 }
 

@@ -175,7 +175,7 @@ func (h *consoleHandler) refreshProfile(w http.ResponseWriter, r *http.Request) 
 	}
 	if fetchErr != nil {
 		message := redact.Sanitize(fetchErr.Error(), token)
-		_ = h.accounts.UpdateAccountProfile(body.Index, "", "", 0, "", message)
+		_ = h.accounts.SetAccountProfileError(body.Index, token, message)
 		if netease.IsCredentialError(fetchErr) {
 			_ = h.accounts.SetAccountSessionError(body.Index, token, "登录已过期，请更新登录")
 		}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/emuyx/cubedock/internal/config"
@@ -147,24 +148,37 @@ func (m *Manager) diagnosticUpstream(ctx context.Context, profiles []config.Prof
 			"所有转服配置方案均未运行；中转房间只在开房时启动",
 			"停止状态不检测中转房间连通性，开房后会自动启动")
 	}
-	status := DiagnosticOK
-	details := make([]string, 0, len(checked))
-	for _, profile := range checked {
-		pingCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		version, err := m.ping(pingCtx, profile)
-		cancel()
-		if err != nil {
-			if status == DiagnosticOK {
-				status = DiagnosticFail
+	// Ping every profile concurrently so several unreachable servers do not
+	// exhaust the caller's deadline one after another.
+	details := make([]string, len(checked))
+	errs := make([]error, len(checked))
+	var wg sync.WaitGroup
+	for position, profile := range checked {
+		wg.Add(1)
+		go func(position int, profile config.Profile) {
+			defer wg.Done()
+			pingCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			version, err := m.ping(pingCtx, profile)
+			cancel()
+			if err != nil {
+				errs[position] = err
+				details[position] = fmt.Sprintf("「%s」%s：%s", profile.Name, upstreamAddress(profile), err.Error())
+				return
 			}
-			details = append(details, fmt.Sprintf("「%s」%s：%s", profile.Name, upstreamAddress(profile), err.Error()))
-			continue
+			detail := fmt.Sprintf("「%s」%s", profile.Name, upstreamAddress(profile))
+			if strings.TrimSpace(version) != "" {
+				detail += " · " + version
+			}
+			details[position] = detail
+		}(position, profile)
+	}
+	wg.Wait()
+	status := DiagnosticOK
+	for _, err := range errs {
+		if err != nil {
+			status = DiagnosticFail
+			break
 		}
-		detail := fmt.Sprintf("「%s」%s", profile.Name, upstreamAddress(profile))
-		if strings.TrimSpace(version) != "" {
-			detail += " · " + version
-		}
-		details = append(details, detail)
 	}
 	hint := ""
 	if status == DiagnosticFail {

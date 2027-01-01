@@ -391,6 +391,38 @@ func TestKeepAliveRenewsExpiredSavedPassword(t *testing.T) {
 	}
 }
 
+func TestSetAccountProfileErrorKeepsIdentity(t *testing.T) {
+	manager := newTestManager(t)
+	addTestAccounts(t, manager, 1)
+	token, err := manager.Token(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.UpdateAccountProfile(0, "Alice", "1001", 12, "https://avatar", ""); err != nil {
+		t.Fatal(err)
+	}
+	before := manager.Accounts()[0]
+
+	if err := manager.SetAccountProfileError(0, "stale-token", "网络超时"); err == nil {
+		t.Fatal("SetAccountProfileError accepted a stale token")
+	}
+	if got := manager.Accounts()[0]; got.ProfileError != "" {
+		t.Fatalf("stale token write changed the account: %+v", got)
+	}
+
+	if err := manager.SetAccountProfileError(0, token, "网络超时"); err != nil {
+		t.Fatal(err)
+	}
+	after := manager.Accounts()[0]
+	if after.ProfileError != "网络超时" {
+		t.Fatalf("profile error = %q, want 网络超时", after.ProfileError)
+	}
+	if after.Name != "Alice" || after.UID != "1001" || after.Level != 12 ||
+		after.AvatarURL != "https://avatar" || after.VerifiedAt != before.VerifiedAt {
+		t.Fatalf("identity changed on failure: before=%+v after=%+v", before, after)
+	}
+}
+
 func hasEvent(events []Event, text string) bool {
 	for _, event := range events {
 		if strings.Contains(event.Message, text) {

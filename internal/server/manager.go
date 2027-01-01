@@ -25,6 +25,7 @@ type AccountAPI interface {
 	RemoveAccount(index int) error
 	UpdateAccountProfile(index int, name, uid string, level int, avatarURL, profileErr string) error
 	UpdateAccountHealthForToken(index int, token, name, uid string, level int, avatarURL, profileErr string) error
+	SetAccountProfileError(index int, token, message string) error
 	SetAccountSessionError(index int, token, message string) error
 	AssignAccountProfile(index int, profileID string) error
 	SetAccountKeepOnline(index int, enabled bool) error
