@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/stageerr"
 )
 
 // Room failure stages exposed on status and in the console. They group the
@@ -37,8 +38,13 @@ var roomErrorHints = map[string]string{
 	ErrorStagePacks:     "到配置方案「资源包」页重新拉取或确认与服务器资源包一致；加密/动态资源包暂不支持",
 }
 
+const peRateLimitHint = "网易 PE 认证被限流（2100）：稍等几十秒后会自动重试；避免短时间内反复开房或多账号同时操作"
+
 // guideRoomError classifies a room failure into a pipeline stage and returns a
-// short next-step hint for the console and logs.
+// short next-step hint for the console and logs. Typed stage tags and typed
+// error checks come first; the legacy wording-based fallback below stays for
+// errors that carry no stage tag (for example errors from limbo or third-party
+// code).
 func guideRoomError(err error, message, phase string) (string, string) {
 	text := message
 	if text == "" && err != nil {
@@ -46,13 +52,24 @@ func guideRoomError(err error, message, phase string) (string, string) {
 	}
 	lower := strings.ToLower(text)
 	switch {
+	case netease.IsPEAuthRateLimited(err):
+		return ErrorStagePE, peRateLimitHint
+	case errors.Is(err, netease.ErrSessionExpired) || errors.Is(err, netease.ErrProfileNameMissing) ||
+		netease.IsCredentialError(err):
+		return ErrorStageLogin, roomErrorHints[ErrorStageLogin]
+	}
+	if stage, ok := stageerr.Stage(err); ok {
+		if hint, exists := roomErrorHints[stage]; exists {
+			return stage, hint
+		}
+	}
+	switch {
 	case strings.Contains(text, "不可达") &&
 		(strings.Contains(text, "本地服务器") || strings.Contains(text, "中转房间")):
 		return ErrorStageUpstream, roomErrorHints[ErrorStageUpstream]
-	case netease.IsPEAuthRateLimited(err) || strings.Contains(text, "2100") || strings.Contains(text, "操作过于频繁"):
-		return ErrorStagePE, "网易 PE 认证被限流（2100）：稍等几十秒后会自动重试；避免短时间内反复开房或多账号同时操作"
-	case errors.Is(err, netease.ErrSessionExpired) || netease.IsCredentialError(err) ||
-		strings.Contains(text, "网易账号验证失败") || strings.Contains(text, "登录已过期") ||
+	case strings.Contains(text, "2100") || strings.Contains(text, "操作过于频繁"):
+		return ErrorStagePE, peRateLimitHint
+	case strings.Contains(text, "网易账号验证失败") || strings.Contains(text, "登录已过期") ||
 		strings.Contains(text, "安全验证") || strings.Contains(text, "1351") ||
 		strings.Contains(text, "缺少游戏名") || strings.Contains(text, "游戏名"):
 		return ErrorStageLogin, roomErrorHints[ErrorStageLogin]

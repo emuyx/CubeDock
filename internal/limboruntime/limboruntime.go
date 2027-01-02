@@ -17,6 +17,7 @@ type (
 	Server     = limbolib.Server
 	PullResult = limbolib.PullResult
 	PackInfo   = limbolib.PackInfo
+	PackList   = limbolib.PackList
 )
 
 // Start starts an in-process limbo listener.
@@ -35,12 +36,13 @@ func PullWithDialer(ctx context.Context, upstream, dir, name, uid, network strin
 }
 
 // ProbePacks returns the backend server's advertised pack UUID/version list
-// without downloading anything.
-func ProbePacks(ctx context.Context, upstream, name, uid, network string) ([]PackInfo, error) {
+// without downloading anything. The result reports whether the list is
+// complete (a timed-out probe may return a partial list).
+func ProbePacks(ctx context.Context, upstream, name, uid, network string) (PackList, error) {
 	return limbolib.ProbePacks(ctx, upstream, name, uid, network)
 }
 
 // ProbePacksWithDialer is ProbePacks with a custom NetEase v8 upstream dialer.
-func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network string, dialer nemcraknet.UpstreamDialer) ([]PackInfo, error) {
+func ProbePacksWithDialer(ctx context.Context, upstream, name, uid, network string, dialer nemcraknet.UpstreamDialer) (PackList, error) {
 	return limbolib.ProbePacksWithDialer(ctx, upstream, name, uid, network, dialer)
 }

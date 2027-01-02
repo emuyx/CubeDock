@@ -147,7 +147,7 @@ func TestPullResourcePacksFromStandardServer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	dst := t.TempDir()
-	if _, err := pullResourcePacksContext(ctx, listener.Addr().String(), dst, "CubeDockTestBot", "1000000001", "raknet", nil); err != nil {
+	if _, err := pullResourcePacksContext(ctx, &pullOp{}, listener.Addr().String(), dst, "CubeDockTestBot", "1000000001", "raknet", nil); err != nil {
 		t.Fatal(err)
 	}
 	pulled, _, err := loadResourcePacks(dst)
@@ -306,5 +306,170 @@ func TestAutoTransferSkipsForm(t *testing.T) {
 		}
 	case <-time.After(15 * time.Second):
 		t.Fatal("no automatic Transfer packet")
+	}
+}
+
+// T5: formReadTimeout clamps the idle wait to the remaining form-stage budget.
+func TestFormReadTimeout(t *testing.T) {
+	now := time.Unix(1000, 0)
+	if wait, ok := formReadTimeout(now, now.Add(10*time.Second), 30*time.Second); !ok || wait != 10*time.Second {
+		t.Fatalf("clamped wait = %s, %v; want 10s, true", wait, ok)
+	}
+	if wait, ok := formReadTimeout(now, now.Add(time.Minute), 30*time.Second); !ok || wait != 30*time.Second {
+		t.Fatalf("idle wait = %s, %v; want 30s, true", wait, ok)
+	}
+	if _, ok := formReadTimeout(now, now, time.Second); ok {
+		t.Fatal("expired stage deadline still reported ok")
+	}
+	if _, ok := formReadTimeout(now, now.Add(-time.Second), time.Second); ok {
+		t.Fatal("negative stage deadline still reported ok")
+	}
+}
+
+// T5: a client that never answers the limbo form is disconnected after the
+// idle timeout instead of holding a connection slot forever.
+func TestFormIdleTimeoutClosesConnection(t *testing.T) {
+	oldIdle := formIdleTimeout
+	formIdleTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { formIdleTimeout = oldIdle })
+
+	listener, err := (&minecraft.ListenConfig{
+		AuthenticationDisabled: true,
+		AllowUnknownPackets:    true,
+		AllowInvalidPackets:    true,
+		TexturePacksRequired:   false,
+		ErrorLog:               slog.New(slog.NewTextHandler(os.Stderr, nil)),
+	}).Listen("raknet", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	form, err := buildSimpleForm("test", "test", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		accepted, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, func(string, ...any) {})
+	}()
+
+	dialer := minecraft.Dialer{
+		IdentityData: login.IdentityData{Identity: uuid.NewString(), DisplayName: "IdleForm"},
+	}
+	conn, err := dialer.Dial("raknet", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	// Read until the form arrives, then stay silent.
+	gotForm := make(chan struct{})
+	go func() {
+		for {
+			pk, err := conn.ReadPacket()
+			if err != nil {
+				return
+			}
+			if _, ok := pk.(*packet.ModalFormRequest); ok {
+				select {
+				case <-gotForm:
+				default:
+					close(gotForm)
+				}
+				return
+			}
+		}
+	}()
+	select {
+	case <-gotForm:
+	case <-time.After(15 * time.Second):
+		t.Fatal("form was not received")
+	}
+	select {
+	case <-served:
+	case <-time.After(15 * time.Second):
+		t.Fatal("serve did not return after the form idle timeout")
+	}
+}
+
+// T5: repeatedly closing the form is capped; after the limit the connection is
+// closed instead of re-opening the form forever.
+func TestFormReopenLimitClosesConnection(t *testing.T) {
+	oldLimit := formMaxReopens
+	formMaxReopens = 1
+	t.Cleanup(func() { formMaxReopens = oldLimit })
+
+	listener, err := (&minecraft.ListenConfig{
+		AuthenticationDisabled: true,
+		AllowUnknownPackets:    true,
+		AllowInvalidPackets:    true,
+		TexturePacksRequired:   false,
+		ErrorLog:               slog.New(slog.NewTextHandler(os.Stderr, nil)),
+	}).Listen("raknet", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	form, err := buildSimpleForm("test", "test", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		accepted, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, func(string, ...any) {})
+	}()
+
+	dialer := minecraft.Dialer{
+		IdentityData: login.IdentityData{Identity: uuid.NewString(), DisplayName: "ReopenForm"},
+	}
+	conn, err := dialer.Dial("raknet", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	forms := 0
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		for {
+			pk, err := conn.ReadPacket()
+			if err != nil {
+				return
+			}
+			request, ok := pk.(*packet.ModalFormRequest)
+			if !ok {
+				continue
+			}
+			forms++
+			// Closing the form sends a response without ResponseData.
+			_ = conn.WritePacket(&packet.ModalFormResponse{FormID: request.FormID})
+			_ = conn.Flush()
+		}
+	}()
+	select {
+	case <-closed:
+	case <-time.After(20 * time.Second):
+		t.Fatal("connection stayed open after the form reopen limit")
+	}
+	select {
+	case <-served:
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not return after the reopen limit")
+	}
+	if forms != 2 {
+		t.Fatalf("received %d forms, want 2 (initial + one reopen with limit 1)", forms)
 	}
 }

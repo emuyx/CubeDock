@@ -55,13 +55,10 @@ func Pull(ctx context.Context, upstream, dir, name, uid, network string) (PullRe
 // transport. CubeDock uses it to prepend a PROXY protocol header so a
 // whitelisting upstream accepts the puller connection.
 func PullWithDialer(ctx context.Context, upstream, dir, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) (PullResult, error) {
-	pullOpMu.Lock()
-	defer pullOpMu.Unlock()
-	resetPullConn()
-	return pullResourcePacksContext(ctx, upstream, dir, name, uid, network, upstreamDialer)
+	return pullResourcePacksContext(ctx, &pullOp{}, upstream, dir, name, uid, network, upstreamDialer)
 }
 
-func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) (PullResult, error) {
+func pullResourcePacksContext(ctx context.Context, op *pullOp, upstream, dir, name, uid, network string, upstreamDialer nemcraknet.UpstreamDialer) (PullResult, error) {
 	var result PullResult
 	upstream = strings.TrimSpace(upstream)
 	if upstream == "" {
@@ -106,7 +103,7 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 			// Packs are downloaded and the server sent the stack. Disconnect
 			// before sending Completed/entering the world.
 			log.Printf("[packs] 资源包下载完成，中止进入服务器")
-			sendPullDisconnect()
+			op.sendDisconnect()
 			saved, skipped, saveErr = savePulledPacks(conn.ResourcePacks(), dir, skippedLocal)
 			if saveErr != nil {
 				return saveErr
@@ -117,8 +114,8 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 		DisconnectOnInvalidPackets: false,
 		ErrorLog:                   logger,
 	}
-	if upstreamDialer != nil {
-		dialer.Network = neteaseV8{logger: logger, upstream: upstreamDialer}
+	if upstreamDialer != nil || network == "netease-v8" {
+		dialer.Network = neteaseV8{logger: logger, upstream: upstreamDialer, op: op}
 	}
 	log.Printf("[packs] 以 %s（UID %s）通过 %s 登录后端服 %s 拉取资源包", name, uid, network, upstream)
 	conn, err := dialer.DialContext(ctx, network, upstream)
@@ -127,7 +124,7 @@ func pullResourcePacksContext(ctx context.Context, upstream, dir, name, uid, net
 	}
 	if conn != nil {
 		// Fallback when the server never sent a stack; the hook did not run.
-		sendPullDisconnect()
+		op.sendDisconnect()
 		saved, skipped, saveErr = savePulledPacks(conn.ResourcePacks(), dir, skippedLocal)
 		_ = conn.Close()
 	}
@@ -178,9 +175,9 @@ func savePulledPacks(packs []*resource.Pack, dir string, skipped int) (saved, sk
 		// Count the advertised size before allocating so a server that
 		// repeatedly fails reads cannot trigger unbounded 512 MiB allocations.
 		total += int64(size)
-		data := make([]byte, size)
-		if _, err := pack.ReadAt(data, 0); err != nil && !errors.Is(err, io.EOF) {
-			log.Printf("[packs] 读取资源包 %s v%s 失败: %v", pack.UUID(), safeLog(pack.Version()), err)
+		data, readErr := readPackBytes(pack, size)
+		if readErr != nil {
+			log.Printf("[packs] 读取资源包 %s v%s 失败: %v", pack.UUID(), safeLog(pack.Version()), readErr)
 			skipped++
 			continue
 		}
@@ -208,7 +205,10 @@ func savePulledPacks(packs []*resource.Pack, dir string, skipped int) (saved, sk
 			_ = os.Remove(tmpName)
 			return 0, skipped, fmt.Errorf("写入资源包失败: %w", err)
 		}
-		_ = os.Remove(target)
+		// Rename directly over the target: os.Rename replaces an existing
+		// destination on both Unix and Windows (MOVEFILE_REPLACE_EXISTING), so
+		// there is no remove-then-rename window in which the old pack is gone
+		// while the new one is not yet in place (T4).
 		if err := os.Rename(tmpName, target); err != nil {
 			_ = os.Remove(tmpName)
 			return 0, skipped, fmt.Errorf("保存资源包失败: %w", err)
@@ -217,6 +217,24 @@ func savePulledPacks(packs []*resource.Pack, dir string, skipped int) (saved, sk
 		saved++
 	}
 	return saved, skipped, nil
+}
+
+// readPackBytes reads exactly size bytes from the start of a pack. A short
+// read (fewer bytes than advertised, e.g. io.EOF before the declared size) is
+// rejected so a truncated download is never saved as a valid pack (T6).
+func readPackBytes(reader io.ReaderAt, size int) ([]byte, error) {
+	data := make([]byte, size)
+	n, err := reader.ReadAt(data, 0)
+	if n != size {
+		if err != nil {
+			return nil, fmt.Errorf("短读（%d/%d 字节）: %w", n, size, err)
+		}
+		return nil, fmt.Errorf("短读（%d/%d 字节）", n, size)
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	return data, nil
 }
 
 // safePackFileName builds a pack file name from a remote UUID and version.

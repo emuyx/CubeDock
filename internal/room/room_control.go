@@ -140,12 +140,19 @@ func (i ReadyInfo) String() string {
 		i.ServerAddress, i.ServerRaknetGUID, i.RTCRoomID, i.NetherNetID, i.WebRTCCompressEnabled)
 }
 
+// defaultReadyServerAddress is the verified SAY_READY server address.
+const defaultReadyServerAddress = "127.0.0.1|19132"
+
 func (h *Host) readyInfo() ReadyInfo {
-	return ReadyInfo{
-		ServerAddress:         "127.0.0.1|19132",
+	info := ReadyInfo{
+		ServerAddress:         defaultReadyServerAddress,
 		NetherNetID:           strconv.FormatUint(h.networkID, 10),
 		WebRTCCompressEnabled: true,
 	}
+	if h.options.ReadyInfo != nil {
+		info = h.options.ReadyInfo(info)
+	}
+	return info
 }
 
 func (h *Host) sendReady(info ReadyInfo) error {

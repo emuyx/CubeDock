@@ -1,7 +1,6 @@
 package core
 
 import (
-	"context"
 	"time"
 )
 
@@ -20,14 +19,6 @@ const (
 // performanceReportInterval bounds how often a running room refreshes the
 // lobby-card markers. The upstream ping check itself runs every 15 seconds.
 const performanceReportInterval = time.Minute
-
-// roomStatsHost is the optional room-host surface used to keep the official
-// lobby card up to date. Fake hosts used in tests may not implement it.
-type roomStatsHost interface {
-	ReportEnterGame() error
-	UpdatePerformance(ownerPing, perfLv uint8) error
-	SetDisplayModList(ctx context.Context, mods []uint64) error
-}
 
 // ownerPingLevel maps the measured upstream RTT to DelayPerformanceLevel. The
 // exact thresholds are a CubeDock heuristic because the official client

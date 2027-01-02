@@ -6,6 +6,7 @@ import (
 
 	"github.com/emuyx/cubedock/internal/auth"
 	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/limboruntime"
 	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/platform"
 	"github.com/emuyx/cubedock/internal/room"
@@ -64,6 +65,13 @@ type PackPuller interface {
 	PullPacks(ctx context.Context, profile config.Profile, name, uid string) (string, error)
 }
 
+// PackProber probes a transfer profile's backend server for its advertised
+// resource packs without downloading them. The result reports whether the
+// list is complete so callers never compare against a partial probe (T3).
+type PackProber interface {
+	ProbePacks(ctx context.Context, profile config.Profile, name, uid string) (limboruntime.PackList, error)
+}
+
 // Pinger checks whether a profile's upstream server is reachable.
 type Pinger interface {
 	PingUpstream(ctx context.Context, profile config.Profile) (string, error)
@@ -76,13 +84,14 @@ type Dependencies struct {
 	Secrets platform.SecretStore
 	Locker  platform.Locker
 
-	Auth    RoomAuthenticator
-	Rooms   RoomOpener
-	Limbo   LimboRunner
-	Packs   PackPuller
-	Pinger  Pinger
-	Renewer AccountRenewer
-	Prober  AccountProber
+	Auth       RoomAuthenticator
+	Rooms      RoomOpener
+	Limbo      LimboRunner
+	Packs      PackPuller
+	PackProber PackProber
+	Pinger     Pinger
+	Renewer    AccountRenewer
+	Prober     AccountProber
 }
 
 func (d Dependencies) withDefaults() Dependencies {
@@ -107,7 +116,30 @@ func (d Dependencies) withDefaults() Dependencies {
 	if d.Prober == nil {
 		d.Prober = accountProberFunc(auth.LookupProfileFor)
 	}
+	if d.PackProber == nil {
+		d.PackProber = packProberFunc(defaultProbePacks)
+	}
 	return d
+}
+
+// defaultProbePacks probes the profile's upstream through the NetEase v8
+// transport with the profile's management PPv2 dialer.
+func defaultProbePacks(ctx context.Context, profile config.Profile, name, uid string) (limboruntime.PackList, error) {
+	return limboruntime.ProbePacksWithDialer(ctx, profile.Upstream, name, uid, "netease-v8", managementPPv2Dialer(profile))
+}
+
+type packProberFunc func(context.Context, config.Profile, string, string) (limboruntime.PackList, error)
+
+func (f packProberFunc) ProbePacks(ctx context.Context, profile config.Profile, name, uid string) (limboruntime.PackList, error) {
+	return f(ctx, profile, name, uid)
+}
+
+// probePacks probes a profile's backend through the injected prober.
+func (m *Manager) probePacks(ctx context.Context, profile config.Profile, name, uid string) (limboruntime.PackList, error) {
+	if m.deps.PackProber == nil {
+		return defaultProbePacks(ctx, profile, name, uid)
+	}
+	return m.deps.PackProber.ProbePacks(ctx, profile, name, uid)
 }
 
 type roomAuthenticatorFunc func(context.Context, netease.AuthMethod, uint8, string, bool) (auth.RoomInfo, error)

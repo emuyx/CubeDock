@@ -79,7 +79,7 @@ import DiagnosticsPanel from './DiagnosticsPanel.jsx';
 import useMutation from './mutation.js';
 import roomCover from './assets/background.webp';
 
-const ROOM_TAG_LABELS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '竞技', '休闲'];
+const ROOM_TAG_LABELS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '对抗', '休闲'];
 
 function Metric({ label, value, hint }) {
   return (

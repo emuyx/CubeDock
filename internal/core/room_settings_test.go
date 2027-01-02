@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/emuyx/cubedock/internal/config"
@@ -360,5 +362,155 @@ func TestUpdateRoomSettingsClearsPlatformBit(t *testing.T) {
 	}
 	if len(host.privacies) != 1 || host.privacies[0] != config.PrivacyEveryone {
 		t.Fatalf("privacy calls = %v, want [0]", host.privacies)
+	}
+}
+
+// partialSettingsHost fails one of the TanLobby steps on demand.
+type partialSettingsHost struct {
+	*recordingSettingsHost
+	infoErr    error
+	privacyErr error
+}
+
+func (h *partialSettingsHost) ChangeRoomInfo(ctx context.Context, settings room.RoomSettings) error {
+	if h.infoErr != nil {
+		return h.infoErr
+	}
+	return h.recordingSettingsHost.ChangeRoomInfo(ctx, settings)
+}
+
+func (h *partialSettingsHost) ChangePrivacy(ctx context.Context, privacy uint8) error {
+	if h.privacyErr != nil {
+		return h.privacyErr
+	}
+	return h.recordingSettingsHost.ChangePrivacy(ctx, privacy)
+}
+
+// blockingSettingsHost blocks inside ChangeRoomInfo until the test releases it.
+type blockingSettingsHost struct {
+	*recordingSettingsHost
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (h *blockingSettingsHost) ChangeRoomInfo(ctx context.Context, settings room.RoomSettings) error {
+	close(h.entered)
+	<-h.release
+	return h.recordingSettingsHost.ChangeRoomInfo(ctx, settings)
+}
+
+// L2: when the tag step succeeds but CHANGE_ROOMINFO fails, the runtime and
+// status keep the applied tags and report the partial result.
+func TestUpdateRoomSettingsRecordsTagsAppliedBeforeInfoFailure(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	profile.RoomName = "旧房间"
+	profile.MaxPlayers = 4
+	profile.RoomTags = []uint8{1}
+	host := &partialSettingsHost{
+		recordingSettingsHost: &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)},
+		infoErr:               errors.New("房间名称需要 VIP"),
+	}
+	runtime := &roomRuntime{index: 0, profile: profile}
+	manager.rooms.runtimes[0] = runtime
+	manager.rooms.hosts[0] = host
+
+	_, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "新房间", RoomPassword: profile.RoomPassword, MaxPlayers: 8,
+		RoomTags: []uint8{3, 4}, MinLevel: profile.MinLevel,
+	})
+	if err == nil || !strings.Contains(err.Error(), "房间标签已生效") {
+		t.Fatalf("err = %v, want a partial-applied message", err)
+	}
+	if len(host.tags) != 1 || len(host.changes) != 0 {
+		t.Fatalf("host calls = %d/%d, want tags only", len(host.tags), len(host.changes))
+	}
+	if len(runtime.profile.RoomTags) != 2 || runtime.profile.RoomTags[0] != 3 || runtime.profile.RoomTags[1] != 4 {
+		t.Fatalf("runtime tags = %v, want applied tags", runtime.profile.RoomTags)
+	}
+	if runtime.profile.RoomName != "旧房间" || runtime.profile.MaxPlayers != 4 {
+		t.Fatalf("runtime profile changed beyond the applied step: %+v", runtime.profile)
+	}
+	stored := manager.Snapshot().Rooms[0].Settings
+	if stored == nil || len(stored.RoomTags) != 2 || stored.RoomTags[0] != 3 ||
+		stored.RoomName != "旧房间" || stored.MaxPlayers != 4 {
+		t.Fatalf("status settings = %+v, want applied tags with the old room info", stored)
+	}
+}
+
+// L2: when CHANGE_ROOMINFO succeeds but the platform-bit step fails, the
+// applied room info is kept locally and the error names the failed step.
+func TestUpdateRoomSettingsRecordsInfoAppliedBeforePlatformFailure(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	profile.RoomName = "旧房间"
+	profile.MaxPlayers = 4
+	host := &partialSettingsHost{
+		recordingSettingsHost: &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)},
+		privacyErr:            errors.New("节点超时"),
+	}
+	runtime := &roomRuntime{index: 0, profile: profile}
+	manager.rooms.runtimes[0] = runtime
+	manager.rooms.hosts[0] = host
+	disallowPC := true
+
+	_, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+		RoomName: "新房间", RoomPassword: profile.RoomPassword, MaxPlayers: 6,
+		MinLevel: profile.MinLevel, DisallowPC: &disallowPC,
+	})
+	if err == nil || !strings.Contains(err.Error(), "平台位") {
+		t.Fatalf("err = %v, want a platform-bit failure message", err)
+	}
+	if runtime.profile.RoomName != "新房间" || runtime.profile.MaxPlayers != 6 {
+		t.Fatalf("runtime profile = %+v, want the applied room info", runtime.profile)
+	}
+	if runtime.profile.DisallowPC {
+		t.Fatal("runtime profile kept the failed platform-bit change")
+	}
+	stored := manager.Snapshot().Rooms[0].Settings
+	if stored == nil || stored.RoomName != "新房间" || stored.MaxPlayers != 6 ||
+		stored.DisallowPC == nil || *stored.DisallowPC {
+		t.Fatalf("status settings = %+v, want applied info with the old platform bit", stored)
+	}
+}
+
+// L5: the slow TanLobby round trip does not hold the account action lock, so
+// starting/restarting the same account stays possible while settings apply.
+func TestUpdateRoomSettingsDoesNotHoldActionLock(t *testing.T) {
+	manager := newTestManager(t)
+	if _, err := manager.AddAccount("token", AccountMeta{Email: "a@example.com", Name: "Alice"}); err != nil {
+		t.Fatal(err)
+	}
+	profile := manager.config.Config().Profiles[0]
+	host := &blockingSettingsHost{
+		recordingSettingsHost: &recordingSettingsHost{fakeRoomHost: newFakeRoomHost(1234)},
+		entered:               make(chan struct{}),
+		release:               make(chan struct{}),
+	}
+	manager.rooms.runtimes[0] = &roomRuntime{index: 0, profile: profile}
+	manager.rooms.hosts[0] = host
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := manager.UpdateRoomSettings(context.Background(), 0, RoomSettings{
+			RoomName: "x", RoomPassword: profile.RoomPassword, MaxPlayers: 8,
+		})
+		done <- err
+	}()
+	<-host.entered
+	if !manager.rooms.actionLock(0).TryLock() {
+		close(host.release)
+		t.Fatal("actionLock is held across the settings network round trip")
+	}
+	manager.rooms.actionLock(0).Unlock()
+	close(host.release)
+	if err := <-done; err != nil {
+		t.Fatalf("UpdateRoomSettings: %v", err)
 	}
 }

@@ -104,7 +104,7 @@ func profileFieldSchemas() []FieldSchema {
 	refreshMin, refreshMax := intRange(0, 1440)
 	tagOptions := []FieldOption{
 		{Value: "0", Label: "生存"}, {Value: "1", Label: "创造"}, {Value: "2", Label: "冒险"}, {Value: "3", Label: "模拟"},
-		{Value: "4", Label: "动作"}, {Value: "5", Label: "建筑"}, {Value: "6", Label: "竞技"}, {Value: "7", Label: "休闲"},
+		{Value: "4", Label: "动作"}, {Value: "5", Label: "建筑"}, {Value: "6", Label: "对抗"}, {Value: "7", Label: "休闲"},
 	}
 	return []FieldSchema{
 		// Connection

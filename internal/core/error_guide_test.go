@@ -3,9 +3,11 @@ package core
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/stageerr"
 )
 
 func TestGuideRoomErrorStages(t *testing.T) {
@@ -40,5 +42,42 @@ func TestGuideRoomErrorStages(t *testing.T) {
 		if hint == "" {
 			t.Fatalf("%s: empty hint", tc.name)
 		}
+	}
+}
+
+// E1: staged errors are classified by their stage tag, even when the message
+// wording changes or has no keywords at all.
+func TestGuideRoomErrorUsesTypedStages(t *testing.T) {
+	stages := []string{
+		ErrorStageLogin, ErrorStagePE, ErrorStageDiscovery, ErrorStageNode, ErrorStageRakNet,
+		ErrorStageCrypto, ErrorStageRoom, ErrorStageSignaling, ErrorStageWebRTC,
+		ErrorStageUpstream, ErrorStagePacks,
+	}
+	for _, stage := range stages {
+		err := stageerr.Wrap(stage, errors.New("opaque failure"))
+		got, hint := guideRoomError(err, err.Error(), "creating")
+		if got != stage || hint == "" {
+			t.Errorf("stage %q: guide = %q (hint %q)", stage, got, hint)
+		}
+	}
+	// A staged non-credential PE failure must no longer be misread as login
+	// just because the wrapped message says 网易账号验证失败.
+	pe := stageerr.Wrapf(stageerr.PE, "网易账号验证失败: %w", errors.New("PE 请求超时: i/o timeout"))
+	if stage, _ := guideRoomError(pe, pe.Error(), "authenticating"); stage != ErrorStagePE {
+		t.Fatalf("staged PE failure = %q, want pe", stage)
+	}
+	// Credential errors and the 2100 rate limit take priority over the tag.
+	cred := stageerr.Wrapf(stageerr.PE, "网易账号验证失败: %w", &netease.PEAuthError{Code: 2001, Message: "会话已过期"})
+	if stage, _ := guideRoomError(cred, cred.Error(), "authenticating"); stage != ErrorStageLogin {
+		t.Fatalf("staged credential failure = %q, want login", stage)
+	}
+	limited := stageerr.Wrapf(stageerr.PE, "网易账号验证失败: %w", &netease.PEAuthError{Code: 2100, Message: "操作过于频繁"})
+	if stage, hint := guideRoomError(limited, limited.Error(), "authenticating"); stage != ErrorStagePE || !strings.Contains(hint, "2100") {
+		t.Fatalf("staged rate limit = %q, %q", stage, hint)
+	}
+	// A stage tag wins over misleading text in the legacy fallback.
+	discovery := stageerr.Wrap(stageerr.Discovery, errors.New("校验信令配置失败"))
+	if stage, _ := guideRoomError(discovery, discovery.Error(), ""); stage != ErrorStageDiscovery {
+		t.Fatalf("staged discovery failure = %q, want discovery", stage)
 	}
 }

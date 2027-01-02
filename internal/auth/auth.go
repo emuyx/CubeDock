@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/emuyx/cubedock/internal/netease"
+	"github.com/emuyx/cubedock/internal/stageerr"
 )
 
 // RoomInfo is the material returned by NetEase for hosting one room.
@@ -80,15 +81,15 @@ func PrepareRoomForOptions(ctx context.Context, method netease.AuthMethod, lobby
 	var info RoomInfo
 	session, err := unwrapToken(token)
 	if err != nil {
-		return info, err
+		return info, stageerr.Wrap(stageerr.Login, err)
 	}
 	client, err := netease.New(ctx)
 	if err != nil {
-		return info, fmt.Errorf("初始化网易认证客户端失败: %w", err)
+		return info, stageerr.Wrapf(stageerr.Discovery, "初始化网易认证客户端失败: %w", err)
 	}
 	client.SetTransferStatusFilter(statusFilter)
 	if err = client.AuthenticateFor(ctx, method, session); err != nil {
-		return info, fmt.Errorf("网易账号验证失败: %w", err)
+		return info, stageerr.Wrapf(stageerr.PE, "网易账号验证失败: %w", err)
 	}
 	result, err := client.CreateRoom(ctx)
 	if err != nil {

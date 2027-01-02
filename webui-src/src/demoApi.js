@@ -809,7 +809,7 @@ const demoProfileSchema = {
         { value: '3', label: '模拟' },
         { value: '4', label: '动作' },
         { value: '5', label: '建筑' },
-        { value: '6', label: '竞技' },
+        { value: '6', label: '对抗' },
         { value: '7', label: '休闲' },
       ],
       help: '最多选择 2 个；用于联机大厅展示，和 PvP、默认权限等后端规则无关',

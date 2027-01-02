@@ -151,6 +151,32 @@ func TestProfileSchemaBoundsMatchValidate(t *testing.T) {
 	}
 }
 
+// TestProfileSchemaRoomTagsMatchOfficialLabels locks the lobby tag labels to
+// the official client wording (游戏内设置→多人游戏→世界标签, 2027-01-01 capture):
+// the 7th tag is 对抗 (value 6), not 竞技.
+func TestProfileSchemaRoomTagsMatchOfficialLabels(t *testing.T) {
+	want := []string{"生存", "创造", "冒险", "模拟", "动作", "建筑", "对抗", "休闲"}
+	fields := ProfileSchema().Fields
+	var tags *FieldSchema
+	for i := range fields {
+		if fields[i].Key == "room_tags" {
+			tags = &fields[i]
+			break
+		}
+	}
+	if tags == nil {
+		t.Fatal("room_tags field missing from schema")
+	}
+	if len(tags.Options) != len(want) {
+		t.Fatalf("room_tags has %d options, want %d", len(tags.Options), len(want))
+	}
+	for i, option := range tags.Options {
+		if option.Value != strconv.Itoa(i) || option.Label != want[i] {
+			t.Errorf("room_tags option %d = {%q, %q}, want {%q, %q}", i, option.Value, option.Label, strconv.Itoa(i), want[i])
+		}
+	}
+}
+
 // TestProfileSchemaSelectOptionsMatchValidate checks that every select option
 // is accepted by Profile.Validate and that numeric selects really store
 // numbers (a string value would fail to decode into the numeric Go field).

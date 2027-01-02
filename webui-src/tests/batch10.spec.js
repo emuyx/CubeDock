@@ -1,11 +1,19 @@
 import { test, expect } from '@playwright/test';
 import { validateProfile } from '../src/profileSchema.js';
+import { ROOM_TAGS } from '../src/roomPresets.js';
 
 function watchPageErrors(page) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   return errors;
 }
+
+// --- §1.12: official lobby tag labels ---------------------------------------
+
+test('lobby tag labels match the official client wording', () => {
+  // 官方客户端「游戏内设置→多人游戏→世界标签」第 7 项为「对抗」（2027-01-01 抓包截图）。
+  expect(ROOM_TAGS).toEqual(['生存', '创造', '冒险', '模拟', '动作', '建筑', '对抗', '休闲']);
+});
 
 // --- A4: schema-driven validation -------------------------------------------
 

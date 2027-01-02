@@ -13,51 +13,37 @@ import (
 	"github.com/sandertv/gophertunnel/minecraft"
 )
 
-var (
-	pullConnMu  sync.Mutex
-	pullConn    *nemcraknet.Conn
-	pullConnGen uint64
-)
-
-// resetPullConn invalidates the connection recorded by a previous pull/probe
-// operation so a delayed disconnect timer from that operation cannot affect
-// the next one.
-func resetPullConn() {
-	pullConnMu.Lock()
-	pullConnGen++
-	pullConn = nil
-	pullConnMu.Unlock()
+// pullOp owns the raw NetEase connection of one pack pull or probe operation.
+// Every operation gets its own state, so pull and probe for different profiles
+// can run concurrently without sharing a connection or disconnecting each
+// other (T2).
+type pullOp struct {
+	mu   sync.Mutex
+	conn *nemcraknet.Conn
 }
 
-func currentPullGen() uint64 {
-	pullConnMu.Lock()
-	defer pullConnMu.Unlock()
-	return pullConnGen
+// setConn records the raw NetEase connection just dialed by this operation.
+func (o *pullOp) setConn(conn *nemcraknet.Conn) {
+	o.mu.Lock()
+	o.conn = conn
+	o.mu.Unlock()
 }
 
-// takePullConn returns the most recent raw NetEase connection so the puller can
-// send a RakNet DisconnectNotification before closing. When gen is non-zero it
-// must still match the current generation; stale timers get nil.
-func takePullConn(gen uint64) *nemcraknet.Conn {
-	pullConnMu.Lock()
-	defer pullConnMu.Unlock()
-	if gen != 0 && pullConnGen != gen {
-		return nil
-	}
-	conn := pullConn
-	pullConn = nil
+// takeConn returns and clears the recorded raw NetEase connection so the
+// puller can send a RakNet DisconnectNotification before closing.
+func (o *pullOp) takeConn() *nemcraknet.Conn {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	conn := o.conn
+	o.conn = nil
 	return conn
 }
 
-// sendPullDisconnect disconnects the connection owned by the current operation.
-func sendPullDisconnect() {
-	sendPullDisconnectGen(0)
-}
-
-// sendPullDisconnectGen writes a RakNet DisconnectNotification (0x15) on the
-// connection of the given generation. gen == 0 means the current operation.
-func sendPullDisconnectGen(gen uint64) {
-	raw := takePullConn(gen)
+// sendDisconnect writes a RakNet DisconnectNotification (0x15) on this
+// operation's connection. It is a no-op once the connection was taken or the
+// operation never dialed.
+func (o *pullOp) sendDisconnect() {
+	raw := o.takeConn()
 	if raw == nil {
 		return
 	}
@@ -70,19 +56,18 @@ func sendPullDisconnectGen(gen uint64) {
 }
 
 // neteaseV8 adapts CubeDock's vendored NetEase RakNet v8 client to the
-// gophertunnel network interface. It is used only by the pack puller.
+// gophertunnel network interface. It is used only by the pack puller/probe.
 type neteaseV8 struct {
 	logger   *slog.Logger
 	upstream nemcraknet.UpstreamDialer
+	op       *pullOp
 }
 
 func (n neteaseV8) DialContext(ctx context.Context, address string) (net.Conn, error) {
 	dialer := nemcraknet.Dialer{UpstreamDialer: n.upstream}
 	conn, err := dialer.DialContext(ctx, address)
-	if err == nil {
-		pullConnMu.Lock()
-		pullConn = conn
-		pullConnMu.Unlock()
+	if err == nil && n.op != nil {
+		n.op.setConn(conn)
 	}
 	return conn, err
 }

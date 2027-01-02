@@ -82,17 +82,22 @@ func (m *Manager) CheckResourcePacks(ctx context.Context, profileID string) (Res
 		return result, err
 	}
 	name, uid := m.packIdentity(profile.ID)
-	upstream, err := limboruntime.ProbePacksWithDialer(ctx, profile.Upstream, name, uid, "netease-v8", managementPPv2Dialer(profile))
+	probe, err := m.probePacks(ctx, profile, name, uid)
 	if err != nil {
 		return result, err
 	}
 	result.ProfileID = profile.ID
 	result.Dir = dir
 	result.Local = local.Packs
-	result.Upstream = upstream
+	result.Upstream = probe.Infos
 	result.CheckedAt = time.Now().Format(time.RFC3339)
+	if !probe.Complete {
+		// A partial list cannot be compared against the local directory: it
+		// would report a bogus "no missing packs" (T3).
+		return result, fmt.Errorf("探测后端资源包未完成：只收到 %d 个，列表不完整，请稍后重试", len(probe.Infos))
+	}
 
-	result.Missing, result.Extra, result.Warnings = compareResourcePacks(local.Packs, upstream)
+	result.Missing, result.Extra, result.Warnings = compareResourcePacks(local.Packs, probe.Infos)
 	return result, nil
 }
 

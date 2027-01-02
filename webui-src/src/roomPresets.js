@@ -1,7 +1,7 @@
 // Official built-in room names/tags. Keep this list in sync with the NetEase
 // client and the backend validation; the profile editor and the online room
 // settings dialog both import it.
-export const ROOM_TAGS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '竞技', '休闲'];
+export const ROOM_TAGS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '对抗', '休闲'];
 export const MAX_ROOM_TAGS = 2;
 export const BUILT_IN_ROOM_NAME = '来和我一起玩吧！';
 export const ROOM_NAME_SUGGESTIONS = [

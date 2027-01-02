@@ -34,6 +34,17 @@ const (
 	bedrockRuntim = 13064 // Geyser 1.21.120/1.21.130 block palette index.
 )
 
+// Form-stage bounds (T5): a client that connected and never answers the limbo
+// form must not occupy a connection slot forever. formIdleTimeout applies to
+// each wait for a form response, formTotalTimeout to the whole form stage
+// (including the reopen pauses) and formMaxReopens caps how many accidental
+// closes or invalid selections are re-opened for one connection.
+var (
+	formIdleTimeout  = 5 * time.Minute
+	formTotalTimeout = 15 * time.Minute
+	formMaxReopens   = 20
+)
+
 // Options configures one limbo listener.
 type Options struct {
 	Listen        string
@@ -434,9 +445,40 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 		return
 	}
 
+	formDeadline := time.Now().Add(formTotalTimeout)
+	reopens := 0
+	reopen := func(reason string) bool {
+		reopens++
+		if reopens > formMaxReopens {
+			logf("%s; reopen limit (%d) reached, closing connection", reason, formMaxReopens)
+			return false
+		}
+		logf("%s; reopening", reason)
+		time.Sleep(time.Second)
+		formID++
+		if err := sendForm(); err != nil {
+			logf("resend form: %v", err)
+			return false
+		}
+		return true
+	}
+
 	for {
+		wait, ok := formReadTimeout(time.Now(), formDeadline, formIdleTimeout)
+		if !ok {
+			logf("form stage exceeded %s; closing connection", formTotalTimeout)
+			return
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(wait))
 		pk, err := conn.ReadPacket()
 		if err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				if time.Now().After(formDeadline) {
+					logf("form stage exceeded %s; closing connection", formTotalTimeout)
+				} else {
+					logf("form response timed out after %s; closing connection", formIdleTimeout)
+				}
+			}
 			return
 		}
 		response, ok := pk.(*packet.ModalFormResponse)
@@ -447,22 +489,14 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 		if !ok {
 			// Closing the form is treated as accidental; reopen it after a
 			// short pause so the player can still choose an action.
-			logf("form closed without selection; reopening")
-			time.Sleep(time.Second)
-			formID++
-			if err := sendForm(); err != nil {
-				logf("resend form: %v", err)
+			if !reopen("form closed without selection") {
 				return
 			}
 			continue
 		}
 		var selected int
 		if json.Unmarshal(data, &selected) != nil {
-			logf("form selection invalid: %s; reopening", string(data))
-			time.Sleep(time.Second)
-			formID++
-			if err := sendForm(); err != nil {
-				logf("resend form: %v", err)
+			if !reopen("form selection invalid: " + string(data)) {
 				return
 			}
 			continue
@@ -494,15 +528,25 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 			time.Sleep(200 * time.Millisecond)
 			return
 		default:
-			logf("unknown form selection %d; reopening", selected)
-			time.Sleep(time.Second)
-			formID++
-			if err := sendForm(); err != nil {
-				logf("resend form: %v", err)
+			if !reopen(fmt.Sprintf("unknown form selection %d", selected)) {
 				return
 			}
 		}
 	}
+}
+
+// formReadTimeout returns how long to wait for the next form response: the
+// idle timeout clamped to the remaining time before the form stage deadline.
+// ok is false once the stage deadline has passed.
+func formReadTimeout(now, stageDeadline time.Time, idle time.Duration) (time.Duration, bool) {
+	remaining := stageDeadline.Sub(now)
+	if remaining <= 0 {
+		return 0, false
+	}
+	if idle > remaining {
+		return remaining, true
+	}
+	return idle, true
 }
 
 func sendEmptyChunk(conn *minecraft.Conn) error {

@@ -42,33 +42,32 @@ func (m *Manager) ConfigRevision() uint64 {
 	return m.config.Revision()
 }
 
-type roomSettingsHost interface {
-	ChangeRoomInfo(ctx context.Context, settings room.RoomSettings) error
-	ChangePrivacy(ctx context.Context, privacy uint8) error
-	SetTags(ctx context.Context, tags []uint8) error
-}
-
 // UpdateRoomSettings applies temporary room settings to a running room. It
 // does not write config.json or change the account's profile: the override
 // lives with this room runtime and is discarded when the room stops. Restart
 // the room to fall back to the configured values.
 func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings RoomSettings) (uint64, error) {
 	settings.RoomName = strings.TrimSpace(settings.RoomName)
-	if settings.MaxPlayers < 2 || settings.MaxPlayers > 10 {
-		return m.ConfigRevision(), fmt.Errorf("房间总人数（含 CubeDock）需在 2–10 之间")
+	if err := config.ValidateMaxPlayers(settings.MaxPlayers); err != nil {
+		return m.ConfigRevision(), err
 	}
-	if len(settings.RoomTags) > 2 {
-		return m.ConfigRevision(), fmt.Errorf("房间标签最多 2 个")
+	if err := config.ValidateRoomTagCount(len(settings.RoomTags)); err != nil {
+		return m.ConfigRevision(), err
 	}
-	if settings.PlayerAuth != nil && *settings.PlayerAuth > 2 {
-		return m.ConfigRevision(), fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
+	if settings.PlayerAuth != nil {
+		if err := config.ValidatePlayerAuth(*settings.PlayerAuth); err != nil {
+			return m.ConfigRevision(), err
+		}
 	}
 
 	host := m.rooms
 	if host == nil {
 		return m.ConfigRevision(), fmt.Errorf("房间尚未初始化")
 	}
-	lock := host.actionLock(index)
+	// Online settings updates may wait up to 30 seconds on TanLobby round
+	// trips, so they serialize on a room-scoped settings lock instead of
+	// actionLock: StartAccount/RestartAccount stay responsive meanwhile.
+	lock := host.settingsLock(index)
 	lock.Lock()
 	defer lock.Unlock()
 
@@ -79,7 +78,10 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		m.mu.Unlock()
 		return m.config.Revision(), fmt.Errorf("房间未运行，无法在线修改")
 	}
+	currentName := runtime.profile.RoomName
 	currentPassword := runtime.profile.RoomPassword
+	currentMinLevel := runtime.profile.MinLevel
+	currentMaxPlayers := runtime.profile.MaxPlayers
 	currentPlayerAuth := runtime.profile.EffectivePlayerAuth()
 	currentPrivacy := runtime.profile.EffectivePrivacy()
 	currentTags := append([]uint8(nil), runtime.profile.RoomTags...)
@@ -99,7 +101,7 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		disallowPC = *settings.DisallowPC
 	}
 
-	target, ok := roomHost.(roomSettingsHost)
+	target, ok := roomHost.(settingsHost)
 	if !ok {
 		return m.ConfigRevision(), fmt.Errorf("当前房间不支持在线修改")
 	}
@@ -116,13 +118,75 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 	default:
 		privacy = config.PrivacyEveryone
 	}
-	if privacy > config.PrivacyInvited {
-		return m.ConfigRevision(), fmt.Errorf("房间公开性必须为 0（所有人）、1（好友）或 2（仅受邀）")
+	if err := config.ValidatePrivacy(privacy); err != nil {
+		return m.ConfigRevision(), err
 	}
 	tags := append([]uint8(nil), settings.RoomTags...)
 	tagsChanged := !equalRoomTags(currentTags, tags)
 	if tagsChanged && len(tags) == 0 {
 		return m.ConfigRevision(), fmt.Errorf("在线清空房间标签不受支持，请停止房间后修改配置方案")
+	}
+
+	// TanLobby applies the change in separate steps. Record every step that
+	// succeeds right away so a later failure leaves the runtime and status
+	// showing what actually took effect (L2); a failure message names the
+	// steps that were already applied.
+	tagsApplied := !tagsChanged
+	infoApplied := false
+	platformChanged := disallowPC != currentDisallowPC
+	platformApplied := !platformChanged
+	storeApplied := func() {
+		m.mu.Lock()
+		current := host.runtimes[index]
+		if current == runtime {
+			if tagsApplied {
+				current.profile.RoomTags = config.RoomTags(append([]uint8(nil), tags...))
+			}
+			if infoApplied {
+				current.profile.RoomName = settings.RoomName
+				current.profile.RoomPassword = settings.RoomPassword
+				current.profile.MinLevel = settings.MinLevel
+				current.profile.MaxPlayers = settings.MaxPlayers
+				current.profile.FriendsOnly = privacy != config.PrivacyEveryone
+				current.profile.Privacy = &privacy
+				current.profile.PlayerAuth = &playerAuth
+			}
+			if platformApplied && platformChanged {
+				current.profile.DisallowPC = disallowPC
+			}
+			// PvP is a creation-time marker (TanCreateRoomRequest.PvP) and is
+			// not part of CHANGE_ROOMINFO, so it deliberately keeps the
+			// profile value.
+		}
+		m.syncRoomsLocked()
+		if current == runtime && index >= 0 && index < len(m.status.Rooms) {
+			stored := settings
+			if tagsApplied {
+				stored.RoomTags = append([]uint8(nil), tags...)
+			} else {
+				stored.RoomTags = append([]uint8(nil), currentTags...)
+			}
+			effectivePrivacy := privacy
+			effectivePlayerAuth := playerAuth
+			if !infoApplied {
+				stored.RoomName = currentName
+				stored.RoomPassword = currentPassword
+				stored.MinLevel = currentMinLevel
+				stored.MaxPlayers = currentMaxPlayers
+				effectivePrivacy = currentPrivacy
+				effectivePlayerAuth = currentPlayerAuth
+			}
+			effectiveDisallowPC := disallowPC
+			if !platformApplied {
+				effectiveDisallowPC = currentDisallowPC
+			}
+			stored.Privacy = &effectivePrivacy
+			stored.FriendsOnly = effectivePrivacy != config.PrivacyEveryone
+			stored.PlayerAuth = &effectivePlayerAuth
+			stored.DisallowPC = &effectiveDisallowPC
+			m.status.Rooms[index].Settings = &stored
+		}
+		m.mu.Unlock()
 	}
 
 	applyCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -134,6 +198,8 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		if err := target.SetTags(applyCtx, tags); err != nil {
 			return m.ConfigRevision(), err
 		}
+		tagsApplied = true
+		storeApplied()
 	}
 	if err := target.ChangeRoomInfo(applyCtx, room.RoomSettings{
 		Privacy:        privacy,
@@ -144,9 +210,14 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		MinLevel:       settings.MinLevel,
 		PlayerAuth:     playerAuth,
 	}); err != nil {
+		if tagsApplied && tagsChanged {
+			return m.ConfigRevision(), fmt.Errorf("房间标签已生效，但房间信息未修改：%w", err)
+		}
 		return m.ConfigRevision(), err
 	}
-	if disallowPC != currentDisallowPC {
+	infoApplied = true
+	storeApplied()
+	if platformChanged {
 		platform := config.PrivacyEveryone // zero platform bit
 		if disallowPC {
 			platform = config.PlatformOnlyPE
@@ -154,36 +225,19 @@ func (m *Manager) UpdateRoomSettings(ctx context.Context, index int, settings Ro
 		// CHANGE_ROOMINFO carries privacy without the platform bit, so apply
 		// the platform change afterwards to keep it final.
 		if err := target.ChangePrivacy(applyCtx, privacy|platform); err != nil {
-			return m.ConfigRevision(), fmt.Errorf("在线修改平台位失败: %w", err)
+			return m.ConfigRevision(), fmt.Errorf("房间基本信息已生效，但在线修改平台位失败：%w", err)
 		}
+		platformApplied = true
+		storeApplied()
 	}
 
-	settings.RoomTags = tags
 	m.mu.Lock()
-	if current := host.runtimes[index]; current != nil {
-		current.profile.RoomName = settings.RoomName
-		current.profile.RoomPassword = settings.RoomPassword
-		current.profile.RoomTags = config.RoomTags(append([]uint8(nil), tags...))
-		current.profile.MinLevel = settings.MinLevel
-		current.profile.MaxPlayers = settings.MaxPlayers
-		current.profile.FriendsOnly = privacy != config.PrivacyEveryone
-		current.profile.Privacy = &privacy
-		current.profile.DisallowPC = disallowPC
-		current.profile.PlayerAuth = &playerAuth
-		// PvP is a creation-time marker (TanCreateRoomRequest.PvP) and is not
-		// part of CHANGE_ROOMINFO, so it deliberately keeps the profile value.
-	}
-	m.syncRoomsLocked()
-	if index >= 0 && index < len(m.status.Rooms) {
-		stored := settings
-		stored.RoomTags = append([]uint8(nil), tags...)
-		stored.Privacy = &privacy
-		stored.FriendsOnly = privacy != config.PrivacyEveryone
-		stored.DisallowPC = &disallowPC
-		m.status.Rooms[index].Settings = &stored
-	}
+	stillRunning := host.runtimes[index] == runtime
 	revision := m.config.Revision()
 	m.mu.Unlock()
+	if !stillRunning {
+		return revision, fmt.Errorf("房间已停止，在线设置未保存")
+	}
 	m.persist()
 
 	m.emit("房间", fmt.Sprintf("房间 %d 已临时更新设置（人数 %d，标签 %d 个；停止房间后恢复配置方案）",

@@ -30,6 +30,7 @@ type Host struct {
 	signaling *signaling.Conn
 	networkID uint64
 	trace     func(string)
+	options   Options
 	ready     *readyQueue
 	done      chan struct{}
 	closeOnce sync.Once

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"sort"
 	"strings"
@@ -17,12 +18,12 @@ import (
 	"github.com/emuyx/cubedock/internal/bridge"
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/friends"
-	"github.com/emuyx/cubedock/internal/limboruntime"
 	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/ppv2"
 	"github.com/emuyx/cubedock/internal/redact"
 	"github.com/emuyx/cubedock/internal/relay"
 	"github.com/emuyx/cubedock/internal/room"
+	"github.com/emuyx/cubedock/internal/stageerr"
 )
 
 // roomHost is the part of room.Host the manager supervises. Tests substitute a
@@ -86,6 +87,12 @@ type roomSupervisor struct {
 	actionsMu   sync.Mutex
 	actions     map[int]*sync.Mutex
 
+	// settingsLocks serialize online room settings updates per room. They
+	// are separate from actions so a slow TanLobby settings round trip does
+	// not block StartAccount/RestartAccount.
+	settingsMu    sync.Mutex
+	settingsLocks map[int]*sync.Mutex
+
 	// prepMu serializes per-profile pack preparation.
 	prepMu    sync.Mutex
 	prepLocks map[string]*sync.Mutex
@@ -103,6 +110,7 @@ func newRoomSupervisor(manager *Manager) *roomSupervisor {
 		friendSessions: make(map[int]friendCredentials),
 		limbos:         make(map[string]*limboGroup),
 		actions:        make(map[int]*sync.Mutex),
+		settingsLocks:  make(map[int]*sync.Mutex),
 		prepLocks:      make(map[string]*sync.Mutex),
 	}
 	s.idle = make(chan struct{})
@@ -141,6 +149,19 @@ func (s *roomSupervisor) actionLock(index int) *sync.Mutex {
 	if lock == nil {
 		lock = &sync.Mutex{}
 		s.actions[index] = lock
+	}
+	return lock
+}
+
+// settingsLock serializes online room settings updates for one room without
+// blocking account start/restart actions.
+func (s *roomSupervisor) settingsLock(index int) *sync.Mutex {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	lock := s.settingsLocks[index]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		s.settingsLocks[index] = lock
 	}
 	return lock
 }
@@ -266,10 +287,26 @@ func (s *roomSupervisor) Start() error {
 	for _, index := range started {
 		_ = s.StopAccount(index)
 	}
-	for _, index := range started {
-		s.waitRuntime(index, 15*time.Second)
-	}
+	s.waitRollback(started, startRollbackTimeout)
 	return firstErr
+}
+
+// startRollbackTimeout bounds how long Start waits in total for the rooms it
+// stops after a partial startup failure.
+const startRollbackTimeout = 15 * time.Second
+
+// waitRollback waits for the rolled-back rooms against one shared deadline so
+// a slow stop does not extend the Start() error path linearly with the room
+// count.
+func (s *roomSupervisor) waitRollback(indexes []int, timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for _, index := range indexes {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return
+		}
+		s.waitRuntime(index, remaining)
+	}
 }
 
 // startWithLease registers a runtime and launches it. It takes ownership of
@@ -342,6 +379,14 @@ func (s *roomSupervisor) startWithLease(index int, profile config.Profile, token
 // and repull only when UUID/version entries are missing.
 const packRecheckInterval = 30 * time.Minute
 
+// packProbeTimeout bounds one pack-change probe. packPullTimeout bounds one
+// whole automatic pull (login + download) so a hung backend cannot stall the
+// room start-up path forever (T1).
+var (
+	packProbeTimeout = 45 * time.Second
+	packPullTimeout  = 10 * time.Minute
+)
+
 // prepareProfile ensures the profile's pack directory exists, detects upstream
 // pack changes and repulls when needed. It never blocks the room on failure.
 func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Profile) error {
@@ -376,8 +421,8 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 	if !needPull {
 		local, scanErr := scanResourcePacks(dir)
 		if scanErr == nil {
-			probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			upstream, probeErr := limboruntime.ProbePacksWithDialer(probeCtx, profile.Upstream, name, uid, "netease-v8", managementPPv2Dialer(profile))
+			probeCtx, cancel := context.WithTimeout(ctx, packProbeTimeout)
+			probe, probeErr := s.manager.probePacks(probeCtx, profile, name, uid)
 			cancel()
 			if probeErr != nil {
 				if ctx.Err() == nil {
@@ -386,9 +431,17 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 				}
 				return nil
 			}
-			missing, extra, warnings := compareResourcePacks(local.Packs, upstream)
+			if !probe.Complete {
+				// A timed-out probe may have seen only part of the pack stack;
+				// comparing against it would misreport missing/extra packs and
+				// mark the profile checked for a whole recheck window (T3).
+				s.manager.record(EventLevelWarn, "资源包", fmt.Sprintf("配置方案「%s」探测后端资源包未完成（仅收到 %d 个），跳过缺失比对，稍后重试",
+					profile.Name, len(probe.Infos)), 0, profile.Name)
+				return nil
+			}
+			missing, extra, warnings := compareResourcePacks(local.Packs, probe.Infos)
 			s.manager.record(EventLevelDebug, "资源包", fmt.Sprintf("配置方案「%s」资源包预检：本地 %d / 上游 %d / 缺失 %d / 额外 %d",
-				profile.Name, len(local.Packs), len(upstream), len(missing), len(extra)), 0, profile.Name)
+				profile.Name, len(local.Packs), len(probe.Infos), len(missing), len(extra)), 0, profile.Name)
 			if len(missing) == 0 {
 				// Keep a running limbo in sync with manual changes to the
 				// pack directory as well as with upstream updates.
@@ -414,7 +467,12 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 	if !needPull {
 		return nil
 	}
-	output, pullErr := s.manager.pullPacks(ctx, profile, name, uid)
+	// The pull must not inherit only the room runtime context: a hung backend
+	// (login or download stalled) would otherwise stall prepareProfile — and
+	// the profile's prep lock — until the user stops the room (T1).
+	pullCtx, cancelPull := context.WithTimeout(ctx, packPullTimeout)
+	output, pullErr := s.manager.pullPacks(pullCtx, profile, name, uid)
+	cancelPull()
 	if pullErr != nil {
 		if ctx.Err() == nil {
 			s.manager.record(EventLevelError, "资源包", fmt.Sprintf("配置方案「%s」自动拉取后端资源包失败：%s", profile.Name, pullErr.Error()),
@@ -598,6 +656,18 @@ func (s *roomSupervisor) waitRuntime(index int, timeout time.Duration) bool {
 	}
 }
 
+// currentMaxPlayers returns the live max player count of a running room so
+// temporary online settings (UpdateRoomSettings) are honoured by capacity
+// checks and occupancy text; fallback applies once the runtime is gone.
+func (s *roomSupervisor) currentMaxPlayers(index, fallback int) int {
+	s.manager.mu.Lock()
+	defer s.manager.mu.Unlock()
+	if runtime := s.runtimes[index]; runtime != nil {
+		return runtime.profile.MaxPlayers
+	}
+	return fallback
+}
+
 // finishRuntime removes one runtime exactly once, releases its lease and limbo
 // reference, then closes its done channel so RestartAccount can reclaim the
 // account safely.
@@ -626,6 +696,10 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 			status.PerfLv = 0
 			status.RoomRefreshSeconds = 0
 			status.NextRoomRefreshAt = ""
+			status.TransferNodeID = 0
+			status.TransferNodeType = ""
+			status.TransferNodeStatus = 0
+			status.ReadyBroadcastSeconds = 0
 			status.Settings = nil
 			status.AutoFriendMembers = false
 		}
@@ -776,10 +850,10 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 		if err != nil {
 			s.manager.updateStatus(func(status *Status) { status.UpstreamOnline = false })
 			if profile.ConnectionMode == config.ConnectionTransfer {
-				err = fmt.Errorf("中转房间 %s 不可达（配置方案「%s」）：%w",
+				err = stageerr.Wrapf(stageerr.Upstream, "中转房间 %s 不可达（配置方案「%s」）：%w",
 					upstreamAddress(profile), profile.Name, err)
 			} else {
-				err = fmt.Errorf("本地服务器 %s 不可达，请先启动 Bedrock 服务器（配置方案「%s」）：%w",
+				err = stageerr.Wrapf(stageerr.Upstream, "本地服务器 %s 不可达，请先启动 Bedrock 服务器（配置方案「%s」）：%w",
 					upstreamAddress(profile), profile.Name, err)
 			}
 		} else {
@@ -873,13 +947,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 		}
 
 		failures++
-		delay := time.Duration(profile.RetrySeconds) * time.Second
-		for attempt := 1; attempt < failures && delay < 90*time.Second; attempt++ {
-			delay *= 2
-		}
-		if delay > 90*time.Second {
-			delay = 90 * time.Second
-		}
+		delay := retryBackoff(profile.RetrySeconds, failures, rand.Float64())
 		message := redact.Sanitize(err.Error(), token)
 		s.manager.mu.Lock()
 		phase := "unknown"
@@ -934,6 +1002,38 @@ var upstreamPingInterval = 15 * time.Second
 // errRoomRefresh tells run that the room was deliberately closed to obtain a
 // new TanLobby room ID. It must not count as a failed attempt or enter backoff.
 var errRoomRefresh = errors.New("room refresh requested")
+
+// maxRetryBackoff caps the exponential retry delay between failed attempts.
+const maxRetryBackoff = 90 * time.Second
+
+// retryBackoff computes the delay before the next attempt: RetrySeconds doubled
+// per failure, capped at 90s, then scaled by a ±20% jitter (randomFraction is
+// in [0,1)). The jitter keeps rooms that fail at the same moment (upstream
+// down, PE 2100 rate limiting) from retrying in lockstep. The result never
+// exceeds maxRetryBackoff.
+func retryBackoff(retrySeconds, failures int, randomFraction float64) time.Duration {
+	delay := time.Duration(retrySeconds) * time.Second
+	for attempt := 1; attempt < failures && delay < maxRetryBackoff; attempt++ {
+		delay *= 2
+	}
+	if delay > maxRetryBackoff {
+		delay = maxRetryBackoff
+	}
+	if randomFraction < 0 {
+		randomFraction = 0
+	}
+	if randomFraction > 1 {
+		randomFraction = 1
+	}
+	delay = time.Duration(float64(delay) * (0.8 + 0.4*randomFraction))
+	if delay > maxRetryBackoff {
+		delay = maxRetryBackoff
+	}
+	if delay < time.Second {
+		delay = time.Second
+	}
+	return delay
+}
 
 // keepSessionFresh renews the account's PE/social session while its room is
 // online. The room control connection keeps the keys it authenticated with;
@@ -1198,6 +1298,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	// not retain that state for clients that join later. room.Open already
 	// announced once; keep re-announcing while the room stays online so a
 	// client that leaves and rejoins does not wait for a long stale window.
+	rl.debug("房间宿主能力：" + capabilitySummary(host))
 	cfg := s.manager.Config()
 	readyInterval := readyBroadcastInterval(profile, cfg)
 	refreshEvery := s.refreshInterval(profile)
@@ -1214,9 +1315,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 		status.RoomRefreshSeconds = refreshSeconds
 		status.NextRoomRefreshAt = nextRefreshAt
 	})
-	if ready, ok := host.(interface {
-		BroadcastReadyInfo() (room.ReadyInfo, error)
-	}); ok {
+	if ready, ok := host.(readyBroadcaster); ok {
 		rl.debug(fmt.Sprintf("启用周期 SAY_READY：间隔 %.0f 秒（模式=%s，方案=%d 秒，全局=%d 秒）",
 			readyInterval.Seconds(), profile.ConnectionMode, profile.ReadyBroadcastSeconds, cfg.ReadyBroadcastSeconds))
 		go func() {
@@ -1269,8 +1368,8 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 
 	// Keep the official lobby card fresh. REPORT_ENTER_GAME records that this
 	// room really opened (host side counts, per the official client). The
-	var stats roomStatsHost
-	if candidate, ok := host.(roomStatsHost); ok {
+	var stats statsReporter
+	if candidate, ok := host.(statsReporter); ok {
 		stats = candidate
 		if err := stats.ReportEnterGame(); err != nil {
 			rl.debug("上报房间进服记录失败：" + err.Error())
@@ -1412,16 +1511,22 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				return
 			}
 			// NetEase counts the host bot, so a room admits MaxPlayers-1 guests.
+			// Read the live runtime profile so a temporary online settings change
+			// (UpdateRoomSettings) takes effect on the next accept immediately.
 			full := true
+			maxPlayers := profile.MaxPlayers
 			s.manager.updateRoom(index, func(status *RoomStatus) {
-				full = status.Players >= profile.MaxPlayers-1
+				if runtime := s.runtimes[index]; runtime != nil {
+					maxPlayers = runtime.profile.MaxPlayers
+				}
+				full = status.Players >= maxPlayers-1
 				if !full {
 					status.Players++
 				}
 			})
 			if full {
 				conn.Close()
-				rl.warn(fmt.Sprintf("房间已满（最多 %d 位玩家），拒绝了一个新连接", profile.MaxPlayers-1))
+				rl.warn(fmt.Sprintf("房间已满（最多 %d 位玩家），拒绝了一个新连接", maxPlayers-1))
 				continue
 			}
 			client, ok := conn.(*nethernet.Conn)
@@ -1505,7 +1610,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 							rl.debug(fmt.Sprintf("玩家连接 %s 已进入世界（耗时 %dms）",
 								guest.id, time.Since(startedAt).Milliseconds()))
 							rl.event(fmt.Sprintf("玩家 %s 已加入服务器%s",
-								playerLabel(info.Name), s.manager.roomOccupancy(index, profile.MaxPlayers)))
+								playerLabel(info.Name), s.manager.roomOccupancy(index, s.currentMaxPlayers(index, profile.MaxPlayers))))
 							return
 						}
 						rl.warn(fmt.Sprintf("玩家 %s 登录失败：%s",

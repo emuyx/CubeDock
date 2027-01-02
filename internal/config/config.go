@@ -489,6 +489,37 @@ func (c *Config) Normalize() bool {
 }
 
 // Validate rejects profile settings that would fail only after opening a room.
+// Shared room-setting validators. Profile.Validate and the console's online
+// room settings (core.UpdateRoomSettings) both call these so the rules cannot
+// drift apart (E5).
+func ValidateMaxPlayers(value int) error {
+	if value < 2 || value > 10 {
+		return fmt.Errorf("房间总人数（含 CubeDock）需在 2–10 之间")
+	}
+	return nil
+}
+
+func ValidateRoomTagCount(count int) error {
+	if count > 2 {
+		return fmt.Errorf("房间标签最多 2 个")
+	}
+	return nil
+}
+
+func ValidatePlayerAuth(value uint32) error {
+	if value > 2 {
+		return fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
+	}
+	return nil
+}
+
+func ValidatePrivacy(value uint8) error {
+	if value > PrivacyInvited {
+		return fmt.Errorf("房间公开性必须为 0（所有人）、1（好友）或 2（仅受邀）")
+	}
+	return nil
+}
+
 func (p Profile) Validate() error {
 	if !profileIDPattern.MatchString(p.ID) {
 		return fmt.Errorf("配置方案 ID 只能包含字母、数字、下划线和连字符，最多 64 个字符")
@@ -521,8 +552,8 @@ func (p Profile) Validate() error {
 	if err != nil || upstreamPort < 1 || upstreamPort > 65535 {
 		return fmt.Errorf("服务器端口无效")
 	}
-	if p.MaxPlayers < 2 || p.MaxPlayers > 10 {
-		return fmt.Errorf("房间总人数必须为 2–10（含房主机器人）")
+	if err := ValidateMaxPlayers(p.MaxPlayers); err != nil {
+		return err
 	}
 	if name := len([]rune(p.RoomName)); name < 1 || name > 40 {
 		return fmt.Errorf("房间名称必须为 1–40 字")
@@ -530,8 +561,8 @@ func (p Profile) Validate() error {
 	if len(p.RoomPassword) > 64 {
 		return fmt.Errorf("房间密码过长")
 	}
-	if len(p.RoomTags) > 2 {
-		return fmt.Errorf("房间标签最多选择 2 个")
+	if err := ValidateRoomTagCount(len(p.RoomTags)); err != nil {
+		return err
 	}
 	seenTags := make(map[uint8]bool, len(p.RoomTags))
 	for _, tag := range p.RoomTags {
@@ -554,11 +585,15 @@ func (p Profile) Validate() error {
 			return fmt.Errorf("组件 ID 必须为正整数")
 		}
 	}
-	if p.PlayerAuth != nil && *p.PlayerAuth > 2 {
-		return fmt.Errorf("默认成员权限必须为 0（访客）、1（成员）或 2（管理员）")
+	if p.PlayerAuth != nil {
+		if err := ValidatePlayerAuth(*p.PlayerAuth); err != nil {
+			return err
+		}
 	}
-	if p.Privacy != nil && *p.Privacy > PrivacyInvited {
-		return fmt.Errorf("房间公开性必须为 0（所有人）、1（好友）或 2（仅受邀）")
+	if p.Privacy != nil {
+		if err := ValidatePrivacy(*p.Privacy); err != nil {
+			return err
+		}
 	}
 	if p.GameType > 2 {
 		return fmt.Errorf("游戏模式必须为 0（生存）、1（创造）或 2（冒险）")
