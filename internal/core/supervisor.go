@@ -911,6 +911,11 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 				if err == nil {
 					openedAt := time.Now()
 					roomID = host.RoomID()
+					// Publish the host before the status flips to online:
+					// callers that react to Phase "online" (online settings,
+					// room members, the players panel) resolve the host by
+					// index and must never observe online without it.
+					s.registerRoomHost(index, host, info)
 					s.manager.updateRoom(index, func(status *RoomStatus) {
 						status.Phase = "online"
 						status.RoomID = host.RoomID()
@@ -1269,12 +1274,14 @@ func (s *roomSupervisor) disconnectRoomGuests(host roomHost, rl roomLog) int {
 	return count
 }
 
-// serveRoom accepts guests for one online room and relays them upstream.
-func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile config.Profile, host roomHost, info auth.RoomInfo, rl roomLog) error {
-	sessionCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
+// registerRoomHost publishes the online room host and its friend credentials.
+// It runs before the room's status flips to online so a snapshot that reports
+// the room as online always resolves the host (online settings updates and
+// room-member lookups react to that phase immediately). serveRoom removes the
+// registration when the room session ends.
+func (s *roomSupervisor) registerRoomHost(index int, host roomHost, info auth.RoomInfo) {
 	s.manager.mu.Lock()
+	defer s.manager.mu.Unlock()
 	s.hosts[index] = host
 	if info.UserID != 0 && (info.Credentials != nil || len(info.EncryptKey) >= 16) {
 		s.friendSessions[index] = friendCredentials{
@@ -1284,7 +1291,13 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 			social: info.Social,
 		}
 	}
-	s.manager.mu.Unlock()
+}
+
+// serveRoom accepts guests for one online room and relays them upstream.
+func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile config.Profile, host roomHost, info auth.RoomInfo, rl roomLog) error {
+	sessionCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	defer func() {
 		s.manager.mu.Lock()
 		if current, ok := s.hosts[index]; ok && current == host {
