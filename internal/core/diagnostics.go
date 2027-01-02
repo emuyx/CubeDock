@@ -73,16 +73,58 @@ func (m *Manager) Diagnose(ctx context.Context, profileID string) []DiagnosticCh
 		profiles = []config.Profile{profile}
 	}
 
+	// The upstream pings and the room discovery reachability probe are
+	// independent network checks; run them together so several slow endpoints
+	// do not consume the handler's 10 second budget one after another.
+	var upstream, discoveryCheck DiagnosticCheck
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		upstream = m.diagnosticUpstream(ctx, profiles, activeProfiles)
+	}()
+	go func() {
+		defer wg.Done()
+		discoveryCheck = m.diagnosticDiscovery(ctx)
+	}()
+	wg.Wait()
+
 	return []DiagnosticCheck{
 		diagnosticConfig(cfg, profiles, profileID),
 		diagnosticDataDir(m.dir),
-		m.diagnosticUpstream(ctx, profiles, activeProfiles),
+		upstream,
+		discoveryCheck,
 		diagnosticLimbo(profiles),
 		diagnosticPacks(m.dir, profiles),
 		diagnosticAccounts(accounts),
 		diagnosticMode(profiles),
 		m.diagnosticLocks(running, tokens),
 	}
+}
+
+// diagnosticDiscovery checks that the public room discovery host is reachable
+// (GET /cpp-version-map, read-only, no account data).
+func (m *Manager) diagnosticDiscovery(ctx context.Context) DiagnosticCheck {
+	probeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	client, err := m.discoveryClient(probeCtx)
+	if err != nil {
+		return diagnostic("discovery", "网络", "房间发现端点", DiagnosticFail, err.Error(),
+			"房间发现是只读附加功能，不影响开房；检查网络后重试")
+	}
+	versions, err := client.VersionMap(probeCtx)
+	if err != nil {
+		return diagnostic("discovery", "网络", "房间发现端点", DiagnosticFail, err.Error(),
+			"房间发现是只读附加功能，不影响开房；检查网络后重试")
+	}
+	detail := client.BaseURL + " 可达"
+	if versions.PC > 0 {
+		detail += fmt.Sprintf("；PC 协议 %d", versions.PC)
+	}
+	if highest, ok := versions.HighestPE(); ok {
+		detail += fmt.Sprintf("，PE %s → %d", highest.Version, highest.Value)
+	}
+	return diagnostic("discovery", "网络", "房间发现端点", DiagnosticOK, detail, "")
 }
 
 func diagnosticConfig(cfg config.Config, profiles []config.Profile, profileID string) DiagnosticCheck {

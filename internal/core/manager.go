@@ -150,6 +150,10 @@ type Manager struct {
 	// history is the local player history directory (player-history.json, S2).
 	history *playerDirectory
 
+	// discovery caches the room discovery host and paces per-account discovery
+	// requests (read-only; results are never stored or logged).
+	discovery *roomDiscoveryState
+
 	// socialMu guards the lazily-authenticated account social clients. They are
 	// keyed by account index and token; a token change re-authenticates.
 	// socialGen increments on dropSocialClient so an in-flight OpenSocial that
@@ -207,6 +211,7 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		packCheckedAt:   make(map[string]time.Time),
 		members:         newMemberDirectory(),
 		history:         loadPlayerDirectory(filepath.Join(dir, playerHistoryFile)),
+		discovery:       newRoomDiscoveryState(),
 		socialClients:   make(map[int]socialAccountClient),
 		componentCenter: newComponentCenterState(),
 		ctx:             ctx,

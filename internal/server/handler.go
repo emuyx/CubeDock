@@ -35,6 +35,7 @@ type consoleHandler struct {
 	config         ConfigAPI
 	socialAPI      SocialAPI
 	diagnosticsAPI DiagnosticsAPI
+	discoveryAPI   DiscoverAPI
 	system         SystemAPI
 
 	admin   *Admin
@@ -54,6 +55,7 @@ func newConsoleHandler(manager Manager, admin *Admin, runtime RuntimeInfo) *cons
 		config:         manager,
 		socialAPI:      manager,
 		diagnosticsAPI: manager,
+		discoveryAPI:   manager,
 		system:         manager,
 
 		admin:   admin,
@@ -123,6 +125,7 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/room/restart", h.restartRoom)
 	mux.HandleFunc("POST /api/room/auto-friend", h.setAutoFriend)
 	mux.HandleFunc("POST /api/room/settings", h.updateRoomSettings)
+	mux.HandleFunc("POST /api/room/discover", h.roomDiscover)
 	mux.HandleFunc("POST /api/debug", h.setDebug)
 	mux.HandleFunc("POST /api/console", h.runConsole)
 	mux.HandleFunc("POST /api/exit", h.exit)

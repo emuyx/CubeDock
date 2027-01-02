@@ -18,7 +18,9 @@ import (
 
 func newDiagnosticsTestManager(t *testing.T) *core.Manager {
 	t.Helper()
-	manager, err := core.New(t.TempDir(), config.Defaults(), nil, nil)
+	manager, err := core.NewWithDependencies(t.TempDir(), config.Defaults(), nil, nil, core.Dependencies{
+		Discovery: newTestDiscoveryProvider(t),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func TestDiagnosticsEndpoint(t *testing.T) {
 			t.Fatalf("check without status: %+v", check)
 		}
 	}
-	for _, id := range []string{"config", "upstream", "packs", "accounts", "locks", "webui", "logs"} {
+	for _, id := range []string{"config", "upstream", "discovery", "packs", "accounts", "locks", "webui", "logs"} {
 		if !seen[id] {
 			t.Fatalf("missing check %q", id)
 		}

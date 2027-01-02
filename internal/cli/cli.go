@@ -23,6 +23,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/emuyx/cubedock/internal/core"
+	"github.com/emuyx/cubedock/internal/discovery"
 	"github.com/emuyx/cubedock/internal/fileutil"
 )
 
@@ -31,6 +32,7 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
 用法：
   cubedock status [--json] [--url URL] [--data-dir DIR]
   cubedock rooms [start|stop|restart] <序号|邮箱|名称> [选项]
+  cubedock rooms discover [--kind related|recommend|info] [选项]
   cubedock accounts [import|login|remove] ... [选项]
   cubedock config [export|apply|get|set] ... [选项]
   cubedock diagnostics [--json] [--out FILE] [选项]
@@ -54,6 +56,20 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   --captcha-id ID       4399 图形验证码 ID（与 --captcha 一起使用）
   --captcha CODE        4399 图形验证码
   --captcha-out FILE    保存 4399 验证码图片的路径（默认当前目录 PNG）
+  --kind KIND           房间发现类型：related 本地联机列表（默认）、
+                        recommend 本地推荐、info 回读所选账号当前运行中的房间
+  --account <序号|邮箱|名称>
+                        房间发现使用的账号（只读取其 UID；只有一个账号时可省略）
+  --filter-label N      recommend 的标签筛选：-1 全部（默认）或 0–7
+
+房间发现（只读）：
+  rooms discover [--kind related|recommend|info] [--account <序号|邮箱|名称>]
+                 [--limit N] [--filter-label N] [--json]
+      查询网易房间发现接口（本地联机列表 / 本地推荐 / 单房间信息），只读、
+      不改变房间状态。结果可能包含其他玩家的房间信息，只显示在当前终端，
+      不写入日志、事件、诊断包或备份。
+      --limit 默认 20、最大 60（related/recommend 返回条目上限）。
+      --kind info 回读所选账号当前运行中的房间（hid=账号 UID，rid=房间号）。
 
 配置命令：
   config                            输出当前配置 JSON
@@ -96,28 +112,32 @@ CLI 只连接已运行的 daemon，不启动第二个 Manager。
 `
 
 type options struct {
-	url           string
-	dataDir       string
-	username      string
-	passwordStdin bool
-	json          bool
-	out           string
-	help          bool
-	follow        bool
-	limit         int
-	room          int
-	file          string
-	method        string
-	email         string
-	label         string
-	profile       string
-	replace       int
-	accountStdin  bool
-	captchaID     string
-	captcha       string
-	captchaOut    string
-	logFile       string
-	positionals   []string
+	url            string
+	dataDir        string
+	username       string
+	passwordStdin  bool
+	json           bool
+	out            string
+	help           bool
+	follow         bool
+	limit          int
+	room           int
+	file           string
+	method         string
+	email          string
+	label          string
+	profile        string
+	replace        int
+	accountStdin   bool
+	captchaID      string
+	captcha        string
+	captchaOut     string
+	logFile        string
+	kind           string
+	account        string
+	filterLabel    int
+	filterLabelSet bool
+	positionals    []string
 }
 
 type client struct {
@@ -345,6 +365,28 @@ func parseOptions(args []string) (options, error) {
 				return opts, err
 			}
 			opts.logFile = value
+		case "--kind":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.kind = value
+		case "--account":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.account = value
+		case "--filter-label":
+			value, err := next()
+			if err != nil {
+				return opts, err
+			}
+			opts.filterLabel, err = strconv.Atoi(value)
+			if err != nil {
+				return opts, errors.New("--filter-label 必须是整数（-1 或 0–7）")
+			}
+			opts.filterLabelSet = true
 		case "-h", "--help":
 			opts.help = true
 		default:
@@ -524,6 +566,9 @@ func runStatus(c *client, opts options, out io.Writer) error {
 }
 
 func runRooms(c *client, opts options, out io.Writer) error {
+	if len(opts.positionals) > 0 && opts.positionals[0] == "discover" {
+		return runRoomDiscover(c, opts, out)
+	}
 	if len(opts.positionals) == 0 {
 		raw, err := c.do(http.MethodGet, "/api/status", nil)
 		if err != nil {
@@ -578,6 +623,131 @@ func runRooms(c *client, opts options, out io.Writer) error {
 	actionLabel := map[string]string{"start": "启动", "stop": "停止", "restart": "重连"}[action]
 	fmt.Fprintf(out, "已%s账号 %s（序号 %d）\n", actionLabel, accountLabel(account), account.Index+1)
 	return nil
+}
+
+// runRoomDiscover runs one read-only room discovery query through the console
+// API. Results may contain other players' room data and are printed only to
+// the terminal; nothing is written to logs, events, diagnostics or backups.
+func runRoomDiscover(c *client, opts options, out io.Writer) error {
+	if len(opts.positionals) > 1 {
+		return errors.New("用法: cubedock rooms discover --kind related|recommend|info " +
+			"[--account <序号|邮箱|名称>] [--limit N] [--filter-label N] [--json]")
+	}
+	kind := strings.TrimSpace(opts.kind)
+	if kind == "" {
+		kind = core.DiscoveryKindRelated
+	}
+	switch kind {
+	case core.DiscoveryKindRelated, core.DiscoveryKindRecommend, core.DiscoveryKindInfo:
+	default:
+		return fmt.Errorf("未知的房间发现类型: %s（可选 related|recommend|info）", opts.kind)
+	}
+	if opts.filterLabelSet && kind != core.DiscoveryKindRecommend {
+		return errors.New("--filter-label 只能用于 --kind recommend")
+	}
+	raw, err := c.do(http.MethodGet, "/api/status", nil)
+	if err != nil {
+		return err
+	}
+	var status core.Status
+	if err := json.Unmarshal(raw, &status); err != nil {
+		return err
+	}
+	account, err := discoverAccount(status.Accounts, opts.account)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{
+		"index": account.Index,
+		"uid":   account.UID,
+		"email": account.Email,
+		"kind":  kind,
+	}
+	if opts.limit > 0 {
+		body["limit"] = opts.limit
+	}
+	if opts.filterLabelSet {
+		body["filter_label"] = opts.filterLabel
+	}
+	raw, err = c.do(http.MethodPost, "/api/room/discover", body)
+	if err != nil {
+		return err
+	}
+	if opts.json {
+		_, err = out.Write(append(raw, '\n'))
+		return err
+	}
+	var result core.RoomDiscoveryResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return err
+	}
+	return printRoomDiscovery(out, result)
+}
+
+// discoverAccount picks the account whose UID identifies the discovery
+// request: an explicit --account target, or the only account when ambiguous.
+func discoverAccount(accounts []core.AccountStatus, target string) (core.AccountStatus, error) {
+	if strings.TrimSpace(target) != "" {
+		return resolveAccount(accounts, target)
+	}
+	switch len(accounts) {
+	case 0:
+		return core.AccountStatus{}, errors.New("没有可用账号：请先添加网易账号")
+	case 1:
+		return accounts[0], nil
+	default:
+		return core.AccountStatus{}, fmt.Errorf("有 %d 个账号，请用 --account <序号|邮箱|名称> 指定", len(accounts))
+	}
+}
+
+func printRoomDiscovery(out io.Writer, result core.RoomDiscoveryResult) error {
+	if result.Kind == core.DiscoveryKindInfo {
+		if result.Room == nil {
+			return errors.New("房间发现未返回房间信息")
+		}
+		fmt.Fprintf(out, "房间信息（%s）\n", result.Host)
+		printRoomCardLine(out, 0, *result.Room)
+		fmt.Fprintf(out, "  性能 perf_lv=%d owner_ping=%d platform=%d version=%d\n",
+			result.Room.PerfLv, result.Room.OwnerPing, result.Room.Platform, result.Room.Version)
+		return nil
+	}
+	fmt.Fprintf(out, "房间发现 %s（%s，协议 %d）：%d 个房间\n",
+		result.Kind, result.Host, result.ProtocolVersion, len(result.Rooms))
+	for index, card := range result.Rooms {
+		printRoomCardLine(out, index+1, card)
+	}
+	return nil
+}
+
+// printRoomCardLine prints the summary fields of one discovered room card:
+// name/slogan/cnt/cap/level/tag_ids/need_password/has_mods. Other players'
+// owner UID and member lists are not printed.
+func printRoomCardLine(out io.Writer, number int, card discovery.RoomCard) {
+	prefix := ""
+	if number > 0 {
+		prefix = fmt.Sprintf("[%d] ", number)
+	}
+	var line strings.Builder
+	fmt.Fprintf(&line, "房间 %s「%s」 %d/%d 等级 %d",
+		card.Name, card.Slogan, card.Count, card.Cap, card.Level)
+	if len(card.TagIDs) > 0 {
+		fmt.Fprintf(&line, " 标签 %s", joinInts(card.TagIDs))
+	}
+	if card.NeedPassword {
+		line.WriteString(" 需密码")
+	}
+	if card.HasMods() {
+		fmt.Fprintf(&line, " 组件 %d 模组 %d", len(card.ItemIDs), len(card.ModIDList))
+	}
+	fmt.Fprintf(out, "%s%s\n", prefix, line.String())
+}
+
+func joinInts(values []int) string {
+	parts := make([]string, len(values))
+	for index, value := range values {
+		parts[index] = strconv.Itoa(value)
+	}
+	return strings.Join(parts, ",")
 }
 
 func runLogs(c *client, opts options, out, stderr io.Writer) error {

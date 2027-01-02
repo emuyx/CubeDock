@@ -13,7 +13,10 @@ import (
 
 func newTestManager(t *testing.T) *Manager {
 	t.Helper()
-	manager, err := New(t.TempDir(), config.Defaults(), nil, nil)
+	// Diagnostics probe the room discovery host; point it at a local stub so
+	// tests never reach the network.
+	manager, err := NewWithDependencies(t.TempDir(), config.Defaults(), nil, nil,
+		Dependencies{Discovery: newTestDiscoveryProvider(t)})
 	if err != nil {
 		t.Fatal(err)
 	}

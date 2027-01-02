@@ -114,6 +114,11 @@ type DiagnosticsAPI interface {
 	Diagnose(ctx context.Context, profileID string) []core.DiagnosticCheck
 }
 
+// DiscoverAPI runs read-only room discovery requests.
+type DiscoverAPI interface {
+	DiscoverRooms(ctx context.Context, index int, request core.RoomDiscoveryRequest) (core.RoomDiscoveryResult, error)
+}
+
 // SystemAPI exposes the data directory, active log path and the host
 // credential store.
 type SystemAPI interface {
@@ -133,5 +138,6 @@ type Manager interface {
 	ConfigAPI
 	SocialAPI
 	DiagnosticsAPI
+	DiscoverAPI
 	SystemAPI
 }

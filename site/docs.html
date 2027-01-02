@@ -251,6 +251,8 @@
           <pre><code>cubedock status [--json]
 cubedock rooms [start|stop|restart]
   &lt;序号|邮箱|名称&gt;
+cubedock rooms discover
+  [--kind related|recommend|info] [--account ...] [--limit N] [--json]
 cubedock accounts [import|login|remove] ...
 cubedock config [export|apply|get|set] ...
 cubedock logs [-f] [--room N] [--limit N] [--log-file auto]
@@ -275,6 +277,12 @@ cubedock help</code></pre>
             <code>logs --log-file auto</code> 读取 <code>logs/cubedock.log</code>；
             <code>--follow</code> 持续跟随。当前 CLI 已覆盖账号导入/登录/移除、
             方案字段读取修改与完整配置导入导出、房间启停/重连、日志、诊断和备份。
+          </p>
+          <p>
+            只读房间发现：<code>cubedock rooms discover</code> 查询网易的房间发现接口
+            （<code>related</code> 本地联机列表、<code>recommend</code> 本地推荐、
+            <code>info</code> 回读当前账号运行中的房间），不改变房间状态。结果可能包含
+            其他玩家的房间信息，只显示在当前终端，不写入日志、事件、诊断包或备份。
           </p>
           <div class="doc-callout doc-note">
             <strong>完整 CLI 无头开房（后续计划）：</strong>目前纯 CLI 还不能完成全部开房步骤，

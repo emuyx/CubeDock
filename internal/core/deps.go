@@ -6,6 +6,7 @@ import (
 
 	"github.com/emuyx/cubedock/internal/auth"
 	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/discovery"
 	"github.com/emuyx/cubedock/internal/limboruntime"
 	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/platform"
@@ -77,6 +78,14 @@ type Pinger interface {
 	PingUpstream(ctx context.Context, profile config.Profile) (string, error)
 }
 
+// RoomDiscoveryProvider resolves the read-only room discovery client used for
+// one request. A nil Dependencies.Discovery uses the production resolver: the
+// host comes from the public G79 release document (TransferServerNewHttpUrl,
+// falling back to TransferServerHttpUrl) and is cached briefly.
+type RoomDiscoveryProvider interface {
+	DiscoveryClient(ctx context.Context) (*discovery.Client, error)
+}
+
 // Dependencies are the host-provided services used by the manager. Nil fields
 // fall back to the production implementations; Secrets and Locker come from the
 // host platform (DPAPI/0600 and the process file lock on desktop).
@@ -92,6 +101,9 @@ type Dependencies struct {
 	Pinger     Pinger
 	Renewer    AccountRenewer
 	Prober     AccountProber
+	// Discovery supplies the read-only room discovery client; nil uses the
+	// production resolver.
+	Discovery RoomDiscoveryProvider
 }
 
 func (d Dependencies) withDefaults() Dependencies {

@@ -28,12 +28,15 @@ func TestHandled(t *testing.T) {
 }
 
 type testState struct {
-	startBody     map[string]any
-	importBody    map[string]any
-	loginBody     map[string]any
-	login4399Body map[string]any
-	removeBody    map[string]any
-	configBody    map[string]any
+	startBody        map[string]any
+	importBody       map[string]any
+	loginBody        map[string]any
+	login4399Body    map[string]any
+	removeBody       map[string]any
+	configBody       map[string]any
+	discoverBody     map[string]any
+	discoverResponse string
+	accounts         []core.AccountStatus
 }
 
 func testServer(t *testing.T, state *testState) *httptest.Server {
@@ -84,6 +87,9 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 				{Seq: 2, Time: "12:00:01", Source: "房间", Message: "已在线", Room: 1},
 			},
 		}
+		if state.accounts != nil {
+			status.Accounts = state.accounts
+		}
 		_ = json.NewEncoder(w).Encode(status)
 	})
 	auth := func(w http.ResponseWriter, r *http.Request) bool {
@@ -93,6 +99,22 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 		}
 		return true
 	}
+	mux.HandleFunc("POST /api/room/discover", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		state.discoverBody = body
+		response := state.discoverResponse
+		if response == "" {
+			response = `{"kind":"related","endpoint":"/room-related","host":"https://discovery.example","version":43,"rooms":[{"hid":1,"rid":2,"name":"100001","slogan":"自由创造","cap":4,"cnt":1,"level":10,"tag_ids":[1,3],"need_password":true,"item_ids":["a"],"mod_id_list":[7]}]}`
+		}
+		_, _ = w.Write([]byte(response))
+	})
 	mux.HandleFunc("POST /api/room/start", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r) {
 			return
@@ -721,5 +743,178 @@ func TestConfigSetValidation(t *testing.T) {
 	}
 	if state.configBody != nil {
 		t.Fatalf("invalid settings must not be saved: %#v", state.configBody)
+	}
+}
+
+func TestRoomsDiscoverRelatedJSON(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"rooms", "discover", "--account", "player@example.com", "--limit", "5",
+			"--json", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	body := state.discoverBody
+	if body == nil || body["kind"] != "related" || body["index"].(float64) != 0 ||
+		body["uid"] != "42" || body["email"] != "player@example.com" ||
+		body["limit"].(float64) != 5 {
+		t.Fatalf("unexpected body: %#v", body)
+	}
+	if _, ok := body["filter_label"]; ok {
+		t.Fatalf("related request carried filter_label: %#v", body)
+	}
+	var result core.RoomDiscoveryResult
+	if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
+		t.Fatalf("output is not JSON: %v\n%s", err, out.String())
+	}
+	if result.Kind != "related" || len(result.Rooms) != 1 || result.Rooms[0].Name != "100001" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestRoomsDiscoverTextSummary(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"rooms", "discover", "--account", "1", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, ok := state.discoverBody["limit"]; ok {
+		t.Fatalf("default request should not send limit: %#v", state.discoverBody)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"房间发现 related", "https://discovery.example", "协议 43", "1 个房间",
+		"房间 100001「自由创造」 1/4 等级 10", "标签 1,3", "需密码", "组件 1 模组 1",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("output lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "hid") || strings.Contains(text, "members") {
+		t.Fatalf("text summary leaked owner/member fields:\n%s", text)
+	}
+}
+
+func TestRoomsDiscoverRecommendFilterLabel(t *testing.T) {
+	state := &testState{discoverResponse: `{"kind":"recommend","endpoint":"/room-recommend","host":"https://discovery.example","version":43,"rooms":[]}`}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"rooms", "discover", "--kind", "recommend", "--filter-label", "3",
+			"--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if state.discoverBody["kind"] != "recommend" || state.discoverBody["filter_label"].(float64) != 3 {
+		t.Fatalf("unexpected body: %#v", state.discoverBody)
+	}
+	if !strings.Contains(out.String(), "0 个房间") {
+		t.Fatalf("unexpected output:\n%s", out.String())
+	}
+}
+
+func TestRoomsDiscoverInfoPrintsPerformance(t *testing.T) {
+	state := &testState{discoverResponse: `{"kind":"info","endpoint":"/single-room-info","host":"https://discovery.example","room":{"hid":42,"rid":12345,"name":"12345","slogan":"我的房间","cap":10,"cnt":1,"level":10,"perf_lv":3,"owner_ping":3,"platform":1,"version":48}}`}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	var out strings.Builder
+	err := Run(
+		[]string{"rooms", "discover", "--kind", "info", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), &out, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if state.discoverBody["kind"] != "info" {
+		t.Fatalf("unexpected body: %#v", state.discoverBody)
+	}
+	text := out.String()
+	for _, want := range []string{"房间信息", "房间 12345「我的房间」 1/10 等级 10", "perf_lv=3", "platform=1"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("output lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestRoomsDiscoverArgumentErrors(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"rooms", "discover", "--kind", "bogus"}, "房间发现类型"},
+		{[]string{"rooms", "discover", "--filter-label", "2"}, "--filter-label"},
+		{[]string{"rooms", "discover", "extra"}, "用法"},
+	}
+	for _, tc := range cases {
+		args := append(append([]string{}, tc.args...), "--url", srv.URL, "--password-stdin")
+		err := Run(args, strings.NewReader("secret\n"), io.Discard, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%v: err = %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	if state.discoverBody != nil {
+		t.Fatalf("invalid arguments still sent a discovery request: %#v", state.discoverBody)
+	}
+}
+
+func TestRoomsDiscoverAccountSelection(t *testing.T) {
+	state := &testState{accounts: []core.AccountStatus{
+		{Index: 0, Email: "first@example.com", Name: "First", UID: "1"},
+		{Index: 1, Email: "second@example.com", Name: "Second", UID: "2"},
+	}}
+	srv := testServer(t, state)
+	defer srv.Close()
+
+	err := Run(
+		[]string{"rooms", "discover", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err == nil || !strings.Contains(err.Error(), "--account") {
+		t.Fatalf("err = %v, want an ambiguity error", err)
+	}
+	if state.discoverBody != nil {
+		t.Fatalf("ambiguous account still sent a discovery request: %#v", state.discoverBody)
+	}
+
+	err = Run(
+		[]string{"rooms", "discover", "--account", "second@example.com", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if state.discoverBody["index"].(float64) != 1 || state.discoverBody["uid"] != "2" {
+		t.Fatalf("unexpected body: %#v", state.discoverBody)
+	}
+
+	state.accounts = []core.AccountStatus{}
+	err = Run(
+		[]string{"rooms", "discover", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err == nil || !strings.Contains(err.Error(), "没有可用账号") {
+		t.Fatalf("no-account err = %v", err)
 	}
 }
