@@ -37,6 +37,7 @@ type testState struct {
 	discoverBody     map[string]any
 	discoverResponse string
 	accounts         []core.AccountStatus
+	backupQuery      string
 }
 
 func testServer(t *testing.T, state *testState) *httptest.Server {
@@ -99,6 +100,13 @@ func testServer(t *testing.T, state *testState) *httptest.Server {
 		}
 		return true
 	}
+	mux.HandleFunc("GET /api/backup", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		state.backupQuery = r.URL.RawQuery
+		_, _ = w.Write([]byte(`{"format":2,"app":"CubeDock","accounts":[]}`))
+	})
 	mux.HandleFunc("POST /api/room/discover", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r) {
 			return
@@ -560,6 +568,15 @@ func TestConfigGetSetField(t *testing.T) {
 	if profile["max_players"].(float64) != 8 {
 		t.Fatalf("unexpected profile: %#v", profile)
 	}
+	run("config", "get", "lan_access")
+	if strings.TrimSpace(out.String()) != "false" {
+		t.Fatalf("unexpected lan_access: %q", out.String())
+	}
+	run("config", "set", "lan_access", "true")
+	cfg = state.configBody["config"].(map[string]any)
+	if cfg["lan_access"] != true {
+		t.Fatalf("unexpected lan_access: %#v", cfg["lan_access"])
+	}
 
 	run("config", "get", "profiles.default.proxy_protocol_v2")
 	if strings.TrimSpace(out.String()) != "false" {
@@ -916,5 +933,34 @@ func TestRoomsDiscoverAccountSelection(t *testing.T) {
 	)
 	if err == nil || !strings.Contains(err.Error(), "没有可用账号") {
 		t.Fatalf("no-account err = %v", err)
+	}
+}
+
+func TestBackupIncludePIIFlag(t *testing.T) {
+	state := &testState{}
+	srv := testServer(t, state)
+	defer srv.Close()
+	out := filepath.Join(t.TempDir(), "backup.json")
+
+	err := Run(
+		[]string{"backup", "--out", out, "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if state.backupQuery != "" {
+		t.Fatalf("default backup query = %q, want none", state.backupQuery)
+	}
+
+	err = Run(
+		[]string{"backup", "--out", out, "--include-pii", "--url", srv.URL, "--password-stdin"},
+		strings.NewReader("secret\n"), io.Discard, io.Discard,
+	)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if state.backupQuery != "include_pii=true" {
+		t.Fatalf("backup query = %q, want include_pii=true", state.backupQuery)
 	}
 }

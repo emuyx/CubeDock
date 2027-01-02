@@ -269,13 +269,18 @@ func (p Profile) EffectiveAutoTransfer() bool {
 // Config is the persisted non-secret configuration. Account credentials and
 // device keys live in separately protected files.
 type Config struct {
-	Profiles         []Profile `json:"profiles"`
-	LimboPath        string    `json:"limbo_path,omitempty"`
-	AutoStart        bool      `json:"auto_start"`
-	WebPort          int       `json:"web_port"`
-	Debug            bool      `json:"debug"`
-	KeepAlive        bool      `json:"keep_alive"`
-	KeepAliveMinutes int       `json:"keep_alive_minutes,omitempty"`
+	Profiles  []Profile `json:"profiles"`
+	LimboPath string    `json:"limbo_path,omitempty"`
+	AutoStart bool      `json:"auto_start"`
+	WebPort   int       `json:"web_port"`
+	// LanAccess exposes the HTTP console on all interfaces (0.0.0.0) and
+	// accepts LAN addresses in the Host header. It is off by default: the
+	// console is plain HTTP, so it stays loopback-only unless the operator
+	// explicitly opts in. Changing it requires a restart.
+	LanAccess        bool `json:"lan_access,omitempty"`
+	Debug            bool `json:"debug"`
+	KeepAlive        bool `json:"keep_alive"`
+	KeepAliveMinutes int  `json:"keep_alive_minutes,omitempty"`
 	// KeepOnline keeps the account's chat/presence connection alive while a
 	// room is running. Nil means enabled, so older configs stay online.
 	KeepOnline *bool `json:"keep_online,omitempty"`

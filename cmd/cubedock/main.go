@@ -124,7 +124,9 @@ func run() error {
 		return err
 	}
 	defer eng.Close()
-	// Binding 0.0.0.0 succeeds even when another process (commonly an
+	// The console is plain HTTP and stays loopback-only unless the operator
+	// explicitly enables lan_access. With LAN access the console binds 0.0.0.0;
+	// that succeeds even when another process (commonly an
 	// `adb forward tcp:18321 tcp:18321`) owns 127.0.0.1:18321 on Windows.
 	// Probe the loopback address first so the user gets a clear error instead
 	// of silently serving a console that the browser never reaches.
@@ -133,7 +135,11 @@ func run() error {
 		return fmt.Errorf("控制台端口 %d 已被其他程序占用（127.0.0.1 上已有监听，常见原因是 adb forward 或另一个 CubeDock 实例）；请关闭转发或修改 config.json 的 web_port: %w", cfg.WebPort, probeErr)
 	}
 	_ = probe.Close()
-	listener, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", cfg.WebPort))
+	listenHost := "127.0.0.1"
+	if cfg.LanAccess {
+		listenHost = "0.0.0.0"
+	}
+	listener, err := net.Listen("tcp4", fmt.Sprintf("%s:%d", listenHost, cfg.WebPort))
 	if err != nil {
 		return fmt.Errorf("控制台端口被占用: %w", err)
 	}
@@ -177,7 +183,7 @@ func run() error {
 	addresses := console.IPv4Addresses()
 
 	console.Banner(os.Stdout, version, commit)
-	console.URLs(os.Stdout, cfg.WebPort, addresses)
+	console.URLs(os.Stdout, cfg.WebPort, addresses, cfg.LanAccess)
 	// Keep a machine-readable startup line in the log file. It makes user
 	// reports identify the version/platform/data directory without guessing.
 	eng.Record("系统", fmt.Sprintf("CubeDock %s（%s/%s，提交 %s）；数据目录 %s；控制台端口 %d",

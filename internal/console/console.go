@@ -130,15 +130,19 @@ func usableIPv4(addr net.Addr) (net.IP, bool) {
 	return ip, true
 }
 
-// Hosts builds the Host-header allowlist for the console port.
-func Hosts(port int, addresses []net.IP) map[string]bool {
+// Hosts builds the Host-header allowlist for the console port. The machine's
+// LAN addresses are accepted only when lanAccess is true; the default
+// loopback-only console rejects them (also blocking DNS rebinding).
+func Hosts(port int, addresses []net.IP, lanAccess bool) map[string]bool {
 	portText := strconv.Itoa(port)
 	allowed := make(map[string]bool, len(addresses)+3)
 	for _, host := range []string{"127.0.0.1", "localhost", "0.0.0.0"} {
 		allowed[net.JoinHostPort(host, portText)] = true
 	}
-	for _, ip := range addresses {
-		allowed[net.JoinHostPort(ip.String(), portText)] = true
+	if lanAccess {
+		for _, ip := range addresses {
+			allowed[net.JoinHostPort(ip.String(), portText)] = true
+		}
 	}
 	return allowed
 }
@@ -148,34 +152,43 @@ const (
 	hostRefreshMinGap = time.Second
 )
 
-// HostValidator checks the Host header against loopback names and the machine's
-// current interface addresses. The interface list is cached briefly and
-// refreshed on a miss, so a DHCP change, VPN or hotspot switch does not need a
-// restart to reach the console from the new address.
+// HostValidator checks the Host header against loopback names and, when LAN
+// access is enabled, the machine's current interface addresses. The interface
+// list is cached briefly and refreshed on a miss, so a DHCP change, VPN or
+// hotspot switch does not need a restart to reach the console from the new
+// address.
 type HostValidator struct {
-	port    int
-	mu      sync.Mutex
-	hosts   map[string]bool
-	loaded  time.Time
-	ttl     time.Duration
-	minGap  time.Duration
-	now     func() time.Time
-	address func() []net.IP
+	port      int
+	lanAccess bool
+	mu        sync.Mutex
+	hosts     map[string]bool
+	loaded    time.Time
+	ttl       time.Duration
+	minGap    time.Duration
+	now       func() time.Time
+	address   func() []net.IP
 }
 
-// NewHostValidator returns a validator for the console port.
-func NewHostValidator(port int) *HostValidator {
+// NewHostValidator returns a validator for the console port. lanAccess must
+// match the listener binding: a loopback-only console accepts loopback Host
+// headers only.
+func NewHostValidator(port int, lanAccess bool) *HostValidator {
 	return &HostValidator{
-		port:    port,
-		ttl:     hostCacheTTL,
-		minGap:  hostRefreshMinGap,
-		now:     time.Now,
-		address: IPv4Addresses,
+		port:      port,
+		lanAccess: lanAccess,
+		ttl:       hostCacheTTL,
+		minGap:    hostRefreshMinGap,
+		now:       time.Now,
+		address:   IPv4Addresses,
 	}
 }
 
 func (v *HostValidator) refreshLocked(now time.Time) {
-	v.hosts = Hosts(v.port, v.address())
+	var addresses []net.IP
+	if v.lanAccess {
+		addresses = v.address()
+	}
+	v.hosts = Hosts(v.port, addresses, v.lanAccess)
 	v.loaded = now
 }
 
@@ -200,10 +213,17 @@ func (v *HostValidator) Allowed(hostHeader string) bool {
 	return false
 }
 
-// URLs prints the local and LAN console endpoints.
-func URLs(w io.Writer, port int, addresses []net.IP) {
+// URLs prints the local and, when LAN access is enabled, LAN console
+// endpoints.
+func URLs(w io.Writer, port int, addresses []net.IP, lanAccess bool) {
 	portText := strconv.Itoa(port)
-	fmt.Fprintf(w, "CubeDock 控制台监听：0.0.0.0:%s\n", portText)
+	if !lanAccess {
+		fmt.Fprintf(w, "CubeDock 控制台监听：127.0.0.1:%s（仅本机）\n", portText)
+		fmt.Fprintf(w, "本机访问：http://127.0.0.1:%s/\n", portText)
+		fmt.Fprintln(w, "局域网访问已关闭（默认）；如需开启，在 config.json 设置 lan_access: true 后重启（HTTP 明文，仅在可信网络使用）。")
+		return
+	}
+	fmt.Fprintf(w, "CubeDock 控制台监听：0.0.0.0:%s（lan_access 已开启，HTTP 明文）\n", portText)
 	fmt.Fprintf(w, "本机访问：http://127.0.0.1:%s/\n", portText)
 	for _, ip := range addresses {
 		fmt.Fprintf(w, "局域网访问：http://%s/\n", net.JoinHostPort(ip.String(), portText))

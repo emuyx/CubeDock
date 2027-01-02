@@ -175,6 +175,7 @@ const state = {
     limbo_path: '',
     auto_start: false,
     web_port: 18321,
+    lan_access: false,
     debug: false,
     keep_alive: true,
     keep_alive_minutes: 30,
@@ -542,21 +543,32 @@ const diagnostics = profileId => {
   };
 };
 
-function backup(includePassword) {
+function backup(includePassword, includePii = false) {
   const config = JSON.parse(JSON.stringify(state.config));
   if (!includePassword) {
     config.profiles.forEach(profile => {
       profile.room_password = '';
     });
   }
+  const accounts = includePii
+    ? accountView()
+    : accountView().map(account => ({
+        ...account,
+        email: '***@***',
+        label: '',
+        uid: account.uid ? `***${String(account.uid).slice(-2)}` : '',
+        avatar_url: '',
+      }));
   return {
     format: 2,
     app: 'CubeDock',
     version: 'demo',
     exported_at: nowISO(),
     config,
-    accounts: accountView(),
-    note: '演示备份：包含配置方案和账号信息，不包含网易登录凭证或方案分配。',
+    accounts,
+    note: includePii
+      ? '演示备份：包含配置方案和完整账号信息（邮箱/UID），不包含网易登录凭证或方案分配。'
+      : '演示备份：包含配置方案和账号信息（默认隐去邮箱/UID/头像/备注），不包含网易登录凭证或方案分配。',
   };
 }
 
@@ -1040,7 +1052,12 @@ export function installDemoApi() {
         case 'GET diagnostics':
           return json(diagnostics(parsed.searchParams.get('profile_id')));
         case 'GET backup':
-          return json(backup(parsed.searchParams.get('include_password') === 'true'));
+          return json(
+            backup(
+              parsed.searchParams.get('include_password') === 'true',
+              parsed.searchParams.get('include_pii') === 'true',
+            ),
+          );
         case 'GET packs': {
           const id = parsed.searchParams.get('profile_id') || 'default';
           if (!state.packs[id]) state.packs[id] = { dir: `演示/packs/${id}`, packs: [] };
@@ -1344,8 +1361,8 @@ export function installDemoApi() {
         case 'GET account/password': {
           const index = Number(parsed.searchParams.get('index'));
           if (!Number.isInteger(index)) return failure('账号序号无效');
-          const password = state.savedPasswords[index] || '';
-          return json({ saved: !!password, password });
+          // Only the saved flag is returned; the plaintext never leaves the server.
+          return json({ saved: !!state.savedPasswords[index] });
         }
         case 'GET social/profile': {
           const index = Number(parsed.searchParams.get('index'));

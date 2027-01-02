@@ -191,13 +191,18 @@ func (h *consoleHandler) interopLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.TrimSpace(body.Email)
-	if email == "" || body.Password == "" {
+	password, err := h.loginPassword(body.Index, body.Password)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if email == "" || password == "" {
 		http.Error(w, "请填写网易邮箱和密码", http.StatusBadRequest)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	sauth, err := h.interop.Login(ctx, email, body.Password)
+	sauth, err := h.interop.Login(ctx, email, password)
 	if err != nil {
 		var verify *interoplogin.VerifyRequired
 		if errors.As(err, &verify) {
@@ -207,7 +212,7 @@ func (h *consoleHandler) interopLogin(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		message := redact.Sanitize(err.Error(), body.Password)
+		message := redact.Sanitize(err.Error(), password)
 		h.state.RecordLevel("账号", core.EventLevelWarn, "互通版直登失败："+message)
 		http.Error(w, message, http.StatusBadRequest)
 		return
@@ -253,7 +258,12 @@ func (h *consoleHandler) mobileLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.TrimSpace(body.Email)
-	if email == "" || body.Password == "" {
+	password, err := h.loginPassword(body.Index, body.Password)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if email == "" || password == "" {
 		http.Error(w, "请填写网易邮箱和密码", http.StatusBadRequest)
 		return
 	}
@@ -263,7 +273,7 @@ func (h *consoleHandler) mobileLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	sauth, err := h.mobile.Login(ctx, email, body.Password)
+	sauth, err := h.mobile.Login(ctx, email, password)
 	if err != nil {
 		var verify *netease.MobileVerifyRequired
 		if errors.As(err, &verify) {
@@ -273,7 +283,7 @@ func (h *consoleHandler) mobileLogin(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		message := redact.Sanitize(err.Error(), body.Password)
+		message := redact.Sanitize(err.Error(), password)
 		message = redact.Sanitize(message, email)
 		h.state.RecordLevel("账号", core.EventLevelWarn, "手游直登失败："+message)
 		http.Error(w, message, http.StatusBadRequest)
@@ -322,7 +332,12 @@ func (h *consoleHandler) login4399(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username := strings.TrimSpace(body.Username)
-	if username == "" || body.Password == "" {
+	password, err := h.loginPassword(body.Index, body.Password)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if username == "" || password == "" {
 		http.Error(w, "请填写 4399 账号和密码", http.StatusBadRequest)
 		return
 	}
@@ -332,7 +347,7 @@ func (h *consoleHandler) login4399(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	sauth, err := h.m4399.Login(ctx, username, body.Password,
+	sauth, err := h.m4399.Login(ctx, username, password,
 		strings.TrimSpace(body.CaptchaID), strings.TrimSpace(body.Captcha))
 	if err != nil {
 		var captcha *m4399login.CaptchaRequired
@@ -355,7 +370,7 @@ func (h *consoleHandler) login4399(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		message := redact.Sanitize(err.Error(), body.Password)
+		message := redact.Sanitize(err.Error(), password)
 		message = redact.Sanitize(message, username)
 		var captchaFailure *m4399login.CaptchaFailure
 		if errors.As(err, &captchaFailure) {

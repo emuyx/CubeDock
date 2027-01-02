@@ -37,6 +37,7 @@ function SettingsForm() {
   const configRevision = useServerStatus(status => status?.config_revision ?? 0);
   const [tab, setTab] = useState(0);
   const [includePassword, setIncludePassword] = useState(false);
+  const [includePii, setIncludePii] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [backupError, setBackupError] = useState('');
   const [batteryIgnored, setBatteryIgnored] = useState(null);
@@ -79,7 +80,7 @@ function SettingsForm() {
   const backup = async () => {
     setBackupError('');
     try {
-      const payload = await getBackup(includePassword);
+      const payload = await getBackup(includePassword, includePii);
       downloadText(`cubedock-backup-${timestamp()}.json`, JSON.stringify(payload, null, 2));
       notify('配置备份已下载', 'success');
     } catch (failure) {
@@ -235,6 +236,22 @@ function SettingsForm() {
                 <FormControlLabel
                   control={
                     <Switch
+                      checked={!!form.lan_access}
+                      onChange={event => update('lan_access', event.target.checked)}
+                      disabled={running}
+                    />
+                  }
+                  label="允许局域网访问控制台"
+                />
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
+                  默认关闭：控制台只监听 127.0.0.1，仅本机可访问。开启后监听 0.0.0.0，同一网络的设备也能打开控制台
+                  （HTTP 明文、不加密，仅在可信网络开启）；账号登录与密码接口仍只允许本机。修改后需重启 CubeDock 生效。
+                </Typography>
+              </Box>
+              <Box>
+                <FormControlLabel
+                  control={
+                    <Switch
                       checked={!!form.auto_start}
                       onChange={event => update('auto_start', event.target.checked)}
                       disabled={running}
@@ -341,8 +358,8 @@ function SettingsForm() {
               <Box>
                 <Typography variant="h6">配置备份与恢复</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.4 }}>
-                  备份包含全部配置方案、全局设置和账号信息（邮箱、游戏名、UID、到期时间），不包含网易登录凭证；
-                  恢复后需要重新登录或导入账号，账号的方案选择保持不变。
+                  备份包含全部配置方案、全局设置和账号信息（默认隐去账号邮箱、UID、头像与备注，与诊断包一致），
+                  不包含网易登录凭证；恢复后需要重新登录或导入账号，账号的方案选择保持不变。
                 </Typography>
               </Box>
               {backupError && <Alert severity="error">{backupError}</Alert>}
@@ -358,6 +375,10 @@ function SettingsForm() {
                     <Switch checked={includePassword} onChange={event => setIncludePassword(event.target.checked)} />
                   }
                   label="备份包含房间密码"
+                />
+                <FormControlLabel
+                  control={<Switch checked={includePii} onChange={event => setIncludePii(event.target.checked)} />}
+                  label="备份包含账号邮箱与 UID（不脱敏）"
                 />
                 <Button variant="contained" startIcon={<Download />} onClick={backup}>
                   下载配置备份

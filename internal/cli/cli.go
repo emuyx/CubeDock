@@ -53,6 +53,7 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
                         /api/diagnostics 的 data_dir 推导 logs/cubedock.log
   --out FILE            backup 输出文件（默认 cubedock-backup-<时间>.json）；
                         diagnostics --out 导出脱敏诊断包 zip
+  --include-pii         backup 包含完整账号邮箱/UID/头像（默认脱敏，与诊断包一致）
   --captcha-id ID       4399 图形验证码 ID（与 --captcha 一起使用）
   --captcha CODE        4399 图形验证码
   --captcha-out FILE    保存 4399 验证码图片的路径（默认当前目录 PNG）
@@ -78,9 +79,11 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   config get FIELD                  读取单个字段
   config set FIELD VALUE            修改单个字段（携带 revision CAS）
 
-字段路径：全局字段如 web_port / debug / auto_start / keep_alive /
+字段路径：全局字段如 web_port / lan_access / debug / auto_start / keep_alive /
 keep_online / player_history / transfer_status_filter / ready_broadcast_seconds；方案字段使用
 profiles.<方案ID>.<字段>，例如 profiles.default.room_name。
+lan_access 默认 false（控制台仅监听 127.0.0.1）；设为 true 后监听 0.0.0.0 并接受局域网访问
+（HTTP 明文，仅在可信网络使用），修改后需重启程序生效。
 全局 ready_broadcast_seconds 为 1–300 秒（默认 2 秒）；方案级
 profiles.<id>.ready_broadcast_seconds 为 0（跟随全局）或 1–300 秒。
 profiles.<id>.room_refresh_minutes 为 0（关闭）或 1–1440 分钟；到期会断开
@@ -137,6 +140,7 @@ type options struct {
 	account        string
 	filterLabel    int
 	filterLabelSet bool
+	includePII     bool
 	positionals    []string
 }
 
@@ -387,6 +391,8 @@ func parseOptions(args []string) (options, error) {
 				return opts, errors.New("--filter-label 必须是整数（-1 或 0–7）")
 			}
 			opts.filterLabelSet = true
+		case "--include-pii":
+			opts.includePII = true
 		case "-h", "--help":
 			opts.help = true
 		default:
@@ -895,7 +901,11 @@ func runDiagnostics(c *client, opts options, out io.Writer) error {
 }
 
 func runBackup(c *client, opts options, out io.Writer) error {
-	raw, err := c.do(http.MethodGet, "/api/backup", nil)
+	endpoint := "/api/backup"
+	if opts.includePII {
+		endpoint += "?include_pii=true"
+	}
+	raw, err := c.do(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
 	}

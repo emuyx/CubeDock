@@ -136,8 +136,12 @@ export async function getDiagnosticsBundle() {
   }
   return response.blob();
 }
-export const getBackup = includePassword =>
-  api(`backup?include_password=${includePassword ? 'true' : 'false'}`, undefined, 'GET');
+export const getBackup = (includePassword, includePii = false) =>
+  api(
+    `backup?include_password=${includePassword ? 'true' : 'false'}&include_pii=${includePii ? 'true' : 'false'}`,
+    undefined,
+    'GET',
+  );
 export const restoreConfig = (config, revision) =>
   api('restore', revision === undefined ? { config } : { config, revision });
 

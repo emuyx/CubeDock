@@ -187,6 +187,54 @@ func TestBackupEndpointExcludesSecrets(t *testing.T) {
 	}
 }
 
+func TestBackupRedactsAccountPIIByDefault(t *testing.T) {
+	manager := newDiagnosticsTestManager(t)
+	if _, err := manager.AddAccount("token-secret-1", core.AccountMeta{
+		Email: "user@example.com", Name: "User", UID: "123456789",
+		Label: "私人备注", AvatarURL: "https://example.com/a.png", Platform: "interop",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{Version: "test"})
+
+	recorder := httptest.NewRecorder()
+	handler.backup(recorder, httptest.NewRequest(http.MethodGet, "/api/backup", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var payload backupFile
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Accounts) != 1 {
+		t.Fatalf("accounts = %+v", payload.Accounts)
+	}
+	account := payload.Accounts[0]
+	if account.Email != "***@***" || account.Label != "" || account.UID != maskBundleID("123456789") ||
+		account.AvatarURL != "" {
+		t.Fatalf("default backup exposed account PII: %+v", account)
+	}
+	if account.Name != "User" {
+		t.Fatalf("account name unexpectedly changed: %+v", account)
+	}
+	for _, secret := range []string{"user@example.com", "123456789", "example.com/a.png", "私人备注"} {
+		if strings.Contains(recorder.Body.String(), secret) {
+			t.Fatalf("default backup contains %q", secret)
+		}
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.backup(recorder, httptest.NewRequest(http.MethodGet, "/api/backup?include_pii=true", nil))
+	if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.Accounts) != 1 || payload.Accounts[0].Email != "user@example.com" ||
+		payload.Accounts[0].UID != "123456789" || payload.Accounts[0].Label != "私人备注" ||
+		payload.Accounts[0].AvatarURL != "https://example.com/a.png" {
+		t.Fatalf("include_pii backup = %+v", payload.Accounts)
+	}
+}
+
 func TestRestoreLegacyFormatMigrates(t *testing.T) {
 	manager := newDiagnosticsTestManager(t)
 	handler := newConsoleHandler(manager, nil, RuntimeInfo{})

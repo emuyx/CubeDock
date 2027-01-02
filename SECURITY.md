@@ -7,10 +7,13 @@
 
 ## 部署边界
 
-- 控制台默认监听 `0.0.0.0:18321`；除登录页、静态资源、`/api/login`、
+- 控制台默认**只监听 `127.0.0.1:18321`**（仅本机）；只有在 `config.json` 设置
+  `lan_access: true` 并重启后才监听 `0.0.0.0:18321` 并接受局域网 Host（Host 白名单仅包含
+  回环名与本机当前接口地址）。除登录页、静态资源、`/api/login`、
   `/api/setup/status` 和 `/api/setup` 外，其余页面与 API 都需要管理员会话；
 - 首个管理员的创建（`/api/setup`）只允许 loopback，远程访问者不能抢占初始化；
-  仅允许 loopback 的接口还包括账号密码读取/保存与账号登录。loopback 判定基于 TCP
+  账号密码保存与账号登录仍只允许 loopback，密码读取接口只返回「是否已保存」的标记、
+  不返回明文（更新登录时留空密码由服务端使用已保存密码）。loopback 判定基于 TCP
   对端地址：使用 `adb forward`、端口转发或本地反向代理时，远端请求会被视为 loopback，
   请避免把这样的端口暴露给不受信任的网络；
 - 登录有按 IP 的失败限速（仅失败计数，成功登录清零）与会话上限；
@@ -37,6 +40,9 @@
   管理员会话；房间踢出不会在服务端封禁玩家，玩家仍可能重新加入；
 - 脱敏诊断包（`/api/diagnostics/bundle`）会移除配置与在线房间设置中的房间密码、
   账号邮箱/UID/头像，并脱敏日志；分享前仍建议自行检查内容；
+- 配置备份（`/api/backup`）默认不包含房间密码，并隐去账号邮箱/UID/头像/备注（与诊断包一致）；
+  只有显式 `?include_password=true` / `?include_pii=true`（WebUI 备份勾选、CLI `--include-pii`）
+  才导出对应内容；
 - 上游服务端的单段链/转发信任配置应限制在 CubeDock 所在地址或可信网络；
 - Android Release 密钥只保存在本机 `android/keystore.properties` / `.jks`
   或 GitHub Actions encrypted secrets（`ANDROID_KEYSTORE_BASE64` 等），不要

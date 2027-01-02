@@ -150,12 +150,17 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/account/password", h.saveAccountPassword)
 	mux.Handle("GET /", http.FileServer(http.FS(webui.Root())))
 
-	port := h.state.Snapshot().Config.WebPort
-	hosts := console.NewHostValidator(port)
+	snapshot := h.state.Snapshot()
+	port := snapshot.Config.WebPort
+	hosts := console.NewHostValidator(port, snapshot.Config.LanAccess)
 	protected := admin.Protect(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hosts.Allowed(r.Host) {
-			http.Error(w, "控制台访问地址无效，请使用本机或本机当前的局域网 IP 地址访问", http.StatusForbidden)
+			if snapshot.Config.LanAccess {
+				http.Error(w, "控制台访问地址无效，请使用本机或本机当前的局域网 IP 地址访问", http.StatusForbidden)
+			} else {
+				http.Error(w, "控制台访问地址无效：请使用 http://127.0.0.1 访问；如需局域网访问，请在 config.json 设置 lan_access: true 并重启程序", http.StatusForbidden)
+			}
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")

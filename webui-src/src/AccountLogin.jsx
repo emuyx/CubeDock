@@ -59,7 +59,7 @@ export default function AccountLogin({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberPassword, setRememberPassword] = useState(false);
-  const [savedPasswordLoaded, setSavedPasswordLoaded] = useState(false);
+  const [savedPassword, setSavedPassword] = useState(false);
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -78,7 +78,6 @@ export default function AccountLogin({
   const [pendingName, setPendingName] = useState(null);
   const requestRef = useRef(false);
   const importRef = useRef(false);
-  const passwordTouchedRef = useRef(false);
 
   const platformLabel =
     platform === 'mobile_netease' ? '网易手游' : platform === 'mobile_4399' ? '4399 手游' : '基岩互通版';
@@ -99,8 +98,7 @@ export default function AccountLogin({
 
   useEffect(() => {
     let active = true;
-    passwordTouchedRef.current = false;
-    setSavedPasswordLoaded(false);
+    setSavedPassword(false);
     setPassword('');
     setRememberPassword(false);
     if (replaceIndex === null || replaceIndex === undefined) {
@@ -108,11 +106,11 @@ export default function AccountLogin({
     }
     getSavedPassword(replaceIndex)
       .then(result => {
-        // Do not overwrite a password the user already started typing.
-        if (!active || passwordTouchedRef.current || !result?.saved) return;
-        setPassword(result.password || '');
+        // The server only reports whether a password is saved, never the
+        // plaintext itself; an empty password field reuses it server-side.
+        if (!active || !result?.saved) return;
+        setSavedPassword(true);
         setRememberPassword(true);
-        setSavedPasswordLoaded(true);
       })
       .catch(() => {
         /* 没有本地密码或读取失败时继续手输 */
@@ -126,7 +124,9 @@ export default function AccountLogin({
     if (index === null || index === undefined || index < 0) return;
     try {
       if (rememberPassword && value) await saveAccountPassword(index, value);
-      else if (replaceIndex !== null) await saveAccountPassword(index, '');
+      // Only an explicitly typed password may clear the saved one; leaving the
+      // field empty on update-login keeps the password already stored.
+      else if (replaceIndex !== null && value) await saveAccountPassword(index, '');
     } catch {
       /* 保存密码是可选功能，失败不影响登录 */
     }
@@ -173,7 +173,8 @@ export default function AccountLogin({
       if (captchaInput.trim()) credentials.captcha = captchaInput.trim();
     }
     if (replaceIndex !== null) credentials.index = replaceIndex;
-    if (!credentials[is4399 ? 'username' : 'email'] || !credentials.password) {
+    const useSavedPassword = replaceIndex !== null && savedPassword && !credentials.password;
+    if (!credentials[is4399 ? 'username' : 'email'] || (!credentials.password && !useSavedPassword)) {
       setError(is4399 ? '请填写 4399 账号和密码' : '请填写网易邮箱和密码');
       return;
     }
@@ -359,10 +360,9 @@ export default function AccountLogin({
         label="密码"
         type={showPassword ? 'text' : 'password'}
         value={password}
-        onChange={event => {
-          passwordTouchedRef.current = true;
-          setPassword(event.target.value);
-        }}
+        onChange={event => setPassword(event.target.value)}
+        placeholder={savedPassword ? '留空则使用已保存的密码' : ''}
+        helperText={savedPassword ? '已保存本机密码：留空密码将使用已保存的密码登录' : ''}
         autoComplete="new-password"
         fullWidth
         slotProps={{
@@ -393,9 +393,9 @@ export default function AccountLogin({
               </Typography>
             }
           />
-          {savedPasswordLoaded && (
+          {savedPassword && (
             <Typography variant="caption" color="success.main" display="block">
-              已读取本机保存的密码，可以直接登录
+              本机已保存该账号的密码；留空密码即可直接登录（不需要重新输入）
             </Typography>
           )}
         </Box>

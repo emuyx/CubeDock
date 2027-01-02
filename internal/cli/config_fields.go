@@ -22,6 +22,8 @@ func getConfigField(cfg config.Config, path string) (string, error) {
 	switch path {
 	case "web_port":
 		return strconv.Itoa(cfg.WebPort), nil
+	case "lan_access":
+		return strconv.FormatBool(cfg.LanAccess), nil
 	case "debug":
 		return strconv.FormatBool(cfg.Debug), nil
 	case "auto_start":
@@ -154,6 +156,12 @@ func setConfigField(cfg *config.Config, path, value string) error {
 		if port != cfg.WebPort {
 			return fmt.Errorf("控制台端口需关闭程序后在 config.json 修改")
 		}
+	case "lan_access":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("lan_access: %w", err)
+		}
+		cfg.LanAccess = parsed
 	case "debug":
 		parsed, err := parseConfigBool(value)
 		if err != nil {

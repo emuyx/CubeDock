@@ -319,18 +319,46 @@ type backupFile struct {
 func (h *consoleHandler) backup(w http.ResponseWriter, r *http.Request) {
 	snapshot := h.state.Snapshot()
 	cfg := snapshot.Config
-	if r.URL.Query().Get("include_password") != "true" {
+	includePassword := r.URL.Query().Get("include_password") == "true"
+	if !includePassword {
 		cfg = cfg.WithoutRoomPasswords()
+	}
+	includePII := r.URL.Query().Get("include_pii") == "true"
+	accounts := snapshot.Accounts
+	if !includePII {
+		accounts = redactBackupAccounts(accounts)
+	}
+	note := "备份包含配置方案、全局设置和账号信息（默认隐去账号邮箱、UID、头像与备注）；不包含网易登录凭证或账号的方案分配；恢复后需要重新登录或导入账号。"
+	if includePassword && includePII {
+		note = "备份包含配置方案、全局设置、完整账号信息（邮箱/UID/头像）和房间密码；不包含网易登录凭证或账号的方案分配；恢复后需要重新登录或导入账号。"
+	} else if includePassword {
+		note = "备份包含配置方案、全局设置、房间密码和账号信息（默认隐去账号邮箱、UID、头像与备注）；不包含网易登录凭证或账号的方案分配；恢复后需要重新登录或导入账号。"
+	} else if includePII {
+		note = "备份包含配置方案、全局设置和完整账号信息（邮箱/UID/头像）；不包含房间密码、网易登录凭证或账号的方案分配；恢复后需要重新登录或导入账号。"
 	}
 	payload := backupFile{
 		Format: 2, App: "CubeDock", Version: h.runtime.withDefaults().Version,
 		ExportedAt: time.Now().Format(time.RFC3339),
-		Config:     cfg, Accounts: snapshot.Accounts,
-		Note: "备份包含配置方案、全局设置和账号信息，不包含网易登录凭证或账号的方案分配；恢复后需要重新登录或导入账号。",
+		Config:     cfg, Accounts: accounts,
+		Note: note,
 	}
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="cubedock-backup-%s.json"`, time.Now().Format("20060102-150405")))
 	respond(w, payload)
+}
+
+// redactBackupAccounts masks account PII the same way the diagnostics bundle
+// does. ?include_pii=true exports the full values instead.
+func redactBackupAccounts(accounts []core.AccountStatus) []core.AccountStatus {
+	out := make([]core.AccountStatus, len(accounts))
+	for index, account := range accounts {
+		account.Email = "***@***"
+		account.Label = ""
+		account.UID = maskBundleID(account.UID)
+		account.AvatarURL = ""
+		out[index] = account
+	}
+	return out
 }
 
 func (h *consoleHandler) restore(w http.ResponseWriter, r *http.Request) {

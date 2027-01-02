@@ -288,12 +288,33 @@ func (h *consoleHandler) accountPassword(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "账号序号无效", http.StatusBadRequest)
 		return
 	}
-	password, saved, err := h.accounts.AccountPassword(index)
+	// Never send the stored password back to the browser: the console only
+	// needs to know whether one is saved. Update-login requests with an empty
+	// password use the saved value server-side (loginPassword).
+	_, saved, err := h.accounts.AccountPassword(index)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	respond(w, map[string]any{"saved": saved, "password": password})
+	respond(w, map[string]any{"saved": saved})
+}
+
+// loginPassword resolves the password for a login request. An explicit
+// password wins; an empty password on an update-login request (index set)
+// falls back to the locally saved password, so the stored plaintext never has
+// to be sent back to the browser first.
+func (h *consoleHandler) loginPassword(index *int, supplied string) (string, error) {
+	if supplied != "" || index == nil {
+		return supplied, nil
+	}
+	password, saved, err := h.accounts.AccountPassword(*index)
+	if err != nil {
+		return "", err
+	}
+	if !saved {
+		return "", nil
+	}
+	return password, nil
 }
 
 func (h *consoleHandler) saveAccountPassword(w http.ResponseWriter, r *http.Request) {

@@ -11,10 +11,11 @@ func TestHostValidatorRefreshesAfterNetworkChange(t *testing.T) {
 	current := []net.IP{net.ParseIP("192.168.1.10")}
 	calls := 0
 	validator := &HostValidator{
-		port:   8765,
-		ttl:    hostCacheTTL,
-		minGap: hostRefreshMinGap,
-		now:    func() time.Time { return now },
+		port:      8765,
+		lanAccess: true,
+		ttl:       hostCacheTTL,
+		minGap:    hostRefreshMinGap,
+		now:       func() time.Time { return now },
 		address: func() []net.IP {
 			calls++
 			return append([]net.IP(nil), current...)
@@ -53,10 +54,11 @@ func TestHostValidatorRateLimitsRefreshOnMisses(t *testing.T) {
 	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
 	calls := 0
 	validator := &HostValidator{
-		port:   8765,
-		ttl:    hostCacheTTL,
-		minGap: hostRefreshMinGap,
-		now:    func() time.Time { return now },
+		port:      8765,
+		lanAccess: true,
+		ttl:       hostCacheTTL,
+		minGap:    hostRefreshMinGap,
+		now:       func() time.Time { return now },
 		address: func() []net.IP {
 			calls++
 			return []net.IP{net.ParseIP("192.168.1.10")}
@@ -77,5 +79,25 @@ func TestHostValidatorRateLimitsRefreshOnMisses(t *testing.T) {
 	validator.Allowed("bad-host:8765")
 	if calls != before+1 {
 		t.Fatalf("interface lookups = %d, want one refresh after the gap", calls-before)
+	}
+}
+
+func TestHostValidatorLoopbackOnlyRejectsLAN(t *testing.T) {
+	now := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	calls := 0
+	validator := NewHostValidator(8765, false)
+	validator.now = func() time.Time { return now }
+	validator.address = func() []net.IP {
+		calls++
+		return []net.IP{net.ParseIP("192.168.1.10")}
+	}
+	if !validator.Allowed("127.0.0.1:8765") || !validator.Allowed("localhost:8765") {
+		t.Fatal("loopback hosts must be allowed")
+	}
+	if validator.Allowed("192.168.1.10:8765") {
+		t.Fatal("LAN host was accepted without lan_access")
+	}
+	if calls != 0 {
+		t.Fatalf("loopback-only validator enumerated interfaces (%d calls)", calls)
 	}
 }
