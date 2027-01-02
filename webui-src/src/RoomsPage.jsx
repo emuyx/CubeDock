@@ -42,6 +42,7 @@ import ShareRoomDialog from './ShareRoomDialog.jsx';
 import PhaseDot from './StatusDot.jsx';
 import AccountDashboard from './AccountDashboard.jsx';
 import EmptyState from './EmptyState.jsx';
+import useMutation from './mutation.js';
 import { isSessionExpired, markNamePrompted, needsName, takeNamePrompt } from './accountMeta.js';
 
 const EMPTY_HOME = {
@@ -121,9 +122,11 @@ function RoomsPage({
 }) {
   const notify = useToast();
   const confirm = useConfirm();
-  const [busyAction, setBusyAction] = useState('');
-  const [roomBusy, setRoomBusy] = useState('');
-  const [actionError, setActionError] = useState('');
+  const mutation = useMutation();
+  // Batch actions use the bare path as key; per-room actions use kind:index.
+  const busyAction = mutation.busy === 'start' || mutation.busy === 'stop' ? mutation.busy : '';
+  const roomBusy = mutation.busy.includes(':') ? mutation.busy : '';
+  const actionError = mutation.error;
   const [share, setShare] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -159,34 +162,19 @@ function RoomsPage({
       });
       if (!ok) return;
     }
-    setBusyAction(path);
-    setActionError('');
-    try {
-      await api(path, {});
-      await refreshServer();
-    } catch (failure) {
-      const message = failure.message || '操作失败';
-      const detail = path === 'start' ? `${message}（已回滚本次启动的房间，详情见日志）` : message;
-      setActionError(detail);
-      notify(detail, 'error');
-    } finally {
-      setBusyAction('');
-    }
+    await mutation.run(path, () => api(path, {}), {
+      formatError: failure =>
+        path === 'start' ? `${failure?.message || '操作失败'}（已回滚本次启动的房间，详情见日志）` : '',
+    });
   };
 
   const roomCall = async (kind, index, account) => {
     if (!account) return;
-    setRoomBusy(`${kind}:${index}`);
-    try {
-      if (kind === 'start') await startRoom(index, account);
-      else if (kind === 'stop') await stopRoom(index, account);
-      else await restartRoom(index, account);
-      await refreshServer();
-    } catch (failure) {
-      notify(failure.message || '操作失败', 'error');
-    } finally {
-      setRoomBusy('');
-    }
+    await mutation.run(`${kind}:${index}`, () => {
+      if (kind === 'start') return startRoom(index, account);
+      if (kind === 'stop') return stopRoom(index, account);
+      return restartRoom(index, account);
+    });
   };
 
   const copyRoom = async roomId => {
@@ -318,7 +306,7 @@ function RoomsPage({
       {actionError && (
         <Alert
           severity="error"
-          onClose={() => setActionError('')}
+          onClose={mutation.clearError}
           action={
             onOpenLogs ? (
               <Button color="inherit" size="small" onClick={onOpenLogs}>
@@ -491,8 +479,8 @@ function RoomsPage({
           <Box
             sx={{
               display: 'grid',
-              gap: { md: 2, lg: 3 },
-              gridTemplateColumns: { md: 'minmax(240px, 280px) minmax(0, 1fr)', lg: '300px minmax(0, 1fr)' },
+              gap: { md: 3 },
+              gridTemplateColumns: { md: 'minmax(240px, 300px) minmax(0, 1fr)' },
               alignItems: 'start',
             }}
           >

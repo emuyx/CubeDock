@@ -2,7 +2,9 @@
 // truth for styling; this JS object mirrors the palette for the few places that
 // need concrete colors (inline styles, native status bar, alpha blending).
 
-export const BREAKPOINTS = { xs: 0, sm: 600, md: 900, lg: 1200, xl: 1536 };
+// Converged breakpoints: phone <600 / tablet 600–1023 / desktop ≥1024. lg and
+// xl alias md so older lg/xl styles resolve to the desktop tier as well.
+export const BREAKPOINTS = { xs: 0, sm: 600, md: 1024, lg: 1024, xl: 1024 };
 
 const FONT = '"Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif';
 

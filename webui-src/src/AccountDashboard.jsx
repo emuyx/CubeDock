@@ -76,6 +76,7 @@ import PhaseDot from './StatusDot.jsx';
 import RoomPlayers from './RoomPlayers.jsx';
 import LogsPanel from './LogsPanel.jsx';
 import DiagnosticsPanel from './DiagnosticsPanel.jsx';
+import useMutation from './mutation.js';
 import roomCover from './assets/background.webp';
 
 const ROOM_TAG_LABELS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '竞技', '休闲'];
@@ -134,17 +135,13 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
   const busyPhase = phase === 'starting' || phase === 'stopping';
   const needsName = accountNeedsName(account);
   const sessionExpired = isSessionExpired(account);
-  const [busy, setBusy] = useState('');
-  const [assigning, setAssigning] = useState(false);
+  const mutation = useMutation();
   const [nameOpen, setNameOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
   const [reloginOpen, setReloginOpen] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
-  const [autoFriendBusy, setAutoFriendBusy] = useState(false);
   const [flagsOpen, setFlagsOpen] = useState(false);
   const [packs, setPacks] = useState(null);
   const [packsBusy, setPacksBusy] = useState(false);
@@ -153,9 +150,17 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
   const [friendRequests, setFriendRequests] = useState([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
   const [friendsError, setFriendsError] = useState('');
-  const [friendBusy, setFriendBusy] = useState('');
   const [tab, setTab] = useState(0);
   const packsSeqRef = useRef(0);
+  // Busy flags derived from the shared mutation helper. Keys: start / stop /
+  // restart / profile / assign / remove / keep-online / auto-friend /
+  // friend:<uid>.
+  const busy = mutation.busy;
+  const assigning = mutation.busy === 'assign';
+  const removing = mutation.busy === 'remove';
+  const keepOnlineBusy = mutation.busy === 'keep-online';
+  const autoFriendBusy = mutation.busy === 'auto-friend';
+  const friendBusy = mutation.busy.startsWith('friend:') ? mutation.busy.slice('friend:'.length) : '';
 
   const loadPacks = async () => {
     if (!profile || profile.connection_mode !== 'transfer') return;
@@ -199,16 +204,7 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
       notify('账号列表已变化，请刷新页面', 'warning');
       return;
     }
-    setAssigning(true);
-    try {
-      await assignProfile(accountIndex, next, account);
-      notify('已切换配置方案', 'success');
-      await refreshServer();
-    } catch (failure) {
-      notify(failure.message || '切换配置方案失败', 'error');
-    } finally {
-      setAssigning(false);
-    }
+    await mutation.run('assign', () => assignProfile(accountIndex, next, account), { success: '已切换配置方案' });
   };
 
   const removeThisAccount = async () => {
@@ -220,16 +216,7 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
       severity: 'error',
     });
     if (!ok) return;
-    setRemoving(true);
-    try {
-      await removeAccount(accountIndex, account);
-      notify('账号已移除', 'success');
-      await refreshServer();
-    } catch (failure) {
-      notify(failure.message || '移除账号失败', 'error');
-    } finally {
-      setRemoving(false);
-    }
+    await mutation.run('remove', () => removeAccount(accountIndex, account), { success: '账号已移除' });
   };
 
   const act = async (kind, action, message) => {
@@ -237,16 +224,7 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
       notify('账号列表已变化，请刷新页面', 'warning');
       return;
     }
-    setBusy(kind);
-    try {
-      await action(accountIndex, account);
-      notify(message, 'success');
-      await refreshServer();
-    } catch (failure) {
-      notify(failure.message || '操作失败', 'error');
-    } finally {
-      setBusy('');
-    }
+    await mutation.run(kind, () => action(accountIndex, account), { success: message });
   };
 
   const friendSeqRef = useRef(0);
@@ -281,16 +259,11 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
   }, [accountIndex, phase]);
 
   const acceptFriend = async request => {
-    setFriendBusy(request.uid);
-    try {
-      await acceptFriendRequest(accountIndex, request.uid);
-      notify(`已同意 ${request.name || request.uid} 的好友申请`, 'success');
-      loadFriends();
-    } catch (failure) {
-      notify(failure.message || '同意好友申请失败', 'error');
-    } finally {
-      setFriendBusy('');
-    }
+    const { ok } = await mutation.run(`friend:${request.uid}`, () => acceptFriendRequest(accountIndex, request.uid), {
+      success: `已同意 ${request.name || request.uid} 的好友申请`,
+      refresh: false,
+    });
+    if (ok) loadFriends();
   };
 
   const pullPacks = async () => {
@@ -379,6 +352,12 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
           </Stack>
         </Stack>
       </Stack>
+
+      {mutation.error && (
+        <Alert severity="error" onClose={mutation.clearError}>
+          {mutation.error}
+        </Alert>
+      )}
 
       {needsName && (
         <Alert
@@ -1009,16 +988,9 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
                   disabled={keepOnlineBusy}
                   onChange={async event => {
                     const enabled = event.target.checked;
-                    setKeepOnlineBusy(true);
-                    try {
-                      await setAccountKeepOnline(accountIndex, enabled, account);
-                      notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
-                      await refreshServer();
-                    } catch (failure) {
-                      notify(failure.message || '切换在线保活失败', 'error');
-                    } finally {
-                      setKeepOnlineBusy(false);
-                    }
+                    await mutation.run('keep-online', () => setAccountKeepOnline(accountIndex, enabled, account), {
+                      success: enabled ? '已开启账号在线保活' : '已关闭账号在线保活',
+                    });
                   }}
                 />
               }
@@ -1047,16 +1019,9 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
                       });
                       if (!ok) return;
                     }
-                    setAutoFriendBusy(true);
-                    try {
-                      await setAutoFriendMembers(accountIndex, enabled, account);
-                      notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
-                      await refreshServer();
-                    } catch (failure) {
-                      notify(failure.message || '切换自动好友邀请失败', 'error');
-                    } finally {
-                      setAutoFriendBusy(false);
-                    }
+                    await mutation.run('auto-friend', () => setAutoFriendMembers(accountIndex, enabled, account), {
+                      success: enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请',
+                    });
                   }}
                 />
               }

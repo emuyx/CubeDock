@@ -3,7 +3,9 @@
 // variables. It supports spacing shorthands, responsive objects, token colors,
 // and `&`-nested selectors. Generated CSS is injected once per unique rule.
 
-const BREAKPOINTS = { xs: 0, sm: 600, md: 900, lg: 1200, xl: 1536 };
+// Keep in sync with BREAKPOINTS in theme.js (phone <600 / tablet 600–1023 /
+// desktop ≥1024; lg and xl alias md).
+const BREAKPOINTS = { xs: 0, sm: 600, md: 1024, lg: 1024, xl: 1024 };
 const ORDER = ['xs', 'sm', 'md', 'lg', 'xl'];
 
 const COLOR_TOKENS = {

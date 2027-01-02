@@ -16,6 +16,8 @@ test('auto glass resolves from device heuristics and reduced transparency', () =
   };
   const lowMemory = { window: capable.window, navigator: { deviceMemory: 2, hardwareConcurrency: 8 } };
   const lowCores = { window: capable.window, navigator: { deviceMemory: 8, hardwareConcurrency: 2 } };
+  const midMemory = { window: capable.window, navigator: { deviceMemory: 4, hardwareConcurrency: 8 } };
+  const midCores = { window: capable.window, navigator: { deviceMemory: 8, hardwareConcurrency: 4 } };
   const reduced = {
     window: { matchMedia: query => ({ matches: String(query).includes('reduced-transparency') }) },
     navigator: capable.navigator,
@@ -23,9 +25,13 @@ test('auto glass resolves from device heuristics and reduced transparency', () =
   expect(resolveGlassPreference('auto', capable)).toBe('frosted');
   expect(resolveGlassPreference('auto', lowMemory)).toBe('off');
   expect(resolveGlassPreference('auto', lowCores)).toBe('off');
+  // Mid-range devices get the lighter frosted tier.
+  expect(resolveGlassPreference('auto', midMemory)).toBe('lite');
+  expect(resolveGlassPreference('auto', midCores)).toBe('lite');
   expect(resolveGlassPreference('auto', reduced)).toBe('off');
   // Manual choices are never overridden by the heuristics.
   expect(resolveGlassPreference('liquid', lowMemory)).toBe('liquid');
+  expect(resolveGlassPreference('lite', lowMemory)).toBe('lite');
   expect(resolveGlassPreference('off', capable)).toBe('off');
   expect(resolveGlassPreference('bogus', capable)).toBe('frosted');
 });
@@ -42,7 +48,7 @@ test('appearance controls live in one dialog opened from the top bar', async ({ 
   await page.getByRole('button', { name: '外观设置' }).click();
   const dialog = page.getByRole('dialog', { name: '外观设置' });
   await expect(dialog).toBeVisible();
-  for (const label of ['深色', '浅色', '跟随系统', '自动', '毛玻璃', '液体玻璃', '关闭']) {
+  for (const label of ['深色', '浅色', '跟随系统', '自动', '轻量玻璃', '毛玻璃', '液体玻璃', '关闭']) {
     await expect(dialog.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
   await dialog.getByRole('button', { name: '浅色', exact: true }).click();

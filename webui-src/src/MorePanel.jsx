@@ -52,7 +52,7 @@ const SECTIONS = [
   },
 ];
 
-const GLASS_LABELS = { auto: '自动', frosted: '毛玻璃', liquid: '液体玻璃', off: '关闭' };
+const GLASS_LABELS = { auto: '自动', lite: '轻量玻璃', frosted: '毛玻璃', liquid: '液体玻璃', off: '关闭' };
 
 export default function MorePanel({ onSelect }) {
   const [appearanceOpen, setAppearanceOpen] = useState(false);

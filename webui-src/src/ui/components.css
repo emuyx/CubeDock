@@ -1640,7 +1640,7 @@ html[data-effects='off'] .cd-drawer-paper {
   padding-right: 24px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 599.95px) {
   .cd-container {
     padding-left: 16px;
     padding-right: 16px;
@@ -2200,6 +2200,25 @@ html[data-effects='off'] .cd-dialog-paper.cd-glass {
 
 .cd-list-item-button:hover .cd-list-item-icon {
   transform: translateX(2px);
+}
+
+/* ------------------------------------------------------------------ */
+/* Glass lite preference: cheaper frosted surfaces (smaller blur)      */
+/* ------------------------------------------------------------------ */
+
+html[data-glass='lite'] .cd-glass,
+html[data-glass='lite'] .cd-card.cd-glass,
+html[data-glass='lite'] .cd-dialog-paper.cd-glass,
+html[data-glass='lite'] .cd-appbar,
+html[data-glass='lite'] .cd-menu-paper,
+html[data-glass='lite'] .cd-popover-paper,
+html[data-glass='lite'] .cd-drawer-paper,
+html[data-glass='lite'] .cd-bottom-nav,
+html[data-glass='lite'] .cd-rail-nav {
+  background-color: var(--cd-glass-bg);
+  background-image: none;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 /* ------------------------------------------------------------------ */

@@ -1033,7 +1033,7 @@ export default function ConsoleView() {
           className={cx('cd-main-content', appMode && 'cd-swipe-area')}
           sx={{ flexGrow: 1, minWidth: 0 }}
         >
-          <Container maxWidth={isSetup ? 'md' : 'xl'} sx={{ py: { xs: 2.5, sm: 4 } }}>
+          <Container maxWidth={isSetup ? 'md' : 'xl'} sx={{ py: { xs: 2.5, sm: 3.5, md: 3 } }}>
             {isSetup ? (
               <ConfigFormProvider>
                 <SetupWizard onDone={finishSetup} />
@@ -1098,7 +1098,7 @@ export default function ConsoleView() {
           </Container>
 
           {!appMode && (
-            <Box component="footer" sx={{ py: 3, textAlign: 'center' }}>
+            <Box component="footer" sx={{ py: 2, textAlign: 'center' }}>
               <Typography variant="caption" color="text.secondary">
                 CubeDock 方块码头 · 网易本地联机 → 你的服务器
               </Typography>
