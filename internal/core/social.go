@@ -2,12 +2,19 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/emuyx/cubedock/internal/config"
 	"github.com/emuyx/cubedock/internal/netease"
 )
+
+// ErrRoomSocialUnavailable reports that a room's social session is not ready
+// (the room is not running, or it has not finished authenticating yet). It is
+// a transient state rather than a failed request, so the console treats it as
+// an empty friend list instead of an error.
+var ErrRoomSocialUnavailable = errors.New("房间未运行或社交会话不可用")
 
 // InviteResult summarizes one room invite batch. Invited counts backend
 // notices; Cards counts the private chat cards the official client renders.
@@ -28,12 +35,12 @@ func (m *Manager) roomSocial(index int) (netease.Social, roomHost, string, error
 	defer m.mu.Unlock()
 	session, ok := m.rooms.friendSessions[index]
 	if !ok || session.social == nil {
-		return nil, nil, "", fmt.Errorf("房间未运行或社交会话不可用")
+		return nil, nil, "", ErrRoomSocialUnavailable
 	}
 	host := m.rooms.hosts[index]
 	runtime := m.rooms.runtimes[index]
 	if host == nil || runtime == nil {
-		return nil, nil, "", fmt.Errorf("房间未运行")
+		return nil, nil, "", ErrRoomSocialUnavailable
 	}
 	return session.social, host, runtime.profile.ID, nil
 }

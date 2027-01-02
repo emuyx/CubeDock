@@ -37,6 +37,13 @@ export default function InviteFriendsDialog({ open, index, account, invitedOnly,
     try {
       const result = await getFriendList(index);
       if (loadSeq.current !== seq) return;
+      if (result?.available === false) {
+        // The room is not running or its social session is still starting;
+        // show a retryable explanation instead of an empty friend list.
+        setFriends([]);
+        setLoadError('房间尚未就绪或社交会话不可用，请稍后重试');
+        return;
+      }
       // Friend.UID is serialized as a string (uint64); normalize for the
       // checkbox set and numeric invite payload.
       setFriends(

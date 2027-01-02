@@ -3,9 +3,13 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/emuyx/cubedock/internal/core"
+	"github.com/emuyx/cubedock/internal/netease"
 )
 
 func (h *consoleHandler) friendList(w http.ResponseWriter, r *http.Request) {
@@ -18,10 +22,18 @@ func (h *consoleHandler) friendList(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	friends, err := h.socialAPI.RoomFriends(ctx, index)
 	if err != nil {
+		// The players panel polls this endpoint while a room is still starting.
+		// A not-yet-ready social session is a transient state, not a failed
+		// request: answer 200 with an empty list so the console does not log a
+		// red HTTP error on every start.
+		if errors.Is(err, core.ErrRoomSocialUnavailable) {
+			respond(w, map[string]any{"friends": []netease.Friend{}, "available": false})
+			return
+		}
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	respond(w, map[string]any{"friends": friends})
+	respond(w, map[string]any{"friends": friends, "available": true})
 }
 
 // uidList accepts friend UIDs as JSON numbers or strings. The WebUI renders

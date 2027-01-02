@@ -1645,6 +1645,13 @@ html[data-effects='off'] .cd-drawer-paper {
     padding-left: 16px;
     padding-right: 16px;
   }
+  .cd-tabs {
+    gap: 2px;
+  }
+  .cd-tab {
+    padding: 8px 10px;
+    font-size: 0.8125rem;
+  }
 }
 
 .cd-toolbar {

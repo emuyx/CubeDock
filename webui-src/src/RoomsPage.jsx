@@ -553,17 +553,27 @@ function RoomsPage({
                           {needsName(account) && <Chip size="small" color="warning" label="需要起名" />}
                           {isSessionExpired(account) && <Chip size="small" color="error" label="登录已过期" />}
                         </Stack>
-                        <Typography variant="caption" color="text.secondary" noWrap display="block">
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          display="block"
+                          sx={{ overflowWrap: 'anywhere' }}
+                        >
                           {profileName} ·{' '}
                           {roomId ? <span style={{ fontFamily: 'var(--cd-mono)' }}>{roomId}</span> : phaseLabel(phase)}
                         </Typography>
                         {room?.last_error && (
-                          <Typography variant="caption" color="error.main" noWrap display="block">
+                          <Typography
+                            variant="caption"
+                            color="error.main"
+                            display="block"
+                            sx={{ overflowWrap: 'anywhere' }}
+                          >
                             {room.last_error}
                           </Typography>
                         )}
                       </Box>
-                      <PhaseDot phase={phase} sx={{ mt: 0.4 }} />
+                      <PhaseDot phase={phase} sx={{ mt: 0.4, flexShrink: 0 }} />
                     </ListItemButton>
                   );
                 })}
@@ -608,11 +618,16 @@ function RoomsPage({
                         <Typography fontWeight={750} noWrap>
                           {name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" noWrap display="block">
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          display="block"
+                          sx={{ overflowWrap: 'anywhere' }}
+                        >
                           {profileName} · {proxy ? `${room.players ?? 0} 人` : '转服模式'}
                         </Typography>
                       </Box>
-                      <PhaseDot phase={room.phase} />
+                      <PhaseDot phase={room.phase} sx={{ flexShrink: 0 }} />
                     </Stack>
 
                     {roomId ? (
@@ -720,11 +735,16 @@ function RoomsPage({
                         <Typography fontWeight={750} noWrap>
                           {name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" noWrap display="block">
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          display="block"
+                          sx={{ overflowWrap: 'anywhere' }}
+                        >
                           {profileName} · 未开房
                         </Typography>
                       </Box>
-                      <PhaseDot phase="stopped" />
+                      <PhaseDot phase="stopped" sx={{ flexShrink: 0 }} />
                     </Stack>
                     {account.profile_error && (
                       <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.8 }}>
