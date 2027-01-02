@@ -11,7 +11,7 @@ test('the account dashboard is a tabbed workbench', async ({ page }) => {
   await page.goto('/demo.html');
   await page.getByRole('button', { name: '启动全部房间' }).click();
   await expect(page.getByText('3 / 3 在线')).toBeVisible();
-  await page.getByRole('button', { name: '仪表盘' }).first().click();
+  await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
   await expect(page.getByText('方块小助手 的仪表盘')).toBeVisible();
 
   const tabs = page.getByRole('tab');
@@ -30,7 +30,9 @@ test('the account dashboard is a tabbed workbench', async ({ page }) => {
   await tabs.filter({ hasText: '资源包与诊断' }).click();
   const diagnosticsPanel = page.getByRole('tabpanel');
   await expect(diagnosticsPanel.getByText('代理模式不使用本地资源包')).toBeVisible();
-  await expect(diagnosticsPanel.getByText('运行诊断').or(diagnosticsPanel.getByRole('button', { name: '运行诊断' }))).toBeVisible();
+  await expect(
+    diagnosticsPanel.getByText('运行诊断').or(diagnosticsPanel.getByRole('button', { name: '运行诊断' })),
+  ).toBeVisible();
 
   await tabs.filter({ hasText: '日志' }).click();
   const logPanel = page.getByRole('tabpanel');
@@ -41,16 +43,18 @@ test('the account dashboard is a tabbed workbench', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('the shared players dialog still opens from the sidebar', async ({ page }) => {
+test('the room workbench keeps the players view after the sidebar list is gone', async ({ page }) => {
   const errors = watchPageErrors(page);
   await page.goto('/demo.html');
   await page.getByRole('button', { name: '启动全部房间' }).click();
   await expect(page.getByText('3 / 3 在线')).toBeVisible();
-  await page.getByRole('complementary').getByRole('button', { name: '管理玩家' }).first().click();
-  const dialog = page.getByRole('dialog', { name: /的玩家/ });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('玩家1-A')).toBeVisible({ timeout: 6000 });
-  await dialog.getByRole('tab', { name: /网易房间成员/ }).click();
-  await expect(dialog.getByText(/当前没有网易房间成员|等待中的玩家/)).toBeVisible();
+  // The sidebar is navigation only: the per-room players dialog is gone.
+  await expect(page.getByRole('complementary').getByRole('button', { name: '管理玩家' })).toHaveCount(0);
+  await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
+  await page.getByRole('tab', { name: '玩家与成员' }).click();
+  const playersPanel = page.getByRole('tabpanel');
+  await expect(playersPanel.getByText('玩家1-A')).toBeVisible({ timeout: 6000 });
+  await playersPanel.getByRole('tab', { name: /网易房间成员/ }).click();
+  await expect(playersPanel.getByText(/当前没有网易房间成员|等待中的玩家/)).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -22,18 +22,16 @@ import Stack from './Stack.jsx';
 import { useTheme } from './ui/index.js';
 import { AccountCircle, ArrowBack, Key, Logout, MenuIcon, MoreVert, Refresh, Tune, WarningAmber } from './ui/index.js';
 import { logout } from './api.js';
-import { useAutoRefresh, useServerConnection, useServerStatus, jsonEqual, refreshServer } from './serverStore.js';
+import { useServerConnection, useServerStatus, jsonEqual, refreshServer } from './serverStore.js';
 import { getStored, setStored } from './util.js';
 import { parseLocation, routeToHash } from './hashRoute.js';
 import { dismissTopOverlay } from './ui/hooks.js';
 import PhaseDot from './StatusDot.jsx';
 import AccountDashboard from './AccountDashboard.jsx';
-import AccountsPanel from './AccountsPanel.jsx';
 import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 import DiagnosticsPanel from './DiagnosticsPanel.jsx';
-import FaqPanel from './FaqPanel.jsx';
 import LogsPanel from './LogsPanel.jsx';
-import HomePage from './HomePage.jsx';
+import RoomsPage from './RoomsPage.jsx';
 import ProfilesPanel from './ProfilesPanel.jsx';
 import ComponentCenterPage from './ComponentCenterPage.jsx';
 import SettingsForm from './SettingsForm.jsx';
@@ -48,9 +46,9 @@ import { ConfigFormProvider } from './configForm.jsx';
 import { useAppearance } from './appearance.js';
 import AppearanceDialog from './AppearanceSettings.jsx';
 
-const DESKTOP_PAGE_ORDER = ['home', 'accounts', 'profiles', 'components', 'console', 'diagnostics', 'settings', 'faq'];
-const MOBILE_MAIN_ORDER = ['home', 'accounts', 'console', 'more'];
-const SUB_PAGES = ['profiles', 'components', 'diagnostics', 'settings', 'faq'];
+const DESKTOP_PAGE_ORDER = ['rooms', 'profiles', 'components', 'console', 'diagnostics', 'settings'];
+const MOBILE_MAIN_ORDER = ['rooms', 'console', 'more'];
+const SUB_PAGES = ['profiles', 'components', 'diagnostics', 'settings'];
 
 function directionForPage(from, to, appMode) {
   if (from === to) return 'down';
@@ -135,9 +133,8 @@ export default function ConsoleView() {
   const ready = useServerStatus(value => value !== null);
   const shell = useServerStatus(selectShell, jsonEqual);
   const connection = useServerConnection();
-  const [autoRefresh, setAutoRefresh] = useAutoRefresh();
-  // Initial page/dashboard come from the URL hash so deep links and reloads
-  // land on the same view.
+  // Initial page/selected room come from the URL hash so deep links and
+  // reloads land on the same view.
   const [initialRoute] = useState(() => parseLocation(typeof window !== 'undefined' ? window.location.hash : ''));
   const [page, setPage] = useState(initialRoute.page);
   const [accountIndex, setAccountIndex] = useState(initialRoute.accountIndex);
@@ -160,13 +157,18 @@ export default function ConsoleView() {
   const appearance = useAppearance();
   const animations = appearance.animations !== false;
   const wideApp = useMediaQuery(theme => theme.breakpoints.up('sm'));
+  const desktopWide = useMediaQuery(theme => theme.breakpoints.up('md'));
   const isSetup = setupActive;
-  const activeKey = accountIndex !== null ? accountPlaneKey(accountIndex) : page;
+  // Desktop (md+) in the browser uses a master-detail rooms page: the room
+  // list and the selected room's workbench sit side by side instead of
+  // sliding to a separate dashboard plane.
+  const masterDetail = !appMode && desktopWide;
+  const activeKey = masterDetail ? page : accountIndex !== null ? accountPlaneKey(accountIndex) : page;
   // Latest navigation state for callbacks and native touch listeners.
   const navStateRef = useRef({});
   useEffect(() => {
-    navStateRef.current = { page, accountIndex, appMode, animations };
-  }, [page, accountIndex, appMode, animations]);
+    navStateRef.current = { page, accountIndex, appMode, animations, masterDetail };
+  }, [page, accountIndex, appMode, animations, masterDetail]);
   const bindPlaneRef = useCallback((key, node) => {
     if (node) planeRefs.current.set(key, node);
     else planeRefs.current.delete(key);
@@ -200,8 +202,10 @@ export default function ConsoleView() {
     if (idx !== null) {
       setAccountIndex(idx);
     } else {
-      setAccountIndex(null);
       setPage(key);
+      // On desktop master-detail the rooms page keeps the selected room;
+      // page changes clear the selection explicitly (goPage / applyLocation).
+      if (!navStateRef.current.masterDetail) setAccountIndex(null);
     }
   }, []);
 
@@ -213,7 +217,7 @@ export default function ConsoleView() {
       slideRef.current = null;
       if (commit) {
         const idx = accountIndexFromPlaneKey(current.toKey);
-        pushRoute(idx !== null ? { page: 'accounts', accountIndex: idx } : { page: current.toKey, accountIndex: null });
+        pushRoute(idx !== null ? { page: 'rooms', accountIndex: idx } : { page: current.toKey, accountIndex: null });
         commitPlane(current.toKey);
       }
       setSlide(null);
@@ -271,8 +275,12 @@ export default function ConsoleView() {
       const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
       const noAnim = !state.animations || reduced;
       const existing = slideRef.current;
-      let fromKey = state.accountIndex !== null ? accountPlaneKey(state.accountIndex) : state.page;
-      let fromIndex = state.accountIndex;
+      let fromKey = state.masterDetail
+        ? state.page
+        : state.accountIndex !== null
+          ? accountPlaneKey(state.accountIndex)
+          : state.page;
+      let fromIndex = state.masterDetail ? null : state.accountIndex;
       if (existing) {
         if (existing.interactive) return;
         clearSlideTimer();
@@ -314,6 +322,7 @@ export default function ConsoleView() {
   const goPage = useCallback(
     (key, dirOverride) => {
       pushRoute({ page: key, accountIndex: null });
+      if (navStateRef.current.masterDetail && navStateRef.current.accountIndex !== null) setAccountIndex(null);
       animateToPlane(key, null, { dir: dirOverride });
     },
     [animateToPlane, pushRoute],
@@ -334,7 +343,13 @@ export default function ConsoleView() {
       // Remember which account was clicked so a list change during the opening
       // slide is still detected.
       openedAccountRef.current = account ? { index, uid: account.uid || '', email: account.email || '' } : null;
-      pushRoute({ page: 'accounts', accountIndex: index });
+      pushRoute({ page: 'rooms', accountIndex: index });
+      if (navStateRef.current.masterDetail) {
+        // Master-detail: select the room in place (no page slide).
+        setAccountIndex(index);
+        if (navStateRef.current.page !== 'rooms') animateToPlane('rooms', null, {});
+        return;
+      }
       animateToPlane(accountPlaneKey(index), index, {});
     },
     [animateToPlane, pushRoute],
@@ -342,6 +357,11 @@ export default function ConsoleView() {
 
   const closeAccount = useCallback(() => {
     openedAccountRef.current = null;
+    if (navStateRef.current.masterDetail) {
+      pushRoute({ page: 'rooms', accountIndex: null });
+      setAccountIndex(null);
+      return;
+    }
     // Prefer the browser/Android back gesture so history stays consistent
     // (the popstate handler slides back to the previous route).
     if (historyIndexRef.current > 0 && typeof window !== 'undefined') {
@@ -423,13 +443,22 @@ export default function ConsoleView() {
       }
     };
     const applyLocation = () => {
-      const hash = window.location.hash || '#/home';
+      const hash = window.location.hash || '#/rooms';
       syncMirror(hash);
       const next = parseLocation(hash);
       const state = navStateRef.current;
       if (next.accountIndex !== null) {
-        if (state.accountIndex === next.accountIndex) return;
         const account = shellRef.current?.accounts?.[next.accountIndex];
+        if (state.masterDetail) {
+          if (state.accountIndex === next.accountIndex && state.page === 'rooms') return;
+          openedAccountRef.current = account
+            ? { index: next.accountIndex, uid: account.uid || '', email: account.email || '' }
+            : null;
+          setAccountIndex(next.accountIndex);
+          if (state.page !== 'rooms') animateToPlane('rooms', null, {});
+          return;
+        }
+        if (state.accountIndex === next.accountIndex) return;
         openedAccountRef.current = account
           ? { index: next.accountIndex, uid: account.uid || '', email: account.email || '' }
           : null;
@@ -437,6 +466,11 @@ export default function ConsoleView() {
         return;
       }
       if (state.accountIndex === null && state.page === next.page) return;
+      if (state.masterDetail) {
+        if (state.accountIndex !== null) setAccountIndex(null);
+        animateToPlane(next.page, null, {});
+        return;
+      }
       animateToPlane(next.page, null, state.accountIndex !== null ? { dir: 'up' } : {});
     };
     window.addEventListener('popstate', applyLocation);
@@ -650,12 +684,12 @@ export default function ConsoleView() {
         closeAccount();
         return true;
       }
-      if (page !== 'home') {
+      if (page !== 'rooms') {
         if (historyIndexRef.current > 0 && typeof window !== 'undefined') {
           window.history.back();
           return true;
         }
-        goPage(SUB_PAGES.includes(page) ? 'more' : 'home', 'up');
+        goPage(SUB_PAGES.includes(page) ? 'more' : 'rooms', 'up');
         return true;
       }
       return false;
@@ -777,11 +811,11 @@ export default function ConsoleView() {
     ? accountIndexFromPlaneKey(slide.toKey) !== null
       ? 'account'
       : slide.toKey
-    : accountIndex !== null
+    : accountIndex !== null && !masterDetail
       ? 'account'
       : page;
   const accountPlaneIndices = [];
-  if (accountIndex !== null) accountPlaneIndices.push(accountIndex);
+  if (!masterDetail && accountIndex !== null) accountPlaneIndices.push(accountIndex);
   if (slide) {
     for (const key of [slide.fromKey, slide.toKey]) {
       const idx = accountIndexFromPlaneKey(key);
@@ -991,12 +1025,16 @@ export default function ConsoleView() {
                   style={stageStyle}
                 >
                   {renderPlane(
-                    'home',
-                    <HomePage onOpenSetup={openSetup} onOpenAccount={openAccount} onOpenLogs={openLogs} />,
-                  )}
-                  {renderPlane(
-                    'accounts',
-                    <AccountsPanel active={targetPage === 'accounts'} onOpenDashboard={openAccount} />,
+                    'rooms',
+                    <RoomsPage
+                      active={targetPage === 'rooms'}
+                      masterDetail={masterDetail}
+                      accountIndex={masterDetail ? accountIndex : null}
+                      onOpenAccount={openAccount}
+                      onOpenSetup={openSetup}
+                      onOpenLogs={openLogs}
+                      onOpenProfiles={openProfiles}
+                    />,
                   )}
                   {renderPlane(
                     'profiles',
@@ -1011,7 +1049,6 @@ export default function ConsoleView() {
                     'diagnostics',
                     <DiagnosticsPanel active={targetPage === 'diagnostics'} onOpenSetup={openSetup} />,
                   )}
-                  {renderPlane('faq', <FaqPanel />)}
                   {renderPlane('settings', <SettingsForm />)}
                   {renderPlane('more', <MorePanel onSelect={goPage} />)}
                   {accountPlaneIndices.map(idx =>
@@ -1021,8 +1058,6 @@ export default function ConsoleView() {
                           <AccountDashboard
                             key={idx}
                             accountIndex={idx}
-                            autoRefresh={autoRefresh}
-                            onAutoRefreshChange={setAutoRefresh}
                             onBack={closeAccount}
                             onOpenProfiles={openProfiles}
                           />,

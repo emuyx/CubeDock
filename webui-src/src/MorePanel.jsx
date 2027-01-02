@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card, Chip, ListItemButton, ListItemIcon, ListItemText } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { ChevronRight, Extension, HelpOutlined, Settings, Tune, Troubleshoot, Wallpaper } from './ui/index.js';
+import { ChevronRight, Extension, Settings, Tune, Troubleshoot, Wallpaper } from './ui/index.js';
 import AppearanceDialog from './AppearanceSettings.jsx';
 import { useAppearance } from './appearance.js';
 import { PAGE_LABELS } from './pages.js';
@@ -12,7 +12,6 @@ export const MORE_ITEMS = [
   { key: 'components', label: PAGE_LABELS.components, icon: <Extension /> },
   { key: 'diagnostics', label: PAGE_LABELS.diagnostics, icon: <Troubleshoot /> },
   { key: 'settings', label: PAGE_LABELS.settings, icon: <Settings /> },
-  { key: 'faq', label: PAGE_LABELS.faq, icon: <HelpOutlined /> },
 ];
 
 const SECTIONS = [
@@ -42,9 +41,13 @@ const SECTIONS = [
   {
     title: '应用',
     items: [
-      { key: 'settings', label: PAGE_LABELS.settings, description: '启动、保活与配置备份', icon: <Settings /> },
+      {
+        key: 'settings',
+        label: PAGE_LABELS.settings,
+        description: '启动、保活、配置备份与常见问题',
+        icon: <Settings />,
+      },
       { key: 'appearance', label: '外观设置', description: '主题、玻璃效果与动画', icon: <Wallpaper /> },
-      { key: 'faq', label: PAGE_LABELS.faq, description: '开房、进服与常见报错', icon: <HelpOutlined /> },
     ],
   },
 ];

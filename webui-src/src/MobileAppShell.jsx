@@ -1,14 +1,13 @@
 import React from 'react';
 import { Box, ButtonBase, useMediaQuery } from './ui/index.js';
 import { useTheme } from './ui/index.js';
-import { Article, Home, MoreHoriz, People } from './ui/index.js';
+import { Article, MoreHoriz, RoomPreferences } from './ui/index.js';
 import Typography from './Typography.jsx';
 import { MORE_ITEMS } from './MorePanel.jsx';
 import { PAGE_LABELS } from './pages.js';
 
 const NAV_ITEMS = [
-  { key: 'home', label: PAGE_LABELS.home, icon: Home },
-  { key: 'accounts', label: PAGE_LABELS.accounts, icon: People },
+  { key: 'rooms', label: PAGE_LABELS.rooms, icon: RoomPreferences },
   { key: 'console', label: PAGE_LABELS.console, icon: Article },
   { key: 'more', label: PAGE_LABELS.more, icon: MoreHoriz },
 ];
@@ -64,7 +63,7 @@ export default function MobileAppShell({ page, onSelect }) {
   const theme = useTheme();
   const wide = useMediaQuery(theme => theme.breakpoints.up('sm'));
   const moreActive = page === 'more' || MORE_ITEMS.some(item => item.key === page);
-  const value = moreActive ? 'more' : ['home', 'accounts', 'console'].includes(page) ? page : 'home';
+  const value = moreActive ? 'more' : ['rooms', 'console'].includes(page) ? page : 'rooms';
 
   const select = key => {
     window.CubeDockNative?.haptic?.();

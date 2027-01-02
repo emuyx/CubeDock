@@ -18,6 +18,8 @@ test('room view carries the profile name for stopped accounts', () => {
 
 test('the unified home shows one card per account with direct start and stop', async ({ page }) => {
   const errors = watchPageErrors(page);
+  // Narrow screens keep the room card grid (desktop uses master-detail).
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html');
   await expect(page.getByText('0 / 3 在线')).toBeVisible();
   await expect(page.getByText('启动房间后，可在下方复制房间号。')).toBeVisible();
@@ -39,6 +41,7 @@ test('the unified home shows one card per account with direct start and stop', a
 
 test('abnormal rooms are pinned first on the home cards with their error hint', async ({ page }) => {
   const errors = watchPageErrors(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html');
   await expect(page.getByRole('button', { name: '启动全部房间' })).toBeVisible();
   await page.evaluate(() => {

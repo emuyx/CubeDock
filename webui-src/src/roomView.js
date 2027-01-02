@@ -50,6 +50,7 @@ export function homeView(status) {
   if (!status) return null;
   return {
     ...roomView(status),
+    profiles: status.config?.profiles || [],
     phase: status.phase || 'stopped',
     running: !!status.running,
     players: status.players ?? 0,

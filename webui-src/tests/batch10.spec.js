@@ -21,12 +21,8 @@ test('profile validation uses the schema bounds', () => {
   expect(validateProfile({ name: '方案', max_players: 10, room_tags: [1], auto_transfer: true }, schema)).toEqual([]);
   expect(validateProfile({ name: '', max_players: 10 }, schema)).toEqual(['方案名称不能为空']);
   expect(validateProfile({ name: '超过四个字', max_players: 10 }, schema)).toEqual(['方案名称最多 4 个字符']);
-  expect(validateProfile({ name: '方案', max_players: 11 }, schema)).toEqual([
-    '房间总人数（含 CubeDock）不能大于 10',
-  ]);
-  expect(validateProfile({ name: '方案', max_players: 'x' }, schema)).toEqual([
-    '房间总人数（含 CubeDock）应为整数',
-  ]);
+  expect(validateProfile({ name: '方案', max_players: 11 }, schema)).toEqual(['房间总人数（含 CubeDock）不能大于 10']);
+  expect(validateProfile({ name: '方案', max_players: 'x' }, schema)).toEqual(['房间总人数（含 CubeDock）应为整数']);
   expect(validateProfile({ name: '方案', max_players: 10, room_tags: [1, 2, 3] }, schema)).toEqual([
     '大厅标签最多选择 2 个',
   ]);

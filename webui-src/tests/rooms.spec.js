@@ -38,7 +38,14 @@ for (const [width, app] of [
     await expect(page.getByText(/同一个世界/)).toHaveCount(0);
     await expect(page.getByText('账号仪表盘')).toHaveCount(0);
     await expect(page.getByText(/按方案选择/)).toBeVisible();
-    await expect(page.getByRole('button', { name: '分享房间二维码' })).toHaveCount(3);
+    if (width === 1440) {
+      // Desktop master-detail: the QR action lives in the selected room's workbench.
+      await expect(page.getByRole('button', { name: '分享房间二维码' })).toHaveCount(0);
+      await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
+      await expect(page.getByRole('button', { name: '分享房间二维码' })).toHaveCount(1);
+    } else {
+      await expect(page.getByRole('button', { name: '分享房间二维码' })).toHaveCount(3);
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
 }

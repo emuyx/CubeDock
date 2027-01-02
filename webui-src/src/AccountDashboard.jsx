@@ -32,8 +32,10 @@ import {
   Close,
   CloudDownload,
   ContentCopy,
+  DeleteOutlined,
   Edit,
   Group,
+  Key,
   MonitorHeart,
   PersonAdd,
   PlayArrow,
@@ -51,6 +53,7 @@ import {
   getPacks,
   refreshPacks,
   refreshProfile,
+  removeAccount,
   restartRoom,
   setAccountKeepOnline,
   setAutoFriendMembers,
@@ -58,11 +61,13 @@ import {
   stopRoom,
 } from './api.js';
 import { copyText, errorStageLabel, roomTagValues } from './util.js';
-import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
+import { jsonEqual, refreshServer, useAutoRefresh, useServerStatus } from './serverStore.js';
+import { authMethodLabel, isSessionExpired, markNamePrompted, needsName as accountNeedsName } from './accountMeta.js';
 import { useConfirm, useToast } from './App.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
+import AccountLogin from './AccountLogin.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
 import RoomSettingsDialog from './RoomSettingsDialog.jsx';
 import InviteFriendsDialog from './InviteFriendsDialog.jsx';
@@ -113,12 +118,13 @@ function selectDashboardView(status, accountIndex) {
   };
 }
 
-function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChange, onBack, onOpenProfiles }) {
+function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfiles }) {
   const notify = useToast();
   const confirm = useConfirm();
   const theme = useTheme();
   const appMode = isAppMode();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
+  const [autoRefresh, setAutoRefresh] = useAutoRefresh();
   const view = useServerStatus(status => selectDashboardView(status, accountIndex), jsonEqual);
   const account = view?.account;
   const room = view?.room || { phase: 'stopped' };
@@ -136,8 +142,8 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
     .join(' · ');
   const phase = room.phase || 'stopped';
   const busyPhase = phase === 'starting' || phase === 'stopping';
-  const needsName =
-    account?.need_name === true || (!account?.name && (account?.profile_error || '').includes('缺少游戏名'));
+  const needsName = accountNeedsName(account);
+  const sessionExpired = isSessionExpired(account);
   const [busy, setBusy] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
@@ -145,6 +151,8 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
+  const [reloginOpen, setReloginOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
   const [autoFriendBusy, setAutoFriendBusy] = useState(false);
   const [diagnostics, setDiagnostics] = useState(null);
@@ -217,6 +225,27 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
       notify(failure.message || '切换配置方案失败', 'error');
     } finally {
       setAssigning(false);
+    }
+  };
+
+  const removeThisAccount = async () => {
+    if (!account) return;
+    const ok = await confirm({
+      title: '移除网易账号',
+      message: `移除房间 ${accountIndex + 1} 的网易账号？该账号保存的登录凭证也会删除。`,
+      confirmLabel: '移除账号',
+      severity: 'error',
+    });
+    if (!ok) return;
+    setRemoving(true);
+    try {
+      await removeAccount(accountIndex, account);
+      notify('账号已移除', 'success');
+      await refreshServer();
+    } catch (failure) {
+      notify(failure.message || '移除账号失败', 'error');
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -326,22 +355,26 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
       <Stack spacing={1}>
         {!appMode && (
           <Stack direction="row" spacing={1} alignItems="center">
-            <IconButton
-              size="small"
-              aria-label="返回"
-              onClick={onBack}
-              sx={{ display: { xs: 'inline-flex', sm: 'none' }, ml: -0.8 }}
-            >
-              <ArrowBack />
-            </IconButton>
-            <Button
-              startIcon={<ArrowBack />}
-              onClick={onBack}
-              color="inherit"
-              sx={{ display: { xs: 'none', sm: 'inline-flex' }, flexShrink: 0 }}
-            >
-              返回
-            </Button>
+            {!embedded && (
+              <>
+                <IconButton
+                  size="small"
+                  aria-label="返回"
+                  onClick={onBack}
+                  sx={{ display: { xs: 'inline-flex', sm: 'none' }, ml: -0.8 }}
+                >
+                  <ArrowBack />
+                </IconButton>
+                <Button
+                  startIcon={<ArrowBack />}
+                  onClick={onBack}
+                  color="inherit"
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' }, flexShrink: 0 }}
+                >
+                  返回
+                </Button>
+              </>
+            )}
             <Typography variant="h5" fontWeight={850} sx={{ minWidth: 0, flexGrow: 1 }} noWrap>
               {account?.name || account?.label || `房间 ${accountIndex + 1}`} 的仪表盘
             </Typography>
@@ -364,25 +397,19 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
             )}
           </Stack>
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            {onAutoRefreshChange && (
-              <Tooltip title="对所有页面生效（每 2 秒刷新状态），刷新页面后保留此设置">
-                <FormControlLabel
-                  control={
-                    <Switch
-                      size="small"
-                      checked={autoRefresh}
-                      onChange={event => onAutoRefreshChange(event.target.checked)}
-                    />
-                  }
-                  label={
-                    <Typography variant="caption" color="text.secondary">
-                      自动刷新（全局）
-                    </Typography>
-                  }
-                  sx={{ m: 0 }}
-                />
-              </Tooltip>
-            )}
+            <Tooltip title="对所有页面生效（每 2 秒刷新状态），刷新页面后保留此设置">
+              <FormControlLabel
+                control={
+                  <Switch size="small" checked={autoRefresh} onChange={event => setAutoRefresh(event.target.checked)} />
+                }
+                label={
+                  <Typography variant="caption" color="text.secondary">
+                    自动刷新（全局）
+                  </Typography>
+                }
+                sx={{ m: 0 }}
+              />
+            </Tooltip>
             <Button size="small" variant="outlined" startIcon={<Group />} onClick={() => setSocialOpen(true)}>
               账号社交
             </Button>
@@ -754,6 +781,42 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
                   </Button>
                 </Stack>
               </Stack>
+              <Divider sx={{ my: 2 }} />
+              <Stack spacing={0.8}>
+                <Typography variant="subtitle2">网易账号</Typography>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ wordBreak: 'break-all' }}>
+                  {account?.email || account?.label || '未命名'} · {authMethodLabel(account)}
+                  {account?.expires_at
+                    ? ` · ${
+                        sessionExpired
+                          ? account.session_error || '登录已过期，请更新登录'
+                          : `${new Date(account.expires_at).toLocaleDateString('zh-CN')} 到期`
+                      }`
+                    : ''}
+                </Typography>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Button
+                    size="small"
+                    startIcon={<Key />}
+                    disabled={!!view?.running || !!busy}
+                    onClick={() => setReloginOpen(true)}
+                  >
+                    更新登录
+                  </Button>
+                  <Button
+                    size="small"
+                    color="error"
+                    startIcon={<DeleteOutlined />}
+                    disabled={!!view?.running || removing}
+                    onClick={removeThisAccount}
+                  >
+                    {removing ? '移除中…' : '移除账号'}
+                  </Button>
+                </Stack>
+                <Typography variant="caption" color="text.secondary" display="block">
+                  房间运行中不能更新登录或移除账号；更新登录会沿用该账号当前的登录方式。
+                </Typography>
+              </Stack>
             </CardContent>
           </Card>
         </TabPanel>
@@ -1017,6 +1080,52 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
           await refreshServer();
         }}
       />
+
+      <Dialog
+        open={reloginOpen}
+        onClose={() => setReloginOpen(false)}
+        fullWidth
+        maxWidth="sm"
+        scroll="paper"
+        presentation="sheet"
+        slotProps={{ paper: { sx: { maxWidth: 560 } } }}
+      >
+        <DialogTitle
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 1,
+            borderBottom: 1,
+            borderColor: 'divider',
+          }}
+        >
+          <span>更新房间 {accountIndex + 1} 的登录</span>
+          <IconButton aria-label="关闭" onClick={() => setReloginOpen(false)} size="small">
+            <Close />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent>
+          {reloginOpen && account && (
+            <AccountLogin
+              compact
+              replaceIndex={accountIndex}
+              initialEmail={account.email || ''}
+              profiles={profiles}
+              defaultProfileId={profiles[0]?.id || 'default'}
+              initialProfileId={account.profile_id || profiles[0]?.id || 'default'}
+              initialAuthMethod={account.auth_method || account.platform || 'interop'}
+              onAdded={async result => {
+                if (result?.status === 'need_name' && Number.isInteger(result.index)) {
+                  markNamePrompted({ uid: result.uid, index: result.index });
+                }
+                setReloginOpen(false);
+                await refreshServer();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={socialOpen} onClose={() => setSocialOpen(false)} fullWidth maxWidth="lg" fullScreen={fullScreen}>
         <DialogTitle

@@ -13,7 +13,10 @@ test('limbo and packs tabs are rendered from the schema', async ({ page }) => {
   const home = page.getByTestId('page-content');
   // Wait for the schema-driven template row, then pick the transfer profile.
   await expect(home.getByRole('button', { name: '本机转服', exact: true })).toBeVisible();
-  await home.getByRole('button', { name: /创造服/ }).first().click();
+  await home
+    .getByRole('button', { name: /创造服/ })
+    .first()
+    .click();
 
   await home.getByRole('tab', { name: '提示页面' }).click();
   await expect(home.getByLabel('自动转服（不显示提示页面）')).toBeVisible();

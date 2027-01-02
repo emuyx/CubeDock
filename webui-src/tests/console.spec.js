@@ -21,15 +21,21 @@ test('sidebar reaches every main page', async ({ page }) => {
   const errors = watchPageErrors(page);
   await page.goto('/demo.html');
 
-  const nav = label => page.getByRole('button', { name: label }).first();
+  const nav = label => page.getByRole('button', { name: label, exact: true }).first();
+  // The sidebar is navigation only (no room list): 房间 / 配置方案 / 组件中心 /
+  // 日志 / 诊断 / 全局设置.
+  await expect(page.getByRole('complementary').getByRole('button')).toHaveCount(6);
 
-  await nav('账号与房间').click();
-  await expect(page.getByRole('heading', { name: '网易账号与房间' })).toBeVisible();
+  await nav('房间').click();
+  await expect(page.getByRole('button', { name: '启动全部房间' })).toBeVisible();
 
   await nav('配置方案').click();
   await expect(page.getByRole('heading', { name: '配置方案' })).toBeVisible();
 
-  await nav('控制台').click();
+  await nav('组件中心').click();
+  await expect(page.getByRole('heading', { name: '组件中心' })).toBeVisible();
+
+  await nav('日志').click();
   await expect(page.getByPlaceholder('搜索日志')).toBeVisible();
 
   await nav('诊断').click();
@@ -38,7 +44,8 @@ test('sidebar reaches every main page', async ({ page }) => {
   await nav('全局设置').click();
   await expect(page.getByRole('button', { name: '保存设置' })).toBeVisible();
 
-  await nav('常见问题').click();
+  // 常见问题 is a tab inside the settings page.
+  await page.getByRole('tab', { name: '常见问题' }).click();
   await expect(page.getByRole('heading', { name: '常见问题' })).toBeVisible();
 
   expect(errors).toEqual([]);
@@ -84,9 +91,9 @@ test('mobile shell shows bottom navigation and more page', async ({ page }) => {
   await page.goto('/demo.html?app=1');
 
   await expect(page.getByRole('navigation')).toBeVisible();
-  await expect(page.getByRole('heading', { name: '主页' })).toBeVisible();
-  await expect(page.getByRole('navigation').getByText('主页', { exact: true })).toBeVisible();
-  await expect(page.getByRole('navigation').getByText('控制台', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '房间' })).toBeVisible();
+  await expect(page.getByRole('navigation').getByText('房间', { exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation').getByText('日志', { exact: true })).toBeVisible();
   await expect(page.getByText('CubeDock 方块码头 · 网易本地联机 → 你的服务器')).toHaveCount(0);
 
   await page.getByRole('button', { name: '更多', exact: true }).click();
@@ -119,7 +126,7 @@ test('tablet app mode uses a navigation rail', async ({ page }) => {
 test('page switches slide both pages together', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
-  await page.getByRole('navigation').getByRole('button', { name: '账号与房间', exact: true }).click();
+  await page.getByRole('navigation').getByRole('button', { name: '日志', exact: true }).click();
   await page.waitForFunction(
     () => {
       const stage = document.querySelector('[data-testid="page-content"]');
@@ -128,9 +135,9 @@ test('page switches slide both pages together', async ({ page }) => {
       const to = stage.querySelector('[data-slide-role="to"]');
       return Boolean(
         from &&
-          to &&
-          getComputedStyle(from).transitionProperty.includes('transform') &&
-          getComputedStyle(to).transitionProperty.includes('transform'),
+        to &&
+        getComputedStyle(from).transitionProperty.includes('transform') &&
+        getComputedStyle(to).transitionProperty.includes('transform'),
       );
     },
     null,
@@ -153,7 +160,7 @@ test('page switches slide both pages together', async ({ page }) => {
     null,
     { timeout: 3000 },
   );
-  await expect(page.getByRole('button', { name: '添加网易账号' })).toBeVisible();
+  await expect(page.getByPlaceholder('搜索日志')).toBeVisible();
 });
 
 test('mobile swipe follows the finger and holds mid-slide', async ({ page }) => {
@@ -161,9 +168,7 @@ test('mobile swipe follows the finger and holds mid-slide', async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
   await expect(page.getByRole('button', { name: '启动全部房间' })).toBeVisible();
-  await page.evaluate(
-    () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
-  );
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const client = await page.context().newCDPSession(page);
   await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await client.send('Input.dispatchTouchEvent', {
@@ -209,7 +214,7 @@ test('mobile swipe follows the finger and holds mid-slide', async ({ page }) => 
     null,
     { timeout: 3000 },
   );
-  await expect(page.getByRole('button', { name: '添加网易账号' })).toBeVisible();
+  await expect(page.getByPlaceholder('搜索日志')).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -230,7 +235,7 @@ test('logs do not auto-focus an input on entry', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
 
-  await page.getByRole('navigation').getByRole('button', { name: '控制台', exact: true }).click();
+  await page.getByRole('navigation').getByRole('button', { name: '日志', exact: true }).click();
   await expect(page.getByPlaceholder('搜索日志')).toBeVisible();
   const focused = await page.evaluate(() => document.activeElement?.tagName || '');
   expect(['INPUT', 'TEXTAREA']).not.toContain(focused);
@@ -242,7 +247,7 @@ test('account login opens as a bottom sheet on phones', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
 
-  await page.getByRole('navigation').getByRole('button', { name: '账号与房间', exact: true }).click();
+  await page.getByRole('navigation').getByRole('button', { name: '房间', exact: true }).click();
   await page.getByRole('button', { name: '添加网易账号' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   const paper = page.locator('.cd-dialog-paper');
@@ -257,15 +262,15 @@ test('mobile account dashboard uses the app bar title', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
 
-  await page.getByRole('navigation').getByRole('button', { name: '账号与房间', exact: true }).click();
-  await page.getByRole('button', { name: '打开仪表盘' }).first().click();
+  await page.getByRole('navigation').getByRole('button', { name: '房间', exact: true }).click();
+  await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).first().click();
 
   await expect(page.getByRole('heading', { name: '方块小助手' })).toBeVisible();
   await expect(page.getByText('方块小助手 的仪表盘')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '返回' })).toBeVisible();
 
   await page.getByRole('button', { name: '返回' }).click();
-  await expect(page.getByRole('heading', { name: '账号与房间', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '房间', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -330,7 +335,7 @@ test('desktop page switches slide vertically as one plane', async ({ page }) => 
   const errors = watchPageErrors(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/demo.html');
-  await page.getByRole('button', { name: '账号与房间', exact: true }).first().click();
+  await page.getByRole('button', { name: '配置方案', exact: true }).first().click();
   await page.waitForFunction(
     () => {
       const stage = document.querySelector('[data-testid="page-content"]');
@@ -369,22 +374,25 @@ test('desktop page switches slide vertically as one plane', async ({ page }) => 
     null,
     { timeout: 3000 },
   );
-  await expect(page.getByRole('heading', { name: '网易账号与房间' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '配置方案' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test('desktop switches directly between account dashboards', async ({ page }) => {
+test('desktop selects rooms in the master-detail workbench', async ({ page }) => {
   const errors = watchPageErrors(page);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/demo.html');
-  const sidebar = page.getByRole('complementary');
-  await sidebar.getByText('方块小助手').first().click();
+  const list = page.getByTestId('page-content');
+  await list.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
   await expect(page.getByRole('heading', { name: '方块小助手' })).toBeVisible();
-  await sidebar.getByText('矿工阿明').first().click();
+  await expect(page).toHaveURL(/#\/rooms\/1$/);
+  // Selecting another room swaps the workbench in place.
+  await list.getByRole('button', { name: '打开 矿工阿明 的仪表盘' }).click();
   await expect(page.getByRole('heading', { name: '矿工阿明' })).toBeVisible();
-  // Rapidly switch again while the dashboard slide is running.
-  await sidebar.getByText('方块小助手').first().click();
-  await sidebar.getByText('建筑大师').first().click();
+  await expect(page).toHaveURL(/#\/rooms\/2$/);
+  // Rapidly switch again.
+  await list.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
+  await list.getByRole('button', { name: '打开 建筑大师 的仪表盘' }).click();
   await expect(page.getByRole('heading', { name: '建筑大师' })).toBeVisible();
   expect(errors).toEqual([]);
 });

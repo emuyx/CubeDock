@@ -63,9 +63,9 @@ test('api carries structured error codes from failed responses', async () => {
 // --- E8: shared page names --------------------------------------------------
 
 test('page labels are shared across navigation', () => {
-  expect(PAGE_LABELS.home).toBe('主页');
-  expect(PAGE_LABELS.accounts).toBe('账号与房间');
-  expect(PAGE_LABELS.console).toBe('控制台');
+  expect(PAGE_LABELS.rooms).toBe('房间');
+  expect(PAGE_LABELS.profiles).toBe('配置方案');
+  expect(PAGE_LABELS.console).toBe('日志');
 });
 
 // --- C8: polling pauses while hidden, auto refresh persists ----------------
@@ -94,9 +94,7 @@ test('status polling pauses while hidden and resumes when visible', async ({ pag
     window.__hidden = false;
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect
-    .poll(() => page.evaluate(() => window.__statusCalls), { timeout: 3000 })
-    .toBeGreaterThan(hiddenBaseline);
+  await expect.poll(() => page.evaluate(() => window.__statusCalls), { timeout: 3000 }).toBeGreaterThan(hiddenBaseline);
   expect(errors).toEqual([]);
 });
 
@@ -118,9 +116,7 @@ test('auto refresh off is persisted and still loads the status once', async ({ p
   expect(await page.evaluate(() => window.__statusCalls)).toBe(0);
 
   await page.getByRole('button', { name: '刷新', exact: true }).click();
-  await expect
-    .poll(() => page.evaluate(() => window.__statusCalls), { timeout: 3000 })
-    .toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__statusCalls), { timeout: 3000 }).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
 
@@ -143,7 +139,7 @@ test('a failed start-all shows rollback guidance with a log shortcut', async ({ 
     };
   });
   await page.getByRole('button', { name: '启动全部房间' }).click();
-  await expect(page.getByText('上游服务器不可达（已回滚本次启动的房间，详情见控制台日志）').first()).toBeVisible();
+  await expect(page.getByText('上游服务器不可达（已回滚本次启动的房间，详情见日志）').first()).toBeVisible();
   await page.getByRole('button', { name: '查看日志' }).click();
   await expect(page.getByPlaceholder('搜索日志')).toBeVisible();
   expect(errors).toEqual([]);
@@ -154,7 +150,7 @@ test('a failed start-all shows rollback guidance with a log shortcut', async ({ 
 test('bulk import retries only the failed lines', async ({ page }) => {
   const errors = watchPageErrors(page);
   await page.goto('/demo.html');
-  await page.getByRole('button', { name: '账号与房间', exact: true }).first().click();
+  await page.getByRole('button', { name: '房间', exact: true }).first().click();
   await page.evaluate(() => {
     window.__importCalls = [];
     window.__failLineB = true;
@@ -184,9 +180,7 @@ test('bulk import retries only the failed lines', async ({ page }) => {
   });
   await dialog.getByRole('button', { name: '开始导入' }).click();
   await expect(dialog.getByRole('button', { name: '开始导入' })).toBeEnabled();
-  await expect
-    .poll(() => page.evaluate(() => window.__importCalls.length))
-    .toBe(4);
+  await expect.poll(() => page.evaluate(() => window.__importCalls.length)).toBe(4);
   expect(await page.evaluate(() => window.__importCalls)).toEqual(['line-A', 'line-B', 'line-C', 'line-B']);
   expect(errors).toEqual([]);
 });
@@ -234,7 +228,7 @@ test('dialog presentation sheet opens as a bottom sheet in the browser', async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html');
   await page.getByRole('button', { name: '打开导航' }).click();
-  await page.getByRole('button', { name: '账号与房间', exact: true }).click();
+  await page.getByRole('button', { name: '房间', exact: true }).click();
   await page.getByRole('button', { name: '添加网易账号' }).click();
   const paper = page.locator('.cd-dialog-paper-sheet');
   await expect(paper).toBeVisible();

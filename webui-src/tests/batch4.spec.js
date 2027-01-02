@@ -28,16 +28,10 @@ test('store equality helpers keep unchanged slices stable', () => {
   ).toBe(true);
   expect(eventsEqual([{ seq: 1 }], [{ seq: 2 }])).toBe(false);
   expect(
-    eventsEqual(
-      [{ time: '1', source: '系统', message: 'm' }],
-      [{ time: '1', source: '系统', message: 'm' }],
-    ),
+    eventsEqual([{ time: '1', source: '系统', message: 'm' }], [{ time: '1', source: '系统', message: 'm' }]),
   ).toBe(true);
   expect(
-    eventsEqual(
-      [{ time: '1', source: '系统', message: 'm' }],
-      [{ time: '1', source: '系统', message: 'n' }],
-    ),
+    eventsEqual([{ time: '1', source: '系统', message: 'm' }], [{ time: '1', source: '系统', message: 'n' }]),
   ).toBe(false);
 });
 

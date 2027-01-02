@@ -1,26 +1,19 @@
 // Lightweight hash routing for the console: the URL mirrors the active page
-// and the open account dashboard so reloads, deep links and browser/Android
-// back navigation work without adding a router dependency.
-export const ROUTE_PAGES = [
-  'home',
-  'accounts',
-  'profiles',
-  'components',
-  'console',
-  'diagnostics',
-  'settings',
-  'faq',
-  'more',
-];
+// and the selected room (rooms page workbench) so reloads, deep links and
+// browser/Android back navigation work without adding a router dependency.
+export const ROUTE_PAGES = ['rooms', 'profiles', 'components', 'console', 'diagnostics', 'settings', 'more'];
 
-// An open dashboard always uses #/accounts/<1-based account number>; the page
-// underneath is the accounts page.
+// Older links (#/home, #/accounts, #/faq) keep working and land on the page
+// that replaced them.
+const LEGACY_PAGES = { home: 'rooms', accounts: 'rooms', faq: 'settings' };
+
+// A selected room always uses #/rooms/<1-based account number>.
 export function routeToHash(route) {
   const accountIndex = route?.accountIndex;
   if (Number.isInteger(accountIndex) && accountIndex >= 0) {
-    return `#/accounts/${accountIndex + 1}`;
+    return `#/rooms/${accountIndex + 1}`;
   }
-  const page = ROUTE_PAGES.includes(route?.page) ? route.page : 'home';
+  const page = ROUTE_PAGES.includes(route?.page) ? route.page : 'rooms';
   return `#/${page}`;
 }
 
@@ -28,13 +21,14 @@ export function parseLocation(hash) {
   const raw = String(hash || '')
     .replace(/^#\/?/, '')
     .replace(/\/+$/, '');
-  if (!raw) return { page: 'home', accountIndex: null };
+  if (!raw) return { page: 'rooms', accountIndex: null };
   const [head, second] = raw.split('/');
-  if (!ROUTE_PAGES.includes(head)) return { page: 'home', accountIndex: null };
-  if (head === 'accounts' && second !== undefined) {
+  const page = LEGACY_PAGES[head] || head;
+  if (!ROUTE_PAGES.includes(page)) return { page: 'rooms', accountIndex: null };
+  if (page === 'rooms' && second !== undefined) {
     const parsed = Number(second);
-    if (Number.isInteger(parsed) && parsed >= 1) return { page: 'accounts', accountIndex: parsed - 1 };
-    return { page: 'accounts', accountIndex: null };
+    if (Number.isInteger(parsed) && parsed >= 1) return { page: 'rooms', accountIndex: parsed - 1 };
+    return { page: 'rooms', accountIndex: null };
   }
-  return { page: head, accountIndex: null };
+  return { page, accountIndex: null };
 }

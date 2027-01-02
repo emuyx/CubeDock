@@ -44,7 +44,7 @@ test('tabs support arrow keys, roving tabindex and linked tab panels', async ({ 
   const tabs = page.getByRole('tab');
   const general = tabs.filter({ hasText: '常规' });
   const appearance = tabs.filter({ hasText: '外观' });
-  const backup = tabs.filter({ hasText: '备份' });
+  const faq = tabs.filter({ hasText: '常见问题' });
   await expect(general).toHaveAttribute('aria-selected', 'true');
   await expect(general).toHaveAttribute('tabindex', '0');
   await expect(appearance).toHaveAttribute('tabindex', '-1');
@@ -63,9 +63,10 @@ test('tabs support arrow keys, roving tabindex and linked tab panels', async ({ 
   await expect(panel).toHaveAttribute('id', controls);
   await expect(panel).toHaveAttribute('aria-labelledby', tabId);
 
+  // The last settings tab is the FAQ tab.
   await page.keyboard.press('End');
-  await expect(backup).toBeFocused();
-  await expect(backup).toHaveAttribute('aria-selected', 'true');
+  await expect(faq).toBeFocused();
+  await expect(faq).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
   await expect(general).toBeFocused();
   await expect(general).toHaveAttribute('aria-selected', 'true');
@@ -80,8 +81,8 @@ test('copy buttons and profile sliders expose accessible names', async ({ page }
   await page.getByRole('button', { name: '启动全部房间' }).click();
   await expect(page.getByText('3 / 3 在线')).toBeVisible();
 
-  await page.getByRole('button', { name: '账号与房间', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: '网易账号与房间' })).toBeVisible();
+  await page.getByRole('button', { name: '房间', exact: true }).first().click();
+  await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
   await expect(page.getByRole('button', { name: '复制房间号', exact: true }).first()).toBeVisible();
 
   await page.getByRole('button', { name: '配置方案', exact: true }).first().click();
@@ -89,8 +90,8 @@ test('copy buttons and profile sliders expose accessible names', async ({ page }
   await expect(page.getByRole('slider', { name: '房间总人数（含 CubeDock）' })).toBeVisible();
   await expect(page.getByRole('slider', { name: '准入等级' })).toBeVisible();
 
-  await page.getByRole('button', { name: '主页', exact: true }).first().click();
-  await page.getByRole('button', { name: '仪表盘' }).first().click();
+  await page.getByRole('button', { name: '房间', exact: true }).first().click();
+  await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
   await expect(page.getByText('方块小助手 的仪表盘')).toBeVisible();
   await expect(page.getByRole('button', { name: '复制房间号', exact: true }).first()).toBeVisible();
   expect(errors).toEqual([]);
@@ -98,11 +99,10 @@ test('copy buttons and profile sliders expose accessible names', async ({ page }
 
 // --- E6: account rows are keyboard reachable --------------------------------
 
-test('the sidebar account row opens the dashboard with the keyboard', async ({ page }) => {
+test('the rooms list opens the workbench with the keyboard', async ({ page }) => {
   const errors = watchPageErrors(page);
   await page.goto('/demo.html');
-  const sidebar = page.getByRole('complementary');
-  const opener = sidebar.getByRole('button', { name: '打开 方块小助手 的仪表盘' });
+  const opener = page.getByRole('button', { name: '打开 方块小助手 的仪表盘' });
   await expect(opener).toBeVisible();
   await opener.focus();
   await page.keyboard.press('Enter');
@@ -115,7 +115,7 @@ test('the mobile account card header opens the dashboard with the keyboard', asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html');
   await page.getByRole('button', { name: '打开导航' }).click();
-  await page.getByRole('dialog', { name: '导航菜单' }).getByRole('button', { name: '账号与房间', exact: true }).click();
+  await page.getByRole('dialog', { name: '导航菜单' }).getByRole('button', { name: '房间', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '导航菜单' })).toHaveCount(0);
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),
@@ -133,7 +133,7 @@ test('the mobile account card header opens the dashboard with the keyboard', asy
 test('an open dashboard closes when its account is removed by another client', async ({ page }) => {
   const errors = watchPageErrors(page);
   await page.goto('/demo.html');
-  await page.getByRole('button', { name: '仪表盘' }).first().click();
+  await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
   await expect(page.getByText('方块小助手 的仪表盘')).toBeVisible();
   await page.waitForFunction(
     () => !document.querySelector('[data-testid="page-content"]')?.hasAttribute('data-slide-active'),

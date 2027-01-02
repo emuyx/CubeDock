@@ -8,10 +8,6 @@ import {
   CardContent,
   Chip,
   CircularProgress,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   IconButton,
   Tab,
   TabPanel,
@@ -29,7 +25,7 @@ import {
 } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, Close, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from './ui/index.js';
+import { Block, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from './ui/index.js';
 import {
   addFriendFromRoom,
   addFriendToRoomMember,
@@ -69,17 +65,10 @@ function selectPlayersContext(status, roomIndex) {
   return { account: status.accounts?.[roomIndex] || null, room: status.rooms?.[roomIndex] || null };
 }
 
-// RoomPlayers is the single players/members view. It renders inside a dialog
-// (sidebar / accounts panel) or as an embedded panel (account dashboard tab).
-function RoomPlayers({
-  open,
-  onClose,
-  roomIndex = null,
-  proxy: proxyOverride,
-  variant = 'dialog',
-  phase,
-  autoRefresh = true,
-}) {
+// RoomPlayers is the single players/members view, embedded in the room
+// workbench (account dashboard tab). It replaces the old sidebar/accounts
+// dialog plus dashboard panel pair.
+function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefresh = true }) {
   const notify = useToast();
   const context = useServerStatus(status => selectPlayersContext(status, roomIndex), jsonEqual);
   const confirm = useConfirm();
@@ -102,8 +91,6 @@ function RoomPlayers({
   // guest is handed to limbo/the target server and is no longer ours to manage.
   const resolvedMode = context?.room?.connection_mode || context?.account?.connection_mode;
   const proxy = proxyOverride !== undefined ? proxyOverride : resolvedMode ? resolvedMode === 'proxy' : true;
-  // A dialog is active while open; the embedded panel is active while mounted.
-  const active = variant === 'panel' ? true : !!open;
   // The dashboard panel passes the room phase so a stopped room does not poll.
   const running = phase === undefined ? true : phase !== 'stopped';
 
@@ -142,7 +129,6 @@ function RoomPlayers({
       setFriendUIDs(new Set());
       return undefined;
     }
-    if (!active) return undefined;
     setTransfer(null);
     setAddress('');
     setTab(0);
@@ -163,13 +149,13 @@ function RoomPlayers({
       loadMembers();
     }, 2000);
     return () => clearInterval(timer);
-  }, [active, running, load, loadMembers, proxy]);
+  }, [running, load, loadMembers, proxy]);
 
   // PlayerStatus.Room is 1-based; roomIndex is the 0-based account index.
   const visible = players.filter(player => roomIndex === null || player.room === roomIndex + 1);
 
   useEffect(() => {
-    if (!active || !running || roomIndex === null || roomIndex === undefined) return;
+    if (!running || roomIndex === null || roomIndex === undefined) return;
     getFriendList(roomIndex)
       .then(result => {
         setFriendUIDs(new Set((result.friends || []).map(friend => peUID(friend.pe_uid ?? friend.uid))));
@@ -177,7 +163,7 @@ function RoomPlayers({
       .catch(() => {
         // Friend lookup needs a live social session; leave the buttons enabled.
       });
-  }, [active, running, proxy, roomIndex]);
+  }, [running, proxy, roomIndex]);
 
   const addFriend = async player => {
     const uid = peUID(player.uid || player.room_player_id);
@@ -769,92 +755,53 @@ function RoomPlayers({
     </Stack>
   );
 
-  if (variant === 'panel') {
-    return (
-      <Card>
-        <CardContent>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            justifyContent="space-between"
-            alignItems={{ xs: 'stretch', sm: 'center' }}
-            spacing={1}
-          >
-            <Box>
-              <Typography variant="h6">房间玩家</Typography>
-              <Typography variant="caption" color="text.secondary">
-                {!running
-                  ? '房间未运行'
-                  : proxy
-                    ? `${members.length} 人在房间 · ${visible.length} 人已进入服务器`
-                    : `${members.length} 个房间成员 · 世界状态由目标服务器管理`}
-                {' · '}
-                {autoRefresh ? '每 2 秒刷新' : '自动刷新已暂停'}
-              </Typography>
-            </Box>
-            <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
-              <Tooltip title="刷新玩家列表">
-                <span>
-                  <IconButton
-                    size="small"
-                    onClick={refresh}
-                    disabled={loading || membersLoading || !running}
-                    aria-label="刷新玩家列表"
-                  >
-                    {loading || membersLoading ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
-                  </IconButton>
-                </span>
-              </Tooltip>
-            </Stack>
-          </Stack>
-          {!running ? (
-            <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
-              {proxy
-                ? '启动房间后，这里会区分「只加入房间」和「已进入服务器」的玩家。'
-                : '启动房间后，这里会显示 TanLobby 房间成员；是否已进入目标服务器由目标服务器管理。'}
-            </Typography>
-          ) : (
-            <Box sx={{ mt: 1.5 }}>{content}</Box>
-          )}
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="md" fullScreen={fullScreen}>
-      <DialogTitle
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          position: 'sticky',
-          top: 0,
-          zIndex: 1,
-          bgcolor: 'background.paper',
-          borderBottom: 1,
-          borderColor: 'divider',
-        }}
-      >
-        <Box component="span" sx={{ flexGrow: 1 }}>
-          {roomIndex === null ? '在线玩家' : `房间 ${roomIndex + 1} 的玩家`}
-          {proxy && (
-            <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-              {visible.length} 人
+    <Card>
+      <CardContent>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'stretch', sm: 'center' }}
+          spacing={1}
+        >
+          <Box>
+            <Typography variant="h6">房间玩家</Typography>
+            <Typography variant="caption" color="text.secondary">
+              {!running
+                ? '房间未运行'
+                : proxy
+                  ? `${members.length} 人在房间 · ${visible.length} 人已进入服务器`
+                  : `${members.length} 个房间成员 · 世界状态由目标服务器管理`}
+              {' · '}
+              {autoRefresh ? '每 2 秒刷新' : '自动刷新已暂停'}
             </Typography>
-          )}
-        </Box>
-        <IconButton aria-label="关闭" onClick={onClose} size="small">
-          <Close />
-        </IconButton>
-      </DialogTitle>
-      <DialogContent>{content}</DialogContent>
-      <DialogActions>
-        <Button startIcon={<Refresh />} onClick={refresh} disabled={loading || membersLoading}>
-          {loading || membersLoading ? '刷新中…' : '刷新'}
-        </Button>
-        <Button onClick={onClose}>关闭</Button>
-      </DialogActions>
-    </Dialog>
+          </Box>
+          <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
+            <Tooltip title="刷新玩家列表">
+              <span>
+                <IconButton
+                  size="small"
+                  onClick={refresh}
+                  disabled={loading || membersLoading || !running}
+                  aria-label="刷新玩家列表"
+                >
+                  {loading || membersLoading ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Stack>
+        </Stack>
+        {!running ? (
+          <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
+            {proxy
+              ? '启动房间后，这里会区分「只加入房间」和「已进入服务器」的玩家。'
+              : '启动房间后，这里会显示 TanLobby 房间成员；是否已进入目标服务器由目标服务器管理。'}
+          </Typography>
+        ) : (
+          <Box sx={{ mt: 1.5 }}>{content}</Box>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

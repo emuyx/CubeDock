@@ -27,10 +27,6 @@ test('app pages do not overflow horizontally at 320px', async ({ page }) => {
   await expectNoOverflow(page, 'home (online)');
 
   const nav = name => page.getByRole('navigation').getByRole('button', { name, exact: true });
-  await nav('账号与房间').click();
-  await page.getByRole('heading', { name: '账号与房间', exact: true }).waitFor();
-  await expectNoOverflow(page, 'accounts');
-
   await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).first().click();
   await page.getByRole('heading', { name: '方块小助手' }).waitFor();
   await expectNoOverflow(page, 'dashboard overview');
@@ -40,7 +36,7 @@ test('app pages do not overflow horizontally at 320px', async ({ page }) => {
   }
   await page.getByRole('button', { name: '返回', exact: true }).click();
 
-  await nav('控制台').click();
+  await nav('日志').click();
   await page.getByPlaceholder('搜索日志').waitFor();
   await expectNoOverflow(page, 'console');
 
@@ -48,9 +44,13 @@ test('app pages do not overflow horizontally at 320px', async ({ page }) => {
   await page.getByRole('heading', { name: '更多' }).waitFor();
   await expectNoOverflow(page, 'more');
   const back = page.getByRole('button', { name: '返回', exact: true });
-  for (const label of ['配置方案', '组件中心', '诊断', '全局设置', '常见问题']) {
+  for (const label of ['配置方案', '组件中心', '诊断', '全局设置']) {
     await page.getByRole('button', { name: label, exact: true }).click();
     await expectNoOverflow(page, `more -> ${label}`);
+    if (label === '全局设置') {
+      await page.getByRole('tab', { name: '常见问题' }).click();
+      await expectNoOverflow(page, 'more -> 全局设置 -> 常见问题');
+    }
     await back.click();
     await page.getByRole('heading', { name: '更多' }).waitFor();
   }
@@ -71,11 +71,14 @@ test('browser pages do not overflow horizontally at 320px', async ({ page }) => 
     await page.getByRole('button', { name: '打开导航' }).click();
     await page.getByRole('dialog', { name: '导航菜单' }).getByRole('button', { name, exact: true }).click();
   };
-  for (const label of ['账号与房间', '配置方案', '控制台', '诊断', '全局设置', '常见问题', '组件中心']) {
+  for (const label of ['房间', '配置方案', '组件中心', '日志', '诊断', '全局设置']) {
     await open(label);
     await expectNoOverflow(page, label);
   }
-  await open('主页');
+  await open('全局设置');
+  await page.getByRole('tab', { name: '常见问题' }).click();
+  await expectNoOverflow(page, '全局设置 -> 常见问题');
+  await open('房间');
   await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).first().click();
   await page.getByRole('heading', { name: '方块小助手' }).waitFor();
   await expectNoOverflow(page, 'dashboard');
@@ -86,6 +89,8 @@ test('browser pages do not overflow horizontally at 320px', async ({ page }) => 
 
 test('tapping the big room number copies the room id', async ({ page }) => {
   const errors = watchPageErrors(page);
+  // Narrow screens use the room cards (desktop uses the master-detail workbench).
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,

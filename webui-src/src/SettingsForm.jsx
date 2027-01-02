@@ -24,6 +24,7 @@ import { downloadText, timestamp } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
 import { refreshServer, useServerStatus } from './serverStore.js';
 import { AppearanceSettings } from './AppearanceSettings.jsx';
+import FaqPanel from './FaqPanel.jsx';
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
@@ -160,6 +161,7 @@ function SettingsForm() {
           <Tab label="常规" />
           <Tab label="外观" />
           <Tab label="备份" />
+          <Tab label="常见问题" />
         </Tabs>
         <Divider />
 
@@ -293,7 +295,7 @@ function SettingsForm() {
                 />
               </Box>
               <Typography variant="caption" color="text.secondary">
-                Debug 详细日志在「控制台」页即时开关。
+                Debug 详细日志在「日志」页即时开关。
               </Typography>
               <Divider />
               <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -355,6 +357,12 @@ function SettingsForm() {
                 <input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={restore} />
               </Stack>
             </Stack>
+          </TabPanel>
+        )}
+
+        {tab === 3 && (
+          <TabPanel owner="settings-tabs" index={3}>
+            <FaqPanel />
           </TabPanel>
         )}
       </Stack>
