@@ -99,3 +99,20 @@ func TestStartLimboEmbedded(t *testing.T) {
 		t.Fatal("embedded limbo did not stop")
 	}
 }
+
+// S3: the profile's transfer targets are mapped into the limbo form targets.
+func TestLimboFormTargetsMapping(t *testing.T) {
+	profile := config.DefaultProfile()
+	profile.TransferTargets = []config.TransferTarget{
+		{Name: "生存服", Address: "203.0.113.5:19140", Note: "主推"},
+		{Name: "创造服", Address: "203.0.113.6:19141"},
+	}
+	targets := limboFormTargets(profile)
+	if len(targets) != 2 || targets[0].Name != "生存服" || targets[0].Address != "203.0.113.5:19140" ||
+		targets[1].Name != "创造服" || targets[1].Address != "203.0.113.6:19141" {
+		t.Fatalf("targets = %+v", targets)
+	}
+	if got := limboFormTargets(config.DefaultProfile()); len(got) != 0 {
+		t.Fatalf("default targets = %+v", got)
+	}
+}

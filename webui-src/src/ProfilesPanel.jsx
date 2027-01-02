@@ -28,6 +28,7 @@ import {
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import RoomComponentsField from './RoomComponentsField.jsx';
+import TransferTargetsField from './TransferTargetsField.jsx';
 import {
   Add,
   ArrowBack,
@@ -211,10 +212,17 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
     notify(`已套用模板「${template.label}」，可继续微调后保存`, 'success');
   };
 
-  // The limbo address is edited as a host + port pair; SchemaForm calls this
-  // for the limbo_upstream field and falls back to its generic widgets for the
-  // rest of the group.
-  const renderLimboField = (field, { disabled }) => {
+  // The limbo address is edited as a host + port pair and the transfer menu
+  // targets have their own list editor; SchemaForm calls this for those fields
+  // and falls back to its generic widgets for the rest of the group.
+  const renderLimboField = (field, { value, onChange, disabled, error }) => {
+    if (field.key === 'transfer_targets') {
+      return (
+        <Box sx={{ gridColumn: '1 / -1' }}>
+          <TransferTargetsField targets={value || []} disabled={disabled} error={error} onChange={onChange} />
+        </Box>
+      );
+    }
     if (field.key !== 'limbo_upstream') return undefined;
     return (
       <Box sx={{ ...grid, gridColumn: '1 / -1' }}>
@@ -1043,6 +1051,11 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                           errors={fieldErrors}
                           renderField={renderLimboField}
                         />
+                        {(profile.transfer_targets?.length || 0) > 0 && profile.auto_transfer !== false && (
+                          <Alert severity="info" sx={{ mt: 1.6 }}>
+                            已开启「自动转服」：玩家完成资源包后会直接转服到「服务器地址」，不会显示转服目标菜单。关闭「自动转服」后，提示页面会为每个目标显示一个按钮。
+                          </Alert>
+                        )}
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.6 }}>
                           玩家误关提示页面时会在 1 秒后自动重新打开；点击「断开连接」会正常退出中转房间。
                         </Typography>

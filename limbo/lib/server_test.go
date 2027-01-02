@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/protocol"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
@@ -141,7 +142,7 @@ func TestPullResourcePacksFromStandardServer(t *testing.T) {
 		if err != nil {
 			return
 		}
-		serve(accepted.(*minecraft.Conn), "", 0, true, 0, false, form, t.Logf)
+		serve(accepted.(*minecraft.Conn), "", 0, true, 0, false, form, []formTarget{{}}, t.Logf)
 	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -273,7 +274,7 @@ func TestAutoTransferSkipsForm(t *testing.T) {
 		if err != nil {
 			return
 		}
-		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, true, form, func(string, ...any) {})
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, true, form, []formTarget{{host: "127.0.0.1", port: 19132}}, func(string, ...any) {})
 	}()
 
 	dialer := minecraft.Dialer{
@@ -356,7 +357,7 @@ func TestFormIdleTimeoutClosesConnection(t *testing.T) {
 		if err != nil {
 			return
 		}
-		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, func(string, ...any) {})
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, []formTarget{{host: "127.0.0.1", port: 19132}}, func(string, ...any) {})
 	}()
 
 	dialer := minecraft.Dialer{
@@ -428,7 +429,7 @@ func TestFormReopenLimitClosesConnection(t *testing.T) {
 		if err != nil {
 			return
 		}
-		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, func(string, ...any) {})
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, []formTarget{{host: "127.0.0.1", port: 19132}}, func(string, ...any) {})
 	}()
 
 	dialer := minecraft.Dialer{
@@ -471,5 +472,156 @@ func TestFormReopenLimitClosesConnection(t *testing.T) {
 	}
 	if forms != 2 {
 		t.Fatalf("received %d forms, want 2 (initial + one reopen with limit 1)", forms)
+	}
+}
+
+// S3: with no targets the default form is byte-identical to the verified
+// single-button form and transfers to the primary target; a single target
+// uses the same form but transfers to that target; two or more targets become
+// a menu with the disconnect button last.
+func TestBuildFormPlanTargets(t *testing.T) {
+	baseForm, err := buildSimpleForm("T", "C", "进入")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	form, targets, err := buildFormPlan("T", "C", "进入", "127.0.0.1", 19132, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(form) != string(baseForm) {
+		t.Fatalf("default form changed bytes:\n got %s\nwant %s", form, baseForm)
+	}
+	if len(targets) != 1 || targets[0].host != "127.0.0.1" || targets[0].port != 19132 {
+		t.Fatalf("default targets = %+v", targets)
+	}
+
+	single, singleTargets, err := buildFormPlan("T", "C", "进入", "127.0.0.1", 19132, []FormTarget{
+		{Name: "备用服", Address: "203.0.113.5:19140"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(single) != string(baseForm) {
+		t.Fatalf("single-target form changed bytes:\n got %s\nwant %s", single, baseForm)
+	}
+	if len(singleTargets) != 1 || singleTargets[0].host != "203.0.113.5" ||
+		singleTargets[0].port != 19140 || singleTargets[0].name != "备用服" {
+		t.Fatalf("single target = %+v", singleTargets)
+	}
+
+	menu, menuTargets, err := buildFormPlan("T", "C", "进入", "127.0.0.1", 19132, []FormTarget{
+		{Name: "生存服", Address: "203.0.113.5:19140"},
+		{Name: "创造服", Address: "203.0.113.6:19141"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Buttons []struct {
+			Text string `json:"text"`
+		} `json:"buttons"`
+	}
+	if err := json.Unmarshal(menu, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.Buttons) != 3 || parsed.Buttons[0].Text != "生存服" ||
+		parsed.Buttons[1].Text != "创造服" || parsed.Buttons[2].Text != "断开连接" {
+		t.Fatalf("menu buttons = %+v", parsed.Buttons)
+	}
+	if len(menuTargets) != 2 || menuTargets[0].host != "203.0.113.5" || menuTargets[0].port != 19140 ||
+		menuTargets[1].host != "203.0.113.6" || menuTargets[1].port != 19141 {
+		t.Fatalf("menu targets = %+v", menuTargets)
+	}
+
+	if _, _, err := buildFormPlan("T", "C", "进入", "127.0.0.1", 19132, []FormTarget{{Name: "坏", Address: "bad"}}); err == nil {
+		t.Fatal("invalid target address accepted")
+	}
+}
+
+// S3: byte-level golden for the verified default form.
+func TestDefaultSimpleFormGolden(t *testing.T) {
+	form, err := buildSimpleForm("test", "test", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const golden = `{"buttons":[{"text":"test"},{"text":"断开连接"}],"content":"test","title":"test","type":"form"}`
+	if got := string(form); got != golden {
+		t.Fatalf("default form bytes changed:\n got %s\nwant %s", got, golden)
+	}
+}
+
+// S3: choosing a menu button transfers to that button's target with the
+// verified ReloadWorld=false.
+func TestFormMenuTransfersToSelectedTarget(t *testing.T) {
+	oldIdle := formIdleTimeout
+	formIdleTimeout = 10 * time.Second
+	t.Cleanup(func() { formIdleTimeout = oldIdle })
+
+	listener, err := (&minecraft.ListenConfig{
+		AuthenticationDisabled: true,
+		AllowUnknownPackets:    true,
+		AllowInvalidPackets:    true,
+		TexturePacksRequired:   false,
+		ErrorLog:               slog.New(slog.NewTextHandler(os.Stderr, nil)),
+	}).Listen("raknet", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	form, targets, err := buildFormPlan("选服", "选一个", "进入", "127.0.0.1", 19132, []FormTarget{
+		{Name: "生存服", Address: "203.0.113.5:19140"},
+		{Name: "创造服", Address: "203.0.113.6:19141"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		accepted, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		serve(accepted.(*minecraft.Conn), "127.0.0.1", 19132, false, 0, false, form, targets, func(string, ...any) {})
+	}()
+
+	dialer := minecraft.Dialer{
+		IdentityData: login.IdentityData{Identity: uuid.NewString(), DisplayName: "MenuPlayer"},
+	}
+	conn, err := dialer.Dial("raknet", listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	transferred := make(chan *packet.Transfer, 1)
+	go func() {
+		for {
+			pk, err := conn.ReadPacket()
+			if err != nil {
+				return
+			}
+			switch p := pk.(type) {
+			case *packet.ModalFormRequest:
+				// Pick the second button (创造服).
+				_ = conn.WritePacket(&packet.ModalFormResponse{
+					FormID:       p.FormID,
+					ResponseData: protocol.Option([]byte("1")),
+				})
+				_ = conn.Flush()
+			case *packet.Transfer:
+				transferred <- p
+				return
+			}
+		}
+	}()
+
+	select {
+	case transfer := <-transferred:
+		if transfer.Address != "203.0.113.6" || transfer.Port != 19141 || transfer.ReloadWorld {
+			t.Fatalf("transfer = %+v", transfer)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("no Transfer packet for the selected menu button")
 	}
 }

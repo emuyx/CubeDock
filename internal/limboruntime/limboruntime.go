@@ -18,6 +18,7 @@ type (
 	PullResult = limbolib.PullResult
 	PackInfo   = limbolib.PackInfo
 	PackList   = limbolib.PackList
+	FormTarget = limbolib.FormTarget
 )
 
 // Start starts an in-process limbo listener.

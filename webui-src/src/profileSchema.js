@@ -48,6 +48,13 @@ export function validateProfileFields(profile, schema) {
       }
       continue;
     }
+    if (field.type === 'targets') {
+      const targets = Array.isArray(value) ? value : [];
+      if (field.max !== undefined && targets.length > field.max) {
+        errors.push({ key: field.key, message: `${label}最多 ${field.max} 个` });
+      }
+      continue;
+    }
     if (field.type === 'number') {
       const number = typeof value === 'number' ? value : Number(value);
       if (!Number.isFinite(number) || !Number.isInteger(number)) {

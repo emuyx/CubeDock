@@ -30,6 +30,7 @@ const profileDefaults = {
   limbo_form_title: 'CubeDock Limbo',
   limbo_form_content: '点击下方按钮进入服务器。',
   limbo_form_button: '进入服务器',
+  transfer_targets: [],
 };
 
 const profiles = [
@@ -54,6 +55,10 @@ const profiles = [
     limbo_packs_dir: '演示/packs/creative',
     room_name: '创造服中转',
     auto_accept_friends: false,
+    transfer_targets: [
+      { name: '生存服', address: '127.0.0.1:19136', note: '主推' },
+      { name: '创造服', address: '127.0.0.1:19137', note: '' },
+    ],
   },
 ];
 
@@ -911,6 +916,14 @@ const demoProfileSchema = {
       type: 'text',
       max_length: 64,
       default: '进入服务器',
+    },
+    {
+      key: 'transfer_targets',
+      label: '转服目标菜单',
+      group: 'limbo',
+      type: 'targets',
+      max: 8,
+      help: '最多 8 个。关闭「自动转服」后提示页面为每个目标显示一个按钮并转服到对应地址；留空时使用上面的「服务器地址」；开启「自动转服」时直接转服到「服务器地址」，菜单被忽略',
     },
     // Advanced connection
     {

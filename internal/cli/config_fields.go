@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -64,6 +65,15 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 		return profile.LimboFormContent, nil
 	case "limbo_form_button":
 		return profile.LimboFormButton, nil
+	case "transfer_targets":
+		if len(profile.TransferTargets) == 0 {
+			return "[]", nil
+		}
+		raw, err := json.Marshal(profile.TransferTargets)
+		if err != nil {
+			return "", err
+		}
+		return string(raw), nil
 	case "auto_transfer":
 		return strconv.FormatBool(profile.EffectiveAutoTransfer()), nil
 	case "lobby_protocol_id":
@@ -230,6 +240,23 @@ func setProfileField(profile *config.Profile, field, value string) error {
 		profile.LimboFormContent = value
 	case "limbo_form_button":
 		profile.LimboFormButton = value
+	case "transfer_targets":
+		trimmed := strings.TrimSpace(value)
+		if trimmed == "" || trimmed == "[]" {
+			profile.TransferTargets = nil
+			return nil
+		}
+		var targets []config.TransferTarget
+		decoder := json.NewDecoder(strings.NewReader(trimmed))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&targets); err != nil {
+			return fmt.Errorf(`transfer_targets: 需要 JSON 数组，例如 [{"name":"生存服","address":"127.0.0.1:19132"}]`)
+		}
+		if err := config.ValidateTransferTargets(targets); err != nil {
+			return fmt.Errorf("transfer_targets: %w", err)
+		}
+		profile.TransferTargets = targets
+		return nil
 	case "auto_transfer":
 		parsed, err := parseConfigBool(value)
 		if err != nil {

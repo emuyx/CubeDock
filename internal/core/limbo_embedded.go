@@ -35,6 +35,15 @@ func (p *limboProcess) ReloadPacks(dir string) (int, error) {
 	return p.reload(dir)
 }
 
+// limboFormTargets maps the profile's transfer menu targets for limbo (S3).
+func limboFormTargets(profile config.Profile) []limboruntime.FormTarget {
+	targets := make([]limboruntime.FormTarget, 0, len(profile.TransferTargets))
+	for _, target := range profile.TransferTargets {
+		targets = append(targets, limboruntime.FormTarget{Name: target.Name, Address: target.Address})
+	}
+	return targets
+}
+
 // startLimboEmbedded starts limbo in the current process.
 func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logger, onLine func(string)) (LimboHandle, error) {
 	packsDir, err := EnsureLimboPacksDir(dataDir, profile)
@@ -49,6 +58,9 @@ func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logg
 			onLine(line)
 		}
 	}
+	// S3: the transfer menu targets; auto_transfer=true keeps transferring to
+	// Upstream directly and ignores the menu.
+	formTargets := limboFormTargets(profile)
 	server, err := limboruntime.Start(context.Background(), limboruntime.Options{
 		Listen:       profile.LimboUpstream,
 		Target:       profile.Upstream,
@@ -58,6 +70,7 @@ func startLimboEmbedded(dataDir string, profile config.Profile, logger *log.Logg
 		FormTitle:    profile.LimboFormTitle,
 		FormContent:  profile.LimboFormContent,
 		FormButton:   profile.LimboFormButton,
+		FormTargets:  formTargets,
 		AutoTransfer: profile.EffectiveAutoTransfer(),
 		Logger:       slog.New(slog.NewTextHandler(emitWriter{emit: emit}, nil)),
 		Logf: func(format string, args ...any) {

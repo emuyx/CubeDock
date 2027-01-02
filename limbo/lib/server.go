@@ -45,6 +45,12 @@ var (
 	formMaxReopens   = 20
 )
 
+// FormTarget is one selectable transfer destination in the limbo menu (S3).
+type FormTarget struct {
+	Name    string
+	Address string // host:port
+}
+
 // Options configures one limbo listener.
 type Options struct {
 	Listen        string
@@ -56,6 +62,13 @@ type Options struct {
 	FormTitle     string
 	FormContent   string
 	FormButton    string
+	// FormTargets optionally turns the form into a transfer menu (S3): with
+	// two or more targets every target gets a button (disconnect stays last).
+	// Zero targets keeps the verified single-button form transferring to
+	// Target; one target keeps the same single-button form but transfers to
+	// that target. AutoTransfer still transfers to Target directly and
+	// ignores the menu.
+	FormTargets []FormTarget
 	// AutoTransfer sends the Transfer packet right after the resource pack
 	// stage instead of waiting for the player to click the form button.
 	AutoTransfer bool
@@ -126,7 +139,7 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	formData, err := buildSimpleForm(opts.FormTitle, opts.FormContent, opts.FormButton)
+	formData, menuTargets, err := buildFormPlan(opts.FormTitle, opts.FormContent, opts.FormButton, host, port, opts.FormTargets)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +213,7 @@ func Start(ctx context.Context, opts Options) (*Server, error) {
 	s.listener = listener
 	opts.Logf("limbo listening on %s; target=%s; packs-mode=%s", opts.Listen,
 		net.JoinHostPort(host, strconv.Itoa(int(port))), opts.PacksMode)
-	go s.acceptLoop(host, port, opts.PacksSettle, opts.AutoTransfer, formData)
+	go s.acceptLoop(host, port, opts.PacksSettle, opts.AutoTransfer, formData, menuTargets)
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -226,7 +239,7 @@ func (s *Server) Close() error {
 	return s.closeErr
 }
 
-func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, autoTransfer bool, formData []byte) {
+func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, autoTransfer bool, formData []byte, targets []formTarget) {
 	defer close(s.done)
 	for {
 		c, err := s.listener.Accept()
@@ -247,7 +260,7 @@ func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, 
 			_ = c.Close()
 			continue
 		}
-		go serve(conn, host, port, s.hasPacks(), packSettle, autoTransfer, formData, s.logf)
+		go serve(conn, host, port, s.hasPacks(), packSettle, autoTransfer, formData, targets, s.logf)
 	}
 }
 
@@ -338,8 +351,74 @@ func splitTarget(target string) (string, uint16, error) {
 	return host, uint16(port), nil
 }
 
-// buildSimpleForm builds a Bedrock SimpleForm (ModalFormRequest type "form").
-func buildSimpleForm(title, content, button string) ([]byte, error) {
+// formTarget is one resolved transfer destination for a form button.
+type formTarget struct {
+	name string
+	host string
+	port uint16
+}
+
+// resolveFormTarget parses one configured menu target into its host:port pair.
+func resolveFormTarget(target FormTarget) (formTarget, error) {
+	address := strings.TrimSpace(target.Address)
+	if address == "" {
+		return formTarget{}, fmt.Errorf("转服菜单目标 %q 缺少地址", strings.TrimSpace(target.Name))
+	}
+	host, port, err := splitTarget(address)
+	if err != nil {
+		return formTarget{}, fmt.Errorf("转服菜单目标 %q 的地址无效: %w", strings.TrimSpace(target.Name), err)
+	}
+	name := strings.TrimSpace(target.Name)
+	if name == "" {
+		name = address
+	}
+	return formTarget{name: name, host: host, port: port}, nil
+}
+
+// buildFormPlan resolves the form payload and the transfer destination for
+// every button index (S3). With zero FormTargets the verified single-button
+// form transfers to the primary target (host, port); with exactly one target
+// the same single-button form transfers to that target; with two or more
+// targets each target gets a button labelled with its name and the disconnect
+// button stays last. The returned targets map index-for-index onto the form
+// buttons; indices beyond the transfer targets are the disconnect button.
+func buildFormPlan(title, content, button, host string, port uint16, formTargets []FormTarget) ([]byte, []formTarget, error) {
+	if len(formTargets) <= 1 {
+		formData, err := buildSimpleForm(title, content, button)
+		if err != nil {
+			return nil, nil, err
+		}
+		target := formTarget{host: host, port: port}
+		if len(formTargets) == 1 {
+			resolved, err := resolveFormTarget(formTargets[0])
+			if err != nil {
+				return nil, nil, err
+			}
+			target = resolved
+		}
+		return formData, []formTarget{target}, nil
+	}
+	labels := make([]string, 0, len(formTargets)+1)
+	targets := make([]formTarget, 0, len(formTargets))
+	for _, configured := range formTargets {
+		resolved, err := resolveFormTarget(configured)
+		if err != nil {
+			return nil, nil, err
+		}
+		labels = append(labels, resolved.name)
+		targets = append(targets, resolved)
+	}
+	labels = append(labels, "断开连接")
+	formData, err := buildMenuForm(title, content, labels)
+	if err != nil {
+		return nil, nil, err
+	}
+	return formData, targets, nil
+}
+
+// buildMenuForm builds one Bedrock SimpleForm (ModalFormRequest type "form")
+// from an explicit button list.
+func buildMenuForm(title, content string, labels []string) ([]byte, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		title = "CubeDock Limbo"
@@ -348,22 +427,29 @@ func buildSimpleForm(title, content, button string) ([]byte, error) {
 	if content == "" {
 		content = "点击下方按钮进入服务器。"
 	}
-	button = strings.TrimSpace(button)
-	if button == "" {
-		button = "进入服务器"
+	buttons := make([]map[string]string, 0, len(labels))
+	for _, label := range labels {
+		buttons = append(buttons, map[string]string{"text": label})
 	}
 	return json.Marshal(map[string]any{
 		"type":    "form",
 		"title":   title,
 		"content": content,
-		"buttons": []map[string]string{
-			{"text": button},
-			{"text": "断开连接"},
-		},
+		"buttons": buttons,
 	})
 }
 
-func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSettle time.Duration, autoTransfer bool, formData []byte, logf func(string, ...any)) {
+// buildSimpleForm builds the verified single-button form plus the disconnect
+// button. With no menu targets its bytes are the locked default (golden test).
+func buildSimpleForm(title, content, button string) ([]byte, error) {
+	button = strings.TrimSpace(button)
+	if button == "" {
+		button = "进入服务器"
+	}
+	return buildMenuForm(title, content, []string{button, "断开连接"})
+}
+
+func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSettle time.Duration, autoTransfer bool, formData []byte, targets []formTarget, logf func(string, ...any)) {
 	defer conn.Close()
 	if logf == nil {
 		logf = log.Printf
@@ -501,23 +587,26 @@ func serve(conn *minecraft.Conn, host string, port uint16, hasPacks bool, packSe
 			}
 			continue
 		}
-		switch selected {
-		case 0:
-			if host == "" {
+		switch {
+		case selected >= 0 && selected < len(targets):
+			target := targets[selected]
+			if target.host == "" {
 				logf("form accepted; no transfer target configured")
 				return
 			}
+			// The verified timing stays: Transfer is sent right after the
+			// client has spawned (StartGameTimeout above), ReloadWorld=false.
 			if err := conn.WritePacket(&packet.Transfer{
-				Address:     host,
-				Port:        port,
+				Address:     target.host,
+				Port:        target.port,
 				ReloadWorld: false,
 			}); err != nil {
 				logf("send transfer: %v", err)
 				return
 			}
-			logf("form accepted; transferred to %s", net.JoinHostPort(host, strconv.Itoa(int(port))))
+			logf("form accepted; transferred to %s", net.JoinHostPort(target.host, strconv.Itoa(int(target.port))))
 			return
-		case 1:
+		case selected == len(targets):
 			_ = conn.WritePacket(&packet.Disconnect{
 				Reason:                  packet.DisconnectReasonUserLeaveGameAttempted,
 				HideDisconnectionScreen: true,

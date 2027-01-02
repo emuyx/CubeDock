@@ -196,7 +196,11 @@ export default function SchemaForm({
   const common = fields.filter(field => !field.advanced);
   const advanced = fields.filter(field => field.advanced);
   const renderOne = field => {
-    const wide = field.type === 'textarea' || field.type === 'item_ids' || wideFields.includes(field.key);
+    const wide =
+      field.type === 'textarea' ||
+      field.type === 'item_ids' ||
+      field.type === 'targets' ||
+      wideFields.includes(field.key);
     return (
       <Box key={field.key} sx={wide ? { gridColumn: '1 / -1' } : undefined}>
         <SchemaField

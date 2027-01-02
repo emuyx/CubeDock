@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,6 +107,33 @@ func TestProfileFieldsMatchSchema(t *testing.T) {
 			over := append(append([]string{}, accepted...), strconv.Itoa(*field.Max+1))
 			if err := setProfileField(&profile, field.Key, strings.Join(over, ",")); err == nil {
 				t.Errorf("config set %s with more than %d ids was accepted", field.Key, *field.Max)
+			}
+		case "targets":
+			if field.Max == nil {
+				t.Errorf("targets field %s has no schema max", field.Key)
+				continue
+			}
+			entries := make([]map[string]string, 0, *field.Max)
+			for index := 0; index < *field.Max; index++ {
+				entries = append(entries, map[string]string{
+					"name":    "目标" + strconv.Itoa(index+1),
+					"address": "127.0.0.1:" + strconv.Itoa(19200+index),
+				})
+			}
+			raw, err := json.Marshal(entries)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := setProfileField(&profile, field.Key, string(raw)); err != nil {
+				t.Errorf("config set %s with the schema max targets: %v", field.Key, err)
+			}
+			over := append(entries, map[string]string{"name": "多一个", "address": "127.0.0.1:19300"})
+			overRaw, err := json.Marshal(over)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := setProfileField(&profile, field.Key, string(overRaw)); err == nil {
+				t.Errorf("config set %s with more than %d targets was accepted", field.Key, *field.Max)
 			}
 		default: // text, textarea
 			if err := setProfileField(&profile, field.Key, "x"); err != nil {

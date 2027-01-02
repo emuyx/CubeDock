@@ -186,6 +186,8 @@ func profileFieldSchemas() []FieldSchema {
 		{Key: "limbo_form_content", Label: "提示页面内容", Group: "limbo", Type: "textarea", MaxLength: 2000,
 			Default: "点击下方按钮进入服务器。"},
 		{Key: "limbo_form_button", Label: "按钮文字", Group: "limbo", Type: "text", MaxLength: 64, Default: "进入服务器"},
+		{Key: "transfer_targets", Label: "转服目标菜单", Group: "limbo", Type: "targets", Max: intPtr(MaxTransferTargets),
+			Help: "最多 8 个。关闭「自动转服」后提示页面为每个目标显示一个按钮并转服到对应地址；留空时使用上面的「服务器地址」；开启「自动转服」时直接转服到「服务器地址」，菜单被忽略"},
 		// Advanced
 		{Key: "ready_broadcast_seconds", Label: "就绪广播间隔（秒）", Group: "connection", Type: "number",
 			Default: 0, Min: readyMin, Max: readyMax, Advanced: true,

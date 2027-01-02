@@ -164,6 +164,17 @@ func normalizeItemIDs(ids ItemIDs) (ItemIDs, bool) {
 	return out, true
 }
 
+// TransferTarget is one selectable destination in the transfer-mode limbo
+// menu (S3). Address is host:port; Note is optional display text.
+type TransferTarget struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	Note    string `json:"note,omitempty"`
+}
+
+// MaxTransferTargets bounds the limbo transfer menu entries.
+const MaxTransferTargets = 8
+
 // Profile is one named set of upstream, limbo and room settings.
 type Profile struct {
 	ID             string `json:"id"`
@@ -188,11 +199,18 @@ type Profile struct {
 	// AutoTransfer skips the limbo form and sends the Transfer packet right
 	// after the client has spawned. Nil keeps the default (true: no form);
 	// set false to show the legacy clickable form.
-	AutoTransfer    *bool    `json:"auto_transfer,omitempty"`
-	RoomName        string   `json:"room_name"`
-	RoomGameVersion string   `json:"room_game_version"`
-	RoomPassword    string   `json:"room_password"`
-	RoomTags        RoomTags `json:"room_tags,omitempty"`
+	AutoTransfer *bool `json:"auto_transfer,omitempty"`
+	// TransferTargets turns the transfer-mode limbo form into a selection
+	// menu (S3): two or more targets give every target a button (disconnect
+	// stays last); empty keeps the single-button form transferring to
+	// Upstream, and a single target keeps that form but transfers to that
+	// target. AutoTransfer=true still transfers to Upstream directly and
+	// ignores the menu.
+	TransferTargets []TransferTarget `json:"transfer_targets,omitempty"`
+	RoomName        string           `json:"room_name"`
+	RoomGameVersion string           `json:"room_game_version"`
+	RoomPassword    string           `json:"room_password"`
+	RoomTags        RoomTags         `json:"room_tags,omitempty"`
 	// ItemIDs is the room's component list. It is written to
 	// TanCreateRoomRequest.ItemIDs when the room is created so the lobby card
 	// shows the components. Clients may download them, but NetEase does not
@@ -461,7 +479,65 @@ func (p *Profile) Normalize(index int) bool {
 		p.LimboFormButton = "进入服务器"
 		changed = true
 	}
+	if normalized, adjusted := normalizeTransferTargets(p.TransferTargets); adjusted {
+		p.TransferTargets = normalized
+		changed = true
+	}
 	return changed
+}
+
+// normalizeTransferTargets trims each target and caps the list at
+// MaxTransferTargets. Invalid entries are left for Validate to reject.
+func normalizeTransferTargets(targets []TransferTarget) ([]TransferTarget, bool) {
+	if len(targets) == 0 {
+		return nil, false
+	}
+	changed := false
+	out := make([]TransferTarget, 0, len(targets))
+	for _, target := range targets {
+		name := strings.TrimSpace(target.Name)
+		address := strings.TrimSpace(target.Address)
+		note := strings.TrimSpace(target.Note)
+		if name != target.Name || address != target.Address || note != target.Note {
+			changed = true
+		}
+		out = append(out, TransferTarget{Name: name, Address: address, Note: note})
+	}
+	if len(out) > MaxTransferTargets {
+		out = out[:MaxTransferTargets]
+		changed = true
+	}
+	return out, changed
+}
+
+// ValidateTransferTargets checks the transfer-mode limbo menu targets (S3):
+// at most MaxTransferTargets entries, each with a short name and a valid
+// host:port address. Shared by Profile.Validate and the CLI config set path.
+func ValidateTransferTargets(targets []TransferTarget) error {
+	if len(targets) > MaxTransferTargets {
+		return fmt.Errorf("转服菜单目标最多 %d 个", MaxTransferTargets)
+	}
+	for _, target := range targets {
+		name := strings.TrimSpace(target.Name)
+		if name == "" {
+			return fmt.Errorf("转服菜单目标名称不能为空")
+		}
+		if len([]rune(name)) > 24 {
+			return fmt.Errorf("转服菜单目标名称最多 24 个字符")
+		}
+		if len([]rune(target.Note)) > 64 {
+			return fmt.Errorf("转服菜单目标备注最多 64 个字符")
+		}
+		host, portText, err := net.SplitHostPort(strings.TrimSpace(target.Address))
+		if err != nil || strings.TrimSpace(host) == "" {
+			return fmt.Errorf("转服菜单目标地址格式应为 IP:端口")
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil || port < 1 || port > 65535 {
+			return fmt.Errorf("转服菜单目标端口无效")
+		}
+	}
+	return nil
 }
 
 // Normalize fills installation-wide defaults and normalizes every profile.
@@ -623,6 +699,9 @@ func (p Profile) Validate() error {
 	}
 	if len([]rune(p.LimboFormButton)) > 64 {
 		return fmt.Errorf("转服按钮文字最多 64 字")
+	}
+	if err := ValidateTransferTargets(p.TransferTargets); err != nil {
+		return err
 	}
 	version := strings.Split(p.RoomGameVersion, ".")
 	if len(version) != 4 {
