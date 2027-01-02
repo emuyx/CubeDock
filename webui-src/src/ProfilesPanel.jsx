@@ -370,15 +370,16 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
           display: 'grid',
           gap: mobile ? 1.5 : splitTablet ? 2 : { xs: 2, lg: 3 },
           gridTemplateColumns: mobile
-            ? '1fr'
+            ? 'minmax(0, 1fr)'
             : splitTablet
               ? '220px minmax(0, 1fr)'
-              : { xs: '1fr', lg: '260px minmax(0, 1fr)' },
+              : { xs: 'minmax(0, 1fr)', lg: '260px minmax(0, 1fr)' },
         }}
       >
         <Box
           sx={{
             display: mobile && mobileEditing ? 'none' : 'block',
+            minWidth: 0,
             alignSelf: 'start',
             pr: splitTablet ? 2 : { lg: 2 },
             borderRight: splitTablet ? 1 : { lg: 1 },

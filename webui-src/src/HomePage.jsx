@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Alert, Box, Button, Card, CardContent, IconButton, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { ContentCopy, PlayArrow, QrCode2, RestartAlt, Stop } from './ui/index.js';
+import { PlayArrow, QrCode2, RestartAlt, Stop } from './ui/index.js';
 import { api, restartRoom, startRoom, stopRoom } from './api.js';
 import { copyText, errorStageLabel, phaseLabel } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
@@ -229,24 +229,17 @@ function HomePage({ onOpenSetup, onOpenAccount, onOpenLogs }) {
                   </Stack>
 
                   {roomId ? (
-                    <Stack direction="row" spacing={0.4} alignItems="center" sx={{ mt: 1.2 }}>
-                      <Typography
-                        fontFamily="var(--cd-mono)"
-                        fontWeight={800}
-                        sx={{
-                          fontSize: { xs: 22, sm: 24 },
-                          letterSpacing: '0.02em',
-                          flexGrow: 1,
-                          minWidth: 0,
-                          wordBreak: 'break-all',
-                        }}
-                      >
-                        {roomId}
-                      </Typography>
-                      <Tooltip title="复制房间号">
-                        <IconButton size="small" aria-label="复制房间号" onClick={() => copyRoom(roomId)}>
-                          <ContentCopy sx={{ fontSize: 18 }} />
-                        </IconButton>
+                    <Stack direction="row" spacing={0.6} alignItems="center" sx={{ mt: 1.2 }}>
+                      {/* The big room number is the tap/click-to-copy control. */}
+                      <Tooltip title="点按复制房间号" sx={{ flexGrow: 1, minWidth: 0 }}>
+                        <button
+                          type="button"
+                          className="cd-room-id-copy"
+                          aria-label="复制房间号"
+                          onClick={() => copyRoom(roomId)}
+                        >
+                          {roomId}
+                        </button>
                       </Tooltip>
                       <Tooltip title="分享房间二维码">
                         <span>
