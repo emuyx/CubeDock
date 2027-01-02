@@ -1,7 +1,9 @@
 package config
 
 import (
+	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -44,6 +46,16 @@ func TestProfileSchemaMatchesProfileStruct(t *testing.T) {
 		if field.Type == "select" && len(field.Options) == 0 {
 			t.Errorf("select field %q has no options", field.Key)
 		}
+		if field.Numeric {
+			if field.Type != "select" {
+				t.Errorf("field %q is numeric but not a select", field.Key)
+			}
+			for _, option := range field.Options {
+				if _, err := strconv.Atoi(option.Value); err != nil {
+					t.Errorf("numeric select %q option %q is not an integer", field.Key, option.Value)
+				}
+			}
+		}
 		if field.Type == "number" && (field.Min == nil || field.Max == nil) {
 			t.Errorf("number field %q lacks bounds", field.Key)
 		}
@@ -66,6 +78,100 @@ func TestProfileSchemaMatchesProfileStruct(t *testing.T) {
 		for key := range template.Values {
 			if !seen[key] {
 				t.Errorf("template %q sets unknown field %q", template.Key, key)
+			}
+		}
+	}
+}
+
+// validSchemaTestProfile is a fully valid profile used as the baseline for the
+// schema cross-checks below.
+func validSchemaTestProfile() Profile {
+	return Profile{
+		ID:              "default",
+		Name:            "默认配置",
+		ConnectionMode:  ConnectionProxy,
+		Upstream:        "127.0.0.1:19132",
+		LimboUpstream:   "127.0.0.1:19133",
+		RoomName:        "来和我一起玩吧！",
+		RoomGameVersion: "1.21.130.0",
+		LobbyProtocolID: 43,
+		MaxPlayers:      10,
+		RetrySeconds:    10,
+	}
+}
+
+// applyProfileField writes one raw JSON value into the baseline profile and
+// runs Profile.Validate, so schema bounds are checked against the real
+// validator without hand-listing the Go field mapping.
+func applyProfileField(t *testing.T, base Profile, key string, value any) error {
+	t.Helper()
+	raw, err := json.Marshal(base)
+	if err != nil {
+		t.Fatalf("marshal baseline: %v", err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("unmarshal baseline: %v", err)
+	}
+	fields[key] = value
+	raw, err = json.Marshal(fields)
+	if err != nil {
+		t.Fatalf("marshal %s: %v", key, err)
+	}
+	var profile Profile
+	if err := json.Unmarshal(raw, &profile); err != nil {
+		return err // values outside the Go type range are rejected as well
+	}
+	return profile.Validate()
+}
+
+// TestProfileSchemaBoundsMatchValidate keeps the schema bounds (used by the
+// console and the CLI) aligned with Profile.Validate (E5): every number field
+// accepts its schema min/max and rejects min-1/max+1.
+func TestProfileSchemaBoundsMatchValidate(t *testing.T) {
+	base := validSchemaTestProfile()
+	if err := base.Validate(); err != nil {
+		t.Fatalf("baseline profile must be valid: %v", err)
+	}
+	for _, field := range ProfileSchema().Fields {
+		if field.Type != "number" || field.Min == nil || field.Max == nil {
+			continue
+		}
+		minimum, maximum := *field.Min, *field.Max
+		for _, value := range []int{minimum, maximum} {
+			if err := applyProfileField(t, base, field.Key, value); err != nil {
+				t.Errorf("%s=%d (schema bound) rejected by Validate: %v", field.Key, value, err)
+			}
+		}
+		for _, value := range []int{minimum - 1, maximum + 1} {
+			if err := applyProfileField(t, base, field.Key, value); err == nil {
+				t.Errorf("%s=%d outside schema bounds %d–%d was accepted", field.Key, value, minimum, maximum)
+			}
+		}
+	}
+}
+
+// TestProfileSchemaSelectOptionsMatchValidate checks that every select option
+// is accepted by Profile.Validate and that numeric selects really store
+// numbers (a string value would fail to decode into the numeric Go field).
+func TestProfileSchemaSelectOptionsMatchValidate(t *testing.T) {
+	base := validSchemaTestProfile()
+	for _, field := range ProfileSchema().Fields {
+		if field.Type != "select" {
+			continue
+		}
+		for _, option := range field.Options {
+			value := any(option.Value)
+			if field.Numeric {
+				number, err := strconv.Atoi(option.Value)
+				if err != nil {
+					t.Errorf("%s: numeric option %q is not an integer", field.Key, option.Value)
+					continue
+				}
+				value = number
+			}
+			if err := applyProfileField(t, base, field.Key, value); err != nil {
+				t.Errorf("%s=%v (schema option %q) rejected by Validate: %v", field.Key, value, option.Value, err)
 			}
 		}
 	}

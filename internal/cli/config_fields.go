@@ -96,6 +96,8 @@ func getProfileField(profile config.Profile, field string) (string, error) {
 		return strconv.Itoa(int(profile.EffectivePrivacy())), nil
 	case "allow_pc":
 		return strconv.FormatBool(profile.EffectiveAllowPC()), nil
+	case "disallow_pc":
+		return strconv.FormatBool(profile.DisallowPC), nil
 	case "auto_accept_friends":
 		return strconv.FormatBool(profile.AutoAcceptFriends), nil
 	case "allow_pvp":
@@ -297,6 +299,12 @@ func setProfileField(profile *config.Profile, field, value string) error {
 			return fmt.Errorf("allow_pc: %w", err)
 		}
 		profile.DisallowPC = !parsed
+	case "disallow_pc":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("disallow_pc: %w", err)
+		}
+		profile.DisallowPC = parsed
 	case "auto_accept_friends":
 		parsed, err := parseConfigBool(value)
 		if err != nil {

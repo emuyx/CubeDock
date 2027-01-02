@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   CircularProgress,
   Divider,
   FormControlLabel,
@@ -15,7 +14,6 @@ import {
   List,
   ListItemButton,
   ListItemText,
-  MenuItem,
   Slider,
   Switch,
   Tab,
@@ -29,7 +27,6 @@ import {
 } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import NumericField from './NumericField.jsx';
 import RoomComponentsField from './RoomComponentsField.jsx';
 import {
   Add,
@@ -47,14 +44,13 @@ import {
   UploadFile,
 } from './ui/index.js';
 import { checkPacks, getPacks, refreshPacks } from './api.js';
-import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
-import { loadProfileSchema, validateProfile } from './profileSchema.js';
+import { loadProfileSchema, validateProfileFields } from './profileSchema.js';
 import SchemaForm from './SchemaForm.jsx';
 import { jsonEqual, useServerStatus } from './serverStore.js';
-import HelpTip, { FieldHint } from './HelpTip.jsx';
-import { BUILT_IN_ROOM_NAME, MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';
+import { FieldHint } from './HelpTip.jsx';
+import { BUILT_IN_ROOM_NAME, ROOM_NAME_SUGGESTIONS, randomRoomName } from './roomPresets.js';
 
 function formatBytes(size) {
   if (!size) return '0 B';
@@ -76,6 +72,15 @@ function selectProfilesView(status) {
   if (!status) return null;
   return { accounts: status.accounts || [], rooms: status.rooms || [], profiles: status.config?.profiles || [] };
 }
+
+// Tab groups shown before the server schema arrives; the schema's own groups
+// (same keys and labels) take over once loaded.
+const DEFAULT_GROUPS = [
+  { key: 'connection', label: '连接' },
+  { key: 'room', label: '房间' },
+  { key: 'packs', label: '资源包' },
+  { key: 'limbo', label: '提示页面' },
+];
 
 function ProfilesPanel({ active, onOpenComponentCenter }) {
   const appMode = isAppMode();
@@ -113,21 +118,27 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
   const [packCheck, setPackCheck] = useState(null);
   const [packChecking, setPackChecking] = useState(false);
   const [profileSchema, setProfileSchema] = useState(null);
+  const [schemaError, setSchemaError] = useState('');
+  const [schemaAttempt, setSchemaAttempt] = useState(0);
+  const [fieldErrors, setFieldErrors] = useState({});
 
   // The server owns the field schema (labels, bounds, defaults, templates).
   useEffect(() => {
     let active = true;
+    setSchemaError('');
     loadProfileSchema()
       .then(result => {
         if (active) setProfileSchema(result);
       })
       .catch(() => {
-        // The editor still works without the schema; the server validates saves.
+        // Without the schema the schema-driven tabs cannot render their
+        // fields; the user can retry (the server still validates saves).
+        if (active) setSchemaError('字段定义加载失败');
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [schemaAttempt]);
 
   useEffect(() => {
     if (!profiles.length) return;
@@ -140,15 +151,20 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
     if (!active) setMobileEditing(false);
   }, [active]);
 
-  const openProfile = id => {
-    setSelectedId(id);
-    setTab(0);
-    setMobileEditing(true);
-  };
-
   const profile = profiles.find(item => item.id === selectedId) || profiles[0] || null;
   const profileId = profile?.id || '';
   const transfer = profile?.connection_mode === 'transfer';
+  // The tab order follows the server schema groups (falling back to the known
+  // groups before the schema arrives).
+  const groups = profileSchema?.groups?.length ? profileSchema.groups : DEFAULT_GROUPS;
+  const groupTab = key => {
+    const index = groups.findIndex(group => group.key === key);
+    return index < 0 ? 0 : index;
+  };
+  const connectionTab = groupTab('connection');
+  const roomTab = groupTab('room');
+  const packsTab = groupTab('packs');
+  const limboTab = groupTab('limbo');
   const fallbackProfile = serverProfiles[0]?.id || 'default';
   const assignedCount = id => accounts.filter(account => (account.profile_id || fallbackProfile) === id).length;
   const selectedAccounts = profile ? assignedCount(profile.id) : 0;
@@ -162,11 +178,35 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
     });
   const profileBusy = profile ? profileRunning(profile.id) : false;
 
+  useEffect(() => {
+    setFieldErrors({});
+  }, [profileId]);
+
+  const openProfile = id => {
+    setSelectedId(id);
+    setTab(groupTab('connection'));
+    setMobileEditing(true);
+  };
+
+  // updateField writes one draft field and clears its inline validation error
+  // so the message disappears as soon as the user edits the field.
+  const updateField = (key, value) => {
+    if (!profile) return;
+    updateProfile(profile.id, key, value);
+    setFieldErrors(current => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
   const applyTemplate = template => {
     if (!profile) return;
     for (const [key, value] of Object.entries(template.values || {})) {
       updateProfile(profile.id, key, value);
     }
+    setFieldErrors({});
     notify(`已套用模板「${template.label}」，可继续微调后保存`, 'success');
   };
 
@@ -199,17 +239,240 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
     );
   };
 
+  // --- room tab custom fields (everything else comes from SchemaForm) ------
+
+  const renderRoomName = (field, { disabled, error }) => (
+    <Stack direction="row" spacing={0.5} alignItems="flex-start">
+      <Autocomplete
+        freeSolo
+        options={ROOM_NAME_SUGGESTIONS}
+        value={profile.room_name || ''}
+        inputValue={profile.room_name || ''}
+        onInputChange={(_, value) => updateField('room_name', value)}
+        disabled={disabled}
+        noOptionsText="没有匹配的内置名称，可直接输入"
+        sx={{ flexGrow: 1, minWidth: 0 }}
+        renderInput={params => (
+          <TextField
+            {...params}
+            label={field.label}
+            required
+            fullWidth
+            error={!!error}
+            slotProps={{
+              ...params.slotProps,
+              htmlInput: { ...params.slotProps?.htmlInput, maxLength: field.max_length || 40 },
+            }}
+            helperText={error || <FieldHint help={field.help}>从下拉栏选择，或直接输入</FieldHint>}
+          />
+        )}
+      />
+      <Tooltip title="随机内置房间名">
+        <span>
+          <IconButton
+            size="small"
+            aria-label="随机内置房间名"
+            disabled={disabled}
+            onClick={() => updateField('room_name', randomRoomName())}
+            sx={{ mt: 1 }}
+          >
+            <Casino fontSize="small" />
+          </IconButton>
+        </span>
+      </Tooltip>
+      <Tooltip title="复位为内置房间名（自定义名称可能需要 VIP）">
+        <span>
+          <IconButton
+            size="small"
+            aria-label="复位为内置房间名"
+            disabled={disabled || profile.room_name === BUILT_IN_ROOM_NAME}
+            onClick={() => updateField('room_name', BUILT_IN_ROOM_NAME)}
+            sx={{ mt: 1 }}
+          >
+            <RestartAlt fontSize="small" />
+          </IconButton>
+        </span>
+      </Tooltip>
+    </Stack>
+  );
+
+  const renderRoomPassword = (field, { disabled, error }) => (
+    <TextField
+      label={field.label}
+      type="password"
+      value={profile.room_password || ''}
+      onChange={event => updateField('room_password', event.target.value.replace(/\D/g, '').slice(0, 6))}
+      disabled={disabled}
+      fullWidth
+      autoComplete="off"
+      error={!!error}
+      slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6, pattern: '[0-9]*' } }}
+      helperText={error || <FieldHint help={field.help}>6 位数字</FieldHint>}
+    />
+  );
+
+  const renderPrivacyField = (field, { disabled, error }) => {
+    const value = String(profile.privacy ?? (profile.friends_only ? 1 : 0));
+    return (
+      <Box>
+        <Typography variant="subtitle2" sx={{ mb: 0.8 }}>
+          {field.label}
+        </Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          aria-label={field.label}
+          value={value}
+          onChange={(_, next) => {
+            if (next !== null) {
+              updateField('privacy', Number(next));
+              updateField('friends_only', next !== '0');
+            }
+          }}
+          disabled={disabled}
+        >
+          {(field.options || []).map(option => (
+            <ToggleButton key={option.value} value={option.value}>
+              {option.label}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+          {field.help}
+        </Typography>
+        {error && (
+          <Typography variant="caption" color="error" display="block" sx={{ mt: 0.4 }}>
+            {error}
+          </Typography>
+        )}
+      </Box>
+    );
+  };
+
+  // disallow_pc is stored inverted on purpose: the switch reads「允许电脑版玩家
+  // 进入」and writes the opposite into disallow_pc.
+  const renderAllowPC = (field, { disabled }) => (
+    <Box>
+      <FormControlLabel
+        control={
+          <Switch
+            checked={!profile.disallow_pc}
+            onChange={event => updateField('disallow_pc', !event.target.checked)}
+            disabled={disabled}
+          />
+        }
+        label="允许电脑版玩家进入（创建时生效）"
+      />
+      <Typography variant="caption" color="text.secondary" display="block">
+        {field.help}
+      </Typography>
+    </Box>
+  );
+
+  const renderRoomSlider = (field, { disabled, error }) => {
+    const raw = profile[field.key];
+    const current = typeof raw === 'number' ? raw : (field.default ?? field.min ?? 0);
+    // The lobby UI only shows 0–50 for the level slider; larger stored values
+    // are clamped for display and flagged below.
+    const rangeMax = field.key === 'min_level' ? 50 : field.max;
+    const value = Math.min(Math.max(current, field.min ?? 0), rangeMax);
+    return (
+      <Box>
+        <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+          <Typography variant="subtitle2">{field.label}</Typography>
+          <Typography variant="caption" color="text.secondary">
+            {field.key === 'max_players' ? `${current} 人` : current}
+          </Typography>
+        </Stack>
+        <Slider
+          aria-label={field.label}
+          min={field.min}
+          max={rangeMax}
+          step={1}
+          value={value}
+          onChange={(_, next) => updateField(field.key, next)}
+          disabled={disabled}
+          valueLabelDisplay="auto"
+          marks={[
+            { value: field.min, label: String(field.min) },
+            { value: rangeMax, label: String(rangeMax) },
+          ]}
+        />
+        <Typography variant="caption" color="text.secondary" display="block">
+          {field.help}
+        </Typography>
+        {current > rangeMax && (
+          <Alert severity="warning" sx={{ mt: 1 }}>
+            当前值为 {current}，超出大厅滑块范围；拖动滑块会改为 {field.min}–{rangeMax}。
+          </Alert>
+        )}
+        {error && (
+          <Typography variant="caption" color="error" display="block" sx={{ mt: 0.4 }}>
+            {error}
+          </Typography>
+        )}
+      </Box>
+    );
+  };
+
+  const renderItemIds = (field, { disabled }) => (
+    <Box>
+      <Typography variant="subtitle2" color="text.secondary">
+        {field.label}
+      </Typography>
+      <Box sx={{ mt: 1.2 }}>
+        <RoomComponentsField
+          profile={profile}
+          accounts={accounts}
+          disabled={disabled}
+          onChange={ids => updateField('item_ids', ids)}
+          onOpenComponentCenter={onOpenComponentCenter}
+        />
+      </Box>
+    </Box>
+  );
+
+  const renderRoomField = (field, state) => {
+    switch (field.key) {
+      case 'room_name':
+        return renderRoomName(field, state);
+      case 'room_password':
+        return renderRoomPassword(field, state);
+      case 'privacy':
+        return renderPrivacyField(field, state);
+      case 'disallow_pc':
+        return renderAllowPC(field, state);
+      case 'max_players':
+      case 'min_level':
+        return renderRoomSlider(field, state);
+      case 'item_ids':
+        return renderItemIds(field, state);
+      default:
+        return undefined;
+    }
+  };
+
   // Validate the draft against the server-provided field schema before saving
-  // so problems show right away instead of coming back from the API.
+  // so problems show right away: inline next to the field (switching to its
+  // tab if needed) and as a toast.
   const submit = event => {
     event?.preventDefault();
     if (profileSchema && profile) {
-      const errors = validateProfile(profile, profileSchema);
+      const errors = validateProfileFields(profile, profileSchema);
       if (errors.length) {
-        notify(errors[0], 'error');
+        const next = {};
+        for (const item of errors) {
+          if (!next[item.key]) next[item.key] = item.message;
+        }
+        setFieldErrors(next);
+        const firstField = profileSchema.fields.find(field => field.key === errors[0].key);
+        const target = firstField ? groups.findIndex(group => group.key === firstField.group) : -1;
+        if (target >= 0 && target !== tab) setTab(target);
+        notify(errors[0].message, 'error');
         return;
       }
     }
+    setFieldErrors({});
     return save(event);
   };
 
@@ -288,16 +551,16 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
   };
 
   useEffect(() => {
-    if (active && tab === 2 && profile && transfer && !dirty) {
+    if (active && tab === packsTab && profile && transfer && !dirty) {
       loadPacks();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, tab, profileId, transfer, dirty]);
+  }, [active, tab, profileId, transfer, dirty, packsTab]);
 
   const add = () => {
     const next = addProfile();
     if (next) setSelectedId(next.id);
-    setTab(0);
+    setTab(groupTab('connection'));
     if (mobile) setMobileEditing(true);
   };
 
@@ -328,23 +591,6 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
 
   const [limboHost, limboPort] = splitLimbo(profile?.limbo_upstream);
   const updateLimbo = (host, port) => profile && updateProfile(profile.id, 'limbo_upstream', `${host}:${port}`);
-  const roomTags = roomTagValues(profile?.room_tags);
-  const toggleTag = tag => {
-    if (!profile) return;
-    if (roomTags.includes(tag)) {
-      updateProfile(
-        profile.id,
-        'room_tags',
-        roomTags.filter(value => value !== tag),
-      );
-      return;
-    }
-    if (roomTags.length >= MAX_ROOM_TAGS) {
-      notify(`大厅标签最多选择 ${MAX_ROOM_TAGS} 个`, 'warning');
-      return;
-    }
-    updateProfile(profile.id, 'room_tags', [...roomTags, tag]);
-  };
 
   return (
     <Stack spacing={2.4}>
@@ -488,7 +734,7 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                     return;
                   }
                   setSelectedId(item.id);
-                  setTab(0);
+                  setTab(groupTab('connection'));
                 }}
                 sx={
                   mobile
@@ -588,6 +834,19 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                   </Stack>
                 )}
 
+                {schemaError && (
+                  <Alert
+                    severity="warning"
+                    action={
+                      <Button color="inherit" size="small" onClick={() => setSchemaAttempt(attempt => attempt + 1)}>
+                        重试
+                      </Button>
+                    }
+                  >
+                    {schemaError}：字段暂时无法编辑，保存仍由服务端校验。
+                  </Alert>
+                )}
+
                 <Tabs
                   id="profile-tabs"
                   value={tab}
@@ -595,91 +854,27 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                   variant="scrollable"
                   allowScrollButtonsMobile
                 >
-                  <Tab label="连接" />
-                  <Tab label="房间" />
-                  <Tab label="资源包" />
-                  <Tab label="提示页面" />
+                  {groups.map(group => (
+                    <Tab key={group.key} label={group.label} />
+                  ))}
                 </Tabs>
 
-                {tab === 0 && (
-                  <TabPanel owner="profile-tabs" index={0}>
-                    <Stack spacing={2.2}>
-                      <Box sx={grid}>
-                        <TextField
-                          label="方案名称"
-                          value={profile.name || ''}
-                          onChange={event => updateProfile(profile.id, 'name', event.target.value)}
-                          disabled={profileBusy}
-                          required
-                          fullWidth
-                          slotProps={{ htmlInput: { maxLength: 64 } }}
-                          helperText="用于在账号和仪表盘中识别"
-                        />
-                        <TextField
-                          select
-                          label="连接方式"
-                          value={profile.connection_mode || 'proxy'}
-                          onChange={event => updateProfile(profile.id, 'connection_mode', event.target.value)}
-                          disabled={profileBusy}
-                          fullWidth
-                          helperText={
-                            <FieldHint help="两种方式都要求服务器支持网易协议。CubeDock 不会把网易协议转换成标准 Bedrock。">
-                              每个方案可以独立选择
-                            </FieldHint>
-                          }
-                        >
-                          <MenuItem value="proxy">代理模式（推荐）</MenuItem>
-                          <MenuItem value="transfer">转服模式（先进中转房间）</MenuItem>
-                        </TextField>
-                      </Box>
-                      <TextField
-                        label="服务器地址"
-                        value={profile.upstream || ''}
-                        onChange={event => updateProfile(profile.id, 'upstream', event.target.value)}
-                        disabled={profileBusy}
-                        required
-                        fullWidth
-                        helperText={
-                          <FieldHint help="服务器必须支持网易协议（RakNet v8）。标准 Bedrock 服务器不能直接用。">
-                            IP:端口，例如 127.0.0.1:19132
-                          </FieldHint>
-                        }
-                      />
-                      {!transfer && (
-                        <Box>
-                          <FormControlLabel
-                            control={
-                              <Switch
-                                checked={!!profile.proxy_protocol_v2}
-                                onChange={event => updateProfile(profile.id, 'proxy_protocol_v2', event.target.checked)}
-                                disabled={profileBusy}
-                              />
-                            }
-                            label="向上游发送 PROXY Protocol v2（玩家真实 IP）"
-                          />
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            上游必须支持 PPv2，并把 CubeDock 的出口 IP 加入白名单，否则连接会超时。 玩家经 TURN
-                            中继加入时无法确定真实 IP，该连接会明确失败。
-                          </Typography>
-                        </Box>
-                      )}
-                      <NumericField
-                        label="房间协议版本"
-                        value={profile.lobby_protocol_id ?? 43}
-                        onValueChange={value => updateProfile(profile.id, 'lobby_protocol_id', value)}
-                        disabled={profileBusy}
-                        sx={{ maxWidth: 260 }}
-                        slotProps={{ htmlInput: { min: 1, max: 255 } }}
-                        helperText={
-                          <FieldHint help="默认 43。只有确认客户端或服务器版本变化时才需要改。">默认 43</FieldHint>
-                        }
-                      />
-                    </Stack>
+                {tab === connectionTab && (
+                  <TabPanel owner="profile-tabs" index={connectionTab}>
+                    <SchemaForm
+                      schema={profileSchema}
+                      group="connection"
+                      value={profile}
+                      onChange={updateField}
+                      disabled={profileBusy}
+                      errors={fieldErrors}
+                      filterField={field => !(field.key === 'proxy_protocol_v2' && transfer)}
+                    />
                   </TabPanel>
                 )}
 
-                {tab === 1 && (
-                  <TabPanel owner="profile-tabs" index={1}>
+                {tab === roomTab && (
+                  <TabPanel owner="profile-tabs" index={roomTab}>
                     <Stack spacing={2.4}>
                       <Box>
                         <Typography variant="subtitle1" fontWeight={800}>
@@ -689,384 +884,31 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                           这里只影响网易联机大厅里显示和可加入的房间属性；后端服务器/存档自己的规则不由 CubeDock 控制。
                         </Typography>
                       </Box>
-
-                      <Box sx={grid}>
-                        <Stack direction="row" spacing={0.5} alignItems="flex-start">
-                          <Autocomplete
-                            freeSolo
-                            options={ROOM_NAME_SUGGESTIONS}
-                            value={profile.room_name || ''}
-                            inputValue={profile.room_name || ''}
-                            onInputChange={(_, value) => updateProfile(profile.id, 'room_name', value)}
-                            disabled={profileBusy}
-                            noOptionsText="没有匹配的内置名称，可直接输入"
-                            sx={{ flexGrow: 1, minWidth: 0 }}
-                            renderInput={params => (
-                              <TextField
-                                {...params}
-                                label="房间名称"
-                                required
-                                fullWidth
-                                slotProps={{
-                                  ...params.slotProps,
-                                  htmlInput: { ...params.slotProps?.htmlInput, maxLength: 40 },
-                                }}
-                                helperText={
-                                  <FieldHint help="普通账号只能选择内置名称；方块俱乐部/VIP 账号可自定义，自定义名称可能被网易拒绝。">
-                                    从下拉栏选择，或直接输入
-                                  </FieldHint>
-                                }
-                              />
-                            )}
-                          />
-                          <Tooltip title="随机内置房间名">
-                            <span>
-                              <IconButton
-                                size="small"
-                                aria-label="随机内置房间名"
-                                disabled={profileBusy}
-                                onClick={() => updateProfile(profile.id, 'room_name', randomRoomName())}
-                                sx={{ mt: 1 }}
-                              >
-                                <Casino fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                          <Tooltip title="复位为内置房间名（自定义名称可能需要 VIP）">
-                            <span>
-                              <IconButton
-                                size="small"
-                                aria-label="复位为内置房间名"
-                                disabled={profileBusy || profile.room_name === BUILT_IN_ROOM_NAME}
-                                onClick={() => updateProfile(profile.id, 'room_name', BUILT_IN_ROOM_NAME)}
-                                sx={{ mt: 1 }}
-                              >
-                                <RestartAlt fontSize="small" />
-                              </IconButton>
-                            </span>
-                          </Tooltip>
-                        </Stack>
-                        <TextField
-                          label="房间密码（可选）"
-                          type="password"
-                          value={profile.room_password || ''}
-                          onChange={event =>
-                            updateProfile(
-                              profile.id,
-                              'room_password',
-                              event.target.value.replace(/\D/g, '').slice(0, 6),
-                            )
-                          }
-                          disabled={profileBusy}
-                          fullWidth
-                          autoComplete="off"
-                          slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 6, pattern: '[0-9]*' } }}
-                          helperText={
-                            <FieldHint help="网易客户端使用 6 位数字密码；留空表示无密码。">6 位数字</FieldHint>
-                          }
-                        />
-                      </Box>
-
-                      <Box>
-                        <Typography variant="subtitle2" sx={{ mb: 0.8 }}>
-                          公开性
-                        </Typography>
-                        <ToggleButtonGroup
-                          exclusive
-                          size="small"
-                          value={String(profile.privacy ?? (profile.friends_only ? 1 : 0))}
-                          onChange={(_, value) => {
-                            if (value !== null) {
-                              updateProfile(profile.id, 'privacy', Number(value));
-                              updateProfile(profile.id, 'friends_only', value !== '0');
-                            }
-                          }}
-                          disabled={profileBusy}
-                        >
-                          <ToggleButton value="0">所有人</ToggleButton>
-                          <ToggleButton value="1">好友可见</ToggleButton>
-                          <ToggleButton value="2">仅受邀</ToggleButton>
-                        </ToggleButtonGroup>
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                          仅受邀房间需要邀请好友；邀请时会自动加入白名单。
-                        </Typography>
-                        <FormControlLabel
-                          sx={{ mt: 0.8 }}
-                          control={
-                            <Switch
-                              checked={!profile.disallow_pc}
-                              onChange={event => updateProfile(profile.id, 'disallow_pc', !event.target.checked)}
-                              disabled={profileBusy}
-                            />
-                          }
-                          label="允许电脑版玩家进入（创建时生效）"
-                        />
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          关闭后会在大厅写入「仅 PE」平台位；创建后可在房间设置里在线修改。
-                        </Typography>
-                      </Box>
-
-                      <Box sx={{ ...grid, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-                        <TextField
-                          select
-                          label="默认成员权限"
-                          value={String(profile.player_auth ?? 1)}
-                          onChange={event => updateProfile(profile.id, 'player_auth', Number(event.target.value))}
-                          disabled={profileBusy}
-                          fullWidth
-                          helperText="写入大厅房间字段；实际权限仍由后端服务器决定"
-                        >
-                          <MenuItem value="0">访客</MenuItem>
-                          <MenuItem value="1">成员（默认）</MenuItem>
-                          <MenuItem value="2">管理员</MenuItem>
-                        </TextField>
-                        <TextField
-                          select
-                          label="游戏模式（大厅标记）"
-                          value={String(profile.game_type ?? 0)}
-                          onChange={event => updateProfile(profile.id, 'game_type', Number(event.target.value))}
-                          disabled={profileBusy}
-                          fullWidth
-                          helperText="创建房间时写入；实际游戏规则由后端服务器决定"
-                        >
-                          <MenuItem value="0">生存</MenuItem>
-                          <MenuItem value="1">创造</MenuItem>
-                          <MenuItem value="2">冒险</MenuItem>
-                        </TextField>
-                      </Box>
-
-                      <Box sx={{ display: 'grid', gap: 2.4, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-                        <Box>
-                          <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                            <Typography variant="subtitle2">房间总人数（含 CubeDock）</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {profile.max_players ?? 10} 人
-                            </Typography>
-                          </Stack>
-                          <Slider
-                            aria-label="房间总人数（含 CubeDock）"
-                            min={2}
-                            max={10}
-                            step={1}
-                            value={profile.max_players ?? 10}
-                            onChange={(_, value) => updateProfile(profile.id, 'max_players', value)}
-                            disabled={profileBusy}
-                            valueLabelDisplay="auto"
-                            marks={[
-                              { value: 2, label: '2' },
-                              { value: 10, label: '10' },
-                            ]}
-                          />
-                          <Typography variant="caption" color="text.secondary">
-                            网易房间最多 10 人，CubeDock 自己占 1 个名额。
-                          </Typography>
-                        </Box>
-                        <Box>
-                          <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                            <Typography variant="subtitle2">准入等级</Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {profile.min_level ?? 0}
-                            </Typography>
-                          </Stack>
-                          <Slider
-                            aria-label="准入等级"
-                            min={0}
-                            max={50}
-                            step={1}
-                            value={Math.min(profile.min_level ?? 0, 50)}
-                            onChange={(_, value) => updateProfile(profile.id, 'min_level', value)}
-                            disabled={profileBusy}
-                            valueLabelDisplay="auto"
-                            marks={[
-                              { value: 0, label: '0' },
-                              { value: 50, label: '50' },
-                            ]}
-                          />
-                          <Typography variant="caption" color="text.secondary">
-                            大厅界面范围 0–50；0 表示不限制。
-                          </Typography>
-                          {(profile.min_level ?? 0) > 50 && (
-                            <Alert severity="warning" sx={{ mt: 1 }}>
-                              当前值为 {profile.min_level}，超出大厅滑块范围；拖动滑块会改为 0–50。
-                            </Alert>
-                          )}
-                        </Box>
-                      </Box>
-
-                      <Box>
-                        <Stack direction="row" justifyContent="space-between" alignItems="baseline">
-                          <Typography variant="subtitle2">大厅标签（最多 {MAX_ROOM_TAGS} 个）</Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {roomTags.length}/{MAX_ROOM_TAGS}
-                          </Typography>
-                        </Stack>
-                        <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap sx={{ mt: 0.8 }}>
-                          {ROOM_TAGS.map((label, tag) => {
-                            const selected = roomTags.includes(tag);
-                            return (
-                              <Chip
-                                key={label}
-                                label={label}
-                                clickable
-                                color={selected ? 'primary' : 'default'}
-                                variant={selected ? 'filled' : 'outlined'}
-                                onClick={() => toggleTag(tag)}
-                                disabled={profileBusy || (!selected && roomTags.length >= MAX_ROOM_TAGS)}
-                              />
-                            );
-                          })}
-                        </Stack>
-                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.8 }}>
-                          用于联机大厅展示；和 PvP、默认权限等后端规则无关。
-                        </Typography>
-                        {roomTags.length > MAX_ROOM_TAGS && (
-                          <Alert severity="warning" sx={{ mt: 1 }}>
-                            该方案保存了 {roomTags.length} 个标签，超过大厅界面上限，请取消多余的标签。
-                          </Alert>
-                        )}
-                      </Box>
-
-                      <Divider />
-
-                      <Box>
-                        <Typography variant="subtitle2">大厅标记</Typography>
-                        <Stack direction="row" spacing={0.2} alignItems="center">
-                          <FormControlLabel
-                            control={
-                              <Switch
-                                checked={!!profile.allow_pvp}
-                                onChange={event => updateProfile(profile.id, 'allow_pvp', event.target.checked)}
-                                disabled={profileBusy}
-                              />
-                            }
-                            label="允许 PvP（大厅标记）"
-                          />
-                          <HelpTip title="只影响网易房间的 PvP 标记；实际 PvP 规则由后端服务器/存档决定。" />
-                        </Stack>
-                        <Typography variant="caption" color="text.secondary" display="block">
-                          PvP、默认权限、游戏模式是写入网易大厅的标记；实际规则仍由后端服务器或存档决定。
-                        </Typography>
-                      </Box>
-
-                      <Box>
-                        <Stack direction="row" spacing={0.2} alignItems="center">
-                          <FormControlLabel
-                            control={
-                              <Switch
-                                checked={!!profile.auto_accept_friends}
-                                onChange={event =>
-                                  updateProfile(profile.id, 'auto_accept_friends', event.target.checked)
-                                }
-                                disabled={profileBusy}
-                              />
-                            }
-                            label="自动同意好友申请"
-                          />
-                          <HelpTip title="开启「好友可见」时会自动跳过，避免陌生人通过好友申请进入房间。" />
-                        </Stack>
-                      </Box>
-
-                      <Divider />
-
-                      <Box>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          房间组件
-                        </Typography>
-                        <Box sx={{ mt: 1.2 }}>
-                          <RoomComponentsField
-                            profile={profile}
-                            accounts={accounts}
-                            disabled={profileBusy}
-                            onChange={ids => updateProfile(profile.id, 'item_ids', ids)}
-                            onOpenComponentCenter={onOpenComponentCenter}
-                          />
-                        </Box>
-                      </Box>
-
-                      <Divider />
-
-                      <Box>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          高级（一般不用改）
-                        </Typography>
-                        <Box sx={{ ...grid, mt: 1.2 }}>
-                          <TextField
-                            label="房间版本"
-                            value={profile.room_game_version || ''}
-                            onChange={event => updateProfile(profile.id, 'room_game_version', event.target.value)}
-                            disabled={profileBusy}
-                            required
-                            fullWidth
-                            helperText={
-                              <FieldHint help="一般保持 1.21.130.0。只有网易更新客户端、确认版本变化后才需要改。">
-                                当前为 1.21.130.0
-                              </FieldHint>
-                            }
-                          />
-                          <NumericField
-                            label="掉线重试间隔（秒）"
-                            value={profile.retry_seconds ?? 10}
-                            onValueChange={value => updateProfile(profile.id, 'retry_seconds', value)}
-                            disabled={profileBusy}
-                            fullWidth
-                            slotProps={{ htmlInput: { min: 5, max: 300 } }}
-                            helperText={<FieldHint help="房间掉线后等待多久重连，默认 10 秒。">5–300 秒</FieldHint>}
-                          />
-                          <TextField
-                            select
-                            label="登录平台字节（实验）"
-                            value={String(profile.lobby_platform ?? 0)}
-                            onChange={event => updateProfile(profile.id, 'lobby_platform', Number(event.target.value))}
-                            disabled={profileBusy}
-                            fullWidth
-                            helperText="官方客户端会在 TanLobby 登录包末尾发送 1(PC)/2(PE)；默认不发送"
-                          >
-                            <MenuItem value="0">不发送（默认）</MenuItem>
-                            <MenuItem value="2">2 · PE（CubeDock）</MenuItem>
-                            <MenuItem value="1">1 · PC</MenuItem>
-                          </TextField>
-                          <NumericField
-                            label="就绪广播间隔（秒）"
-                            value={profile.ready_broadcast_seconds ?? 0}
-                            onValueChange={value => updateProfile(profile.id, 'ready_broadcast_seconds', value)}
-                            disabled={profileBusy}
-                            fullWidth
-                            slotProps={{ htmlInput: { min: 0, max: 300 } }}
-                            helperText={
-                              <FieldHint help="0 表示跟随全局设置（默认 2 秒）；高级用户可按方案覆盖。">
-                                0 跟随全局，1–300 秒
-                              </FieldHint>
-                            }
-                          />
-                          <NumericField
-                            label="定时刷新房间（分钟）"
-                            value={profile.room_refresh_minutes ?? 0}
-                            onValueChange={value => updateProfile(profile.id, 'room_refresh_minutes', value)}
-                            disabled={profileBusy}
-                            fullWidth
-                            slotProps={{ htmlInput: { min: 0, max: 1440 } }}
-                            helperText={
-                              <FieldHint help="0 关闭（默认）；1–1440 分钟。到期会断开所有玩家并生成新的房间号。">
-                                0 关闭，1–1440 分钟
-                              </FieldHint>
-                            }
-                          />
-                        </Box>
-                      </Box>
+                      <SchemaForm
+                        schema={profileSchema}
+                        group="room"
+                        value={profile}
+                        onChange={updateField}
+                        disabled={profileBusy}
+                        errors={fieldErrors}
+                        renderField={renderRoomField}
+                        wideFields={['privacy']}
+                      />
                     </Stack>
                   </TabPanel>
                 )}
 
-                {tab === 2 && (
-                  <TabPanel owner="profile-tabs" index={2}>
+                {tab === packsTab && (
+                  <TabPanel owner="profile-tabs" index={packsTab}>
                     {transfer ? (
                       <Stack spacing={2.2}>
                         <SchemaForm
                           schema={profileSchema}
                           group="packs"
                           value={profile}
-                          onChange={(key, value) => updateProfile(profile.id, key, value)}
+                          onChange={updateField}
                           disabled={profileBusy}
+                          errors={fieldErrors}
                         />
                         <Divider />
                         <Stack
@@ -1187,16 +1029,17 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                   </TabPanel>
                 )}
 
-                {tab === 3 && (
-                  <TabPanel owner="profile-tabs" index={3}>
+                {tab === limboTab && (
+                  <TabPanel owner="profile-tabs" index={limboTab}>
                     {transfer ? (
                       <>
                         <SchemaForm
                           schema={profileSchema}
                           group="limbo"
                           value={profile}
-                          onChange={(key, value) => updateProfile(profile.id, key, value)}
+                          onChange={updateField}
                           disabled={profileBusy}
+                          errors={fieldErrors}
                           renderField={renderLimboField}
                         />
                         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.6 }}>
