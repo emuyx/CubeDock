@@ -23,6 +23,7 @@ import Stack from './Stack.jsx';
 import Typography from './Typography.jsx';
 import ComponentCard from './ComponentCard.jsx';
 import ComponentDetailDialog from './ComponentDetailDialog.jsx';
+import EmptyState from './EmptyState.jsx';
 import {
   claimComponent,
   getAccountComponents,
@@ -560,9 +561,7 @@ export default function ComponentBrowser({
             )}
             {loading && <LinearProgress sx={{ borderRadius: 1 }} />}
             {!loading && results.length === 0 && !exact && (
-              <Typography variant="body2" color="text.secondary">
-                输入关键词、组件 ID 或组件码后搜索。
-              </Typography>
+              <EmptyState dense description="输入关键词、组件 ID 或组件码后搜索。" />
             )}
             {visibleResults.length > 0 && (
               <>
@@ -596,7 +595,7 @@ export default function ComponentBrowser({
             {ownedError && <Alert severity="error">{ownedError}</Alert>}
             {ownedLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
             {!ownedLoading && !ownedError && visibleOwned.length === 0 && (
-              <Alert severity="warning">该筛选下暂无已拥有组件。</Alert>
+              <EmptyState dense description="该筛选下暂无已拥有组件。" />
             )}
             {visibleOwned.length > 0 && (
               <>
@@ -617,9 +616,10 @@ export default function ComponentBrowser({
             {loadedError && <Alert severity="error">{loadedError}</Alert>}
             {loadedLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
             {!loadedLoading && loaded.length === 0 && (
-              <Alert severity="info">
-                还没有方案装载组件：在组件卡片详情里点「加入配置方案」，或到「配置方案 → 房间 → 房间组件」设置。
-              </Alert>
+              <EmptyState
+                dense
+                description="还没有方案装载组件：在组件卡片详情里点「加入配置方案」，或到「配置方案 → 房间 → 房间组件」设置。"
+              />
             )}
             {loaded.length > 0 && (
               <>
@@ -673,9 +673,7 @@ export default function ComponentBrowser({
                 {devCompError && <Alert severity="error">{devCompError}</Alert>}
                 {devCompLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
                 {!devCompLoading && !devCompError && visibleDevComponents.length === 0 && (
-                  <Typography variant="body2" color="text.secondary">
-                    该筛选下暂无组件。
-                  </Typography>
+                  <EmptyState dense description="该筛选下暂无组件。" />
                 )}
                 {visibleDevComponents.length > 0 && <Box sx={CARD_GRID}>{renderCards(visibleDevComponents)}</Box>}
                 {devComponents.length < devCompTotal && !devCompLoading && (
@@ -711,9 +709,7 @@ export default function ComponentBrowser({
                 {devError && <Alert severity="error">{devError}</Alert>}
                 {devLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
                 {!devLoading && !devError && developers.length === 0 && (
-                  <Typography variant="body2" color="text.secondary">
-                    输入开发者名称后搜索。
-                  </Typography>
+                  <EmptyState dense description="输入开发者名称后搜索。" />
                 )}
                 {developers.length > 0 && (
                   <>

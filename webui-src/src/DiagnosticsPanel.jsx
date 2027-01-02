@@ -10,13 +10,13 @@ import {
   MonitorHeart,
   Refresh,
   RemoveCircleOutlineOutlined,
-  SettingsSuggest,
   WarningAmber,
 } from './ui/index.js';
 import { getDiagnostics, getDiagnosticsBundle } from './api.js';
 import { eventsEqual, useServerStatus } from './serverStore.js';
 import { copyText, downloadText, getStored, setStored, timestamp } from './util.js';
 import { useToast } from './App.jsx';
+import EmptyState from './EmptyState.jsx';
 import { StatusDot } from './StatusDot.jsx';
 
 const STATUS = {
@@ -147,7 +147,7 @@ function groupChecks(checks = []) {
 
 const EMPTY_EVENTS = [];
 
-function DiagnosticsPanel({ active, autoRun = false, onOpenSetup, onOpenProfiles, onOpenRooms }) {
+function DiagnosticsPanel({ active, autoRun = false, onOpenProfiles, onOpenRooms }) {
   const notify = useToast();
   const recentEvents = useServerStatus(status => status?.events || EMPTY_EVENTS, eventsEqual);
   // The last run is restored from localStorage so the page still shows it
@@ -354,10 +354,12 @@ function DiagnosticsPanel({ active, autoRun = false, onOpenSetup, onOpenProfiles
 
       {!data && !loading && !error && (
         <Card variant="outlined">
-          <CardContent sx={{ py: 5, textAlign: 'center' }}>
-            <Typography color="text.secondary">
-              还没有运行检测。点击「开始检测」查看服务器、中转房间、资源包、账号与本地环境。
-            </Typography>
+          <CardContent>
+            <EmptyState
+              icon={<MonitorHeart />}
+              title="还没有运行检测"
+              description="点击「开始检测」查看服务器、中转房间、资源包、账号与本地环境。"
+            />
           </CardContent>
         </Card>
       )}
@@ -395,31 +397,6 @@ function DiagnosticsPanel({ active, autoRun = false, onOpenSetup, onOpenProfiles
             </Card>
           ))}
         </TabPanel>
-      )}
-
-      {onOpenSetup && (
-        <Card variant="outlined">
-          <CardContent
-            sx={{
-              display: 'flex',
-              flexDirection: { xs: 'column', sm: 'row' },
-              justifyContent: 'space-between',
-              alignItems: { xs: 'stretch', sm: 'center' },
-              gap: 1.4,
-            }}
-          >
-            <Typography variant="body2" color="text.secondary">
-              新用户？可以重新打开首次设置向导，按步骤配置服务器、添加账号并预检。
-            </Typography>
-            <Button
-              startIcon={<SettingsSuggest />}
-              onClick={onOpenSetup}
-              sx={{ flexShrink: 0, alignSelf: { xs: 'flex-start', sm: 'center' } }}
-            >
-              重新打开首次设置
-            </Button>
-          </CardContent>
-        </Card>
       )}
     </Stack>
   );

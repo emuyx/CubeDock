@@ -48,6 +48,7 @@ import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
 import { loadProfileSchema, validateProfileFields } from './profileSchema.js';
 import SchemaForm from './SchemaForm.jsx';
+import EmptyState from './EmptyState.jsx';
 import { jsonEqual, useServerStatus } from './serverStore.js';
 import { FieldHint } from './HelpTip.jsx';
 import { BUILT_IN_ROOM_NAME, ROOM_NAME_SUGGESTIONS, randomRoomName } from './roomPresets.js';
@@ -1072,9 +1073,7 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
             </CardContent>
           </Card>
         ) : (
-          <Box sx={{ py: 8, textAlign: 'center' }}>
-            <Typography color="text.secondary">还没有配置方案，点击「添加方案」开始。</Typography>
-          </Box>
+          <EmptyState description="还没有配置方案，点击「添加方案」开始。" />
         )}
       </Box>
     </Stack>

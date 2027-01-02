@@ -18,9 +18,20 @@ import {
 } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Add, Close, PlayArrow, QrCode2, RestartAlt, Search, Stop, UploadFile } from './ui/index.js';
+import {
+  Add,
+  CheckCircleOutlined,
+  Close,
+  FactCheck,
+  PlayArrow,
+  QrCode2,
+  RestartAlt,
+  Search,
+  Stop,
+  UploadFile,
+} from './ui/index.js';
 import { api, restartRoom, startRoom, stopRoom } from './api.js';
-import { copyText, errorStageLabel, phaseLabel } from './util.js';
+import { copyText, errorStageLabel, getStored, phaseLabel, setStored } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
 import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import AccountAvatar from './AccountAvatar.jsx';
@@ -30,6 +41,7 @@ import NameAccountDialog from './NameAccountDialog.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
 import PhaseDot from './StatusDot.jsx';
 import AccountDashboard from './AccountDashboard.jsx';
+import EmptyState from './EmptyState.jsx';
 import { isSessionExpired, markNamePrompted, needsName, takeNamePrompt } from './accountMeta.js';
 
 const EMPTY_HOME = {
@@ -65,6 +77,24 @@ const FILTER_OPTIONS = [
   ['stopped', '未运行'],
 ];
 
+const CHECKLIST_STORAGE_KEY = 'cubedock-checklist-collapsed';
+const DIAGNOSTICS_STORAGE_KEY = 'cubedock-diagnostics-last';
+
+// preflightStatus reads the last stored diagnostics run (the same localStorage
+// entry DiagnosticsPanel writes): the preflight step counts as done once a run
+// exists without failed checks.
+function preflightStatus() {
+  try {
+    const raw = getStored(DIAGNOSTICS_STORAGE_KEY, '');
+    if (!raw) return { exists: false, done: false };
+    const summary = JSON.parse(raw)?.data?.summary;
+    if (!summary) return { exists: false, done: false };
+    return { exists: true, done: !(summary.fail > 0) };
+  } catch {
+    return { exists: false, done: false };
+  }
+}
+
 function isAbnormal(room) {
   return Boolean(room?.last_error || room?.phase === 'retrying' || room?.phase === 'upstream_offline');
 }
@@ -87,6 +117,7 @@ function RoomsPage({
   onOpenSetup,
   onOpenLogs,
   onOpenProfiles,
+  onOpenDiagnostics,
 }) {
   const notify = useToast();
   const confirm = useConfirm();
@@ -99,6 +130,7 @@ function RoomsPage({
   const [nameIndex, setNameIndex] = useState(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
+  const [checklistCollapsed, setChecklistCollapsed] = useState(() => getStored(CHECKLIST_STORAGE_KEY, '0') === '1');
   const view = useServerStatus(homeView, jsonEqual) || EMPTY_HOME;
   const { accounts, activeRooms, stopped, profiles, online, offline, allStarted, allOnline } = view;
   const retrying = activeRooms.filter(row => row.room.phase === 'retrying').length;
@@ -230,6 +262,57 @@ function RoomsPage({
       ? '暂无可分享的房间号，请查看下方房间状态。'
       : '启动房间后，可在下方复制房间号。';
 
+  // First-run checklist: 配置方案 → 添加账号 → 运行预检 → 启动房间. Each step
+  // ticks itself from the live state; the card hides once everything is done
+  // and can be collapsed (the preference is remembered).
+  const preflight = preflightStatus();
+  const setupSteps = [
+    {
+      key: 'profile',
+      title: '配置连接方案',
+      description: '在「配置方案」里填写服务器地址，代理或转服模式都可以',
+      done: profiles.some(profile => (profile.upstream || '').trim() && (profile.name || '').trim()),
+      action: onOpenProfiles,
+      actionLabel: '去配置',
+    },
+    {
+      key: 'account',
+      title: '添加网易账号',
+      description: '登录或导入一个网易账号；新账号没有游戏名时会自动提示起名',
+      done: accounts.length > 0,
+      action: () => setAddOpen(true),
+      actionLabel: '添加账号',
+    },
+    {
+      key: 'preflight',
+      title: '运行预检',
+      description:
+        preflight.exists && !preflight.done
+          ? '预检有失败项，请到诊断页查看并处理'
+          : '只读检查服务器、账号与本地环境，不会登录网易账号',
+      done: preflight.done,
+      action: onOpenDiagnostics,
+      actionLabel: '去预检',
+    },
+    {
+      key: 'start',
+      title: '启动房间',
+      description: '启动后在游戏「本地联机」里用房间号加入',
+      done: activeRooms.length > 0,
+      action: () => call('start'),
+      actionLabel: '启动房间',
+    },
+  ];
+  const setupDone = setupSteps.filter(step => step.done).length;
+  const showChecklist = setupDone < setupSteps.length;
+  const toggleChecklist = () => {
+    setChecklistCollapsed(current => {
+      const next = !current;
+      setStored(CHECKLIST_STORAGE_KEY, next ? '1' : '0');
+      return next;
+    });
+  };
+
   return (
     <Stack spacing={{ xs: 2, sm: 2.4 }}>
       {actionError && (
@@ -245,19 +328,6 @@ function RoomsPage({
           }
         >
           {actionError}
-        </Alert>
-      )}
-
-      {accounts.length === 0 && onOpenSetup && (
-        <Alert
-          severity="info"
-          action={
-            <Button color="inherit" size="small" onClick={onOpenSetup}>
-              打开首次设置
-            </Button>
-          }
-        >
-          还没有账号。按向导添加一个网易账号并运行预检。
         </Alert>
       )}
 
@@ -331,6 +401,90 @@ function RoomsPage({
           </Stack>
         </Stack>
       </Box>
+
+      {showChecklist && (
+        <Card variant="outlined" className="cd-setup-checklist" sx={{ borderRadius: '18px' }}>
+          <CardContent sx={{ p: { xs: 1.6, sm: 2 }, '&:last-child': { pb: { xs: 1.6, sm: 2 } } }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              alignItems="center"
+              justifyContent="space-between"
+              flexWrap="wrap"
+              useFlexGap
+            >
+              <Stack direction="row" spacing={0.8} alignItems="center" sx={{ minWidth: 0 }}>
+                <FactCheck color="primary" />
+                <Typography variant="subtitle1" fontWeight={800}>
+                  入门检查清单
+                </Typography>
+                <Chip size="small" variant="outlined" label={`${setupDone} / ${setupSteps.length} 已完成`} />
+              </Stack>
+              <Button size="small" onClick={toggleChecklist} aria-expanded={!checklistCollapsed}>
+                {checklistCollapsed ? '展开' : '收起'}
+              </Button>
+            </Stack>
+            {!checklistCollapsed && (
+              <Stack spacing={1} sx={{ mt: 1.4 }}>
+                {setupSteps.map((step, index) => (
+                  <Stack key={step.key} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    {step.done ? (
+                      <CheckCircleOutlined color="success" fontSize="small" />
+                    ) : (
+                      <Box
+                        sx={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: '50%',
+                          border: 1,
+                          borderColor: 'divider',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: 'text.secondary',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {index + 1}
+                      </Box>
+                    )}
+                    <Box sx={{ flexGrow: 1, minWidth: 180 }}>
+                      <Typography
+                        variant="body2"
+                        fontWeight={700}
+                        color={step.done ? 'text.secondary' : 'text.primary'}
+                      >
+                        {step.title}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" display="block">
+                        {step.description}
+                      </Typography>
+                    </Box>
+                    {!step.done && step.action && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={step.action}
+                        disabled={step.key === 'start' && !!busyAction}
+                      >
+                        {step.actionLabel}
+                      </Button>
+                    )}
+                  </Stack>
+                ))}
+                {onOpenSetup && (
+                  <Box>
+                    <Button size="small" onClick={onOpenSetup} sx={{ px: 0 }}>
+                      重新打开首次设置向导
+                    </Button>
+                  </Box>
+                )}
+              </Stack>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {accounts.length > 0 &&
         (masterDetail ? (
@@ -436,12 +590,14 @@ function RoomsPage({
                 />
               ) : (
                 <Card variant="outlined" sx={{ borderRadius: '18px' }}>
-                  <CardContent sx={{ py: 8, textAlign: 'center' }}>
-                    <Typography color="text.secondary">
-                      {accounts.length
-                        ? '在左侧选择一个房间查看工作台。'
-                        : '还没有账号：登录一个网易账号后，房间会显示在这里。'}
-                    </Typography>
+                  <CardContent>
+                    <EmptyState
+                      description={
+                        accounts.length
+                          ? '在左侧选择一个房间查看工作台。'
+                          : '还没有账号：登录一个网易账号后，房间会显示在这里。'
+                      }
+                    />
                   </CardContent>
                 </Card>
               )}
