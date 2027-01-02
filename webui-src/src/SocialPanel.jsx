@@ -29,6 +29,7 @@ import { Delete, Edit, GroupAdd, PersonAdd, Refresh, Save, Search } from './ui/i
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { useConfirm, useToast } from './App.jsx';
+import { jsonEqual, useServerStatus } from './serverStore.js';
 import {
   addSocialFriend,
   addSocialGroup,
@@ -54,10 +55,12 @@ function friendName(friend) {
   return friend?.mark || friend?.name || `UID ${friend?.uid || '—'}`;
 }
 
-export default function SocialPanel({ status, active, fixedAccountIndex = null }) {
+const EMPTY_ACCOUNTS = [];
+
+export default function SocialPanel({ active, fixedAccountIndex = null }) {
   const notify = useToast();
   const confirm = useConfirm();
-  const accounts = status?.accounts || [];
+  const accounts = useServerStatus(status => status?.accounts || EMPTY_ACCOUNTS, jsonEqual);
   const [accountIndex, setAccountIndex] = useState(fixedAccountIndex ?? 0);
   const [tab, setTab] = useState(0);
   const [friends, setFriends] = useState([]);

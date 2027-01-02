@@ -41,6 +41,7 @@ import {
 } from './api.js';
 import { copyText, peUID } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
+import { jsonEqual, useServerStatus } from './serverStore.js';
 
 const STATE = {
   connecting: { label: '连接中', color: 'info' },
@@ -63,8 +64,14 @@ function formatUptime(seconds) {
   return `${Math.floor(total)} 秒`;
 }
 
-export default function PlayersDialog({ open, onClose, status, roomIndex = null, proxy: proxyOverride }) {
+function selectPlayersContext(status, roomIndex) {
+  if (!status || roomIndex === null || roomIndex === undefined) return null;
+  return { account: status.accounts?.[roomIndex] || null, room: status.rooms?.[roomIndex] || null };
+}
+
+export default function PlayersDialog({ open, onClose, roomIndex = null, proxy: proxyOverride }) {
   const notify = useToast();
+  const context = useServerStatus(status => selectPlayersContext(status, roomIndex), jsonEqual);
   const confirm = useConfirm();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
@@ -83,7 +90,7 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
   const [friendBusy, setFriendBusy] = useState('');
   // Player management is only meaningful in proxy mode. In transfer mode the
   // guest is handed to limbo/the target server and is no longer ours to manage.
-  const resolvedMode = status?.rooms?.[roomIndex]?.connection_mode || status?.accounts?.[roomIndex]?.connection_mode;
+  const resolvedMode = context?.room?.connection_mode || context?.account?.connection_mode;
   const proxy = proxyOverride !== undefined ? proxyOverride : resolvedMode ? resolvedMode === 'proxy' : true;
 
   const load = useCallback(async () => {
@@ -156,7 +163,7 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
     }
     setFriendBusy(player.id);
     try {
-      await addFriendFromRoom(roomIndex, player.id, status?.accounts?.[roomIndex] || null);
+      await addFriendFromRoom(roomIndex, player.id, context?.account || null);
       setFriendUIDs(current => new Set(current).add(peUID(uid)));
       notify(`已向 ${player.name || uid} 发送好友申请`, 'success');
     } catch (failure) {
@@ -175,7 +182,7 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
     const key = member.id || `r${member.room_player_id}`;
     setFriendBusy(key);
     try {
-      await addFriendToRoomMember(roomIndex, member.room_player_id, status?.accounts?.[roomIndex] || null);
+      await addFriendToRoomMember(roomIndex, member.room_player_id, context?.account || null);
       setFriendUIDs(current => new Set(current).add(peUID(uid)));
       notify(`已向 ${member.name || uid} 发送好友申请`, 'success');
     } catch (failure) {

@@ -42,3 +42,20 @@ export function roomView(status) {
     allOnline: allStarted && online === accounts.length,
   };
 }
+
+// homeView aggregates everything the home page renders (room view plus the
+// top-level summary fields) into one comparable slice for the server store.
+export function homeView(status) {
+  if (!status) return null;
+  return {
+    ...roomView(status),
+    phase: status.phase || 'stopped',
+    running: !!status.running,
+    players: status.players ?? 0,
+    connectedAt: status.connected_at || '',
+    retryAt: status.retry_at || '',
+    lastError: status.last_error || '',
+    errorStage: status.error_stage || '',
+    errorHint: status.error_hint || '',
+  };
+}

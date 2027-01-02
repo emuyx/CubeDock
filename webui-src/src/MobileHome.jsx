@@ -1,4 +1,4 @@
-import { roomView } from './roomView.js';
+import { homeView } from './roomView.js';
 import React, { useState } from 'react';
 import { Alert, Box, Button, Card, CardContent, IconButton, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
@@ -7,6 +7,7 @@ import { ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.js';
 import { api } from './api.js';
 import { copyText, errorStageLabel } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
+import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import AccountAvatar from './AccountAvatar.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
@@ -33,13 +34,32 @@ function StatTile({ label, value, hint }) {
 }
 
 // MobileHome is the phone/tablet-native overview used in Android app mode.
-export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccount, onOpenLogs }) {
+const EMPTY_HOME = {
+  accounts: [],
+  activeRooms: [],
+  stopped: [],
+  online: 0,
+  offline: 0,
+  allStarted: false,
+  allOnline: false,
+  phase: 'stopped',
+  running: false,
+  players: 0,
+  connectedAt: '',
+  retryAt: '',
+  lastError: '',
+  errorStage: '',
+  errorHint: '',
+};
+
+function MobileHome({ onOpenSetup, onOpenAccount, onOpenLogs }) {
   const notify = useToast();
   const confirm = useConfirm();
   const [busyAction, setBusyAction] = useState('');
   const [actionError, setActionError] = useState('');
   const [share, setShare] = useState(null);
-  const { accounts, activeRooms, stopped, online, offline, allStarted, allOnline } = roomView(status);
+  const view = useServerStatus(homeView, jsonEqual) || EMPTY_HOME;
+  const { accounts, activeRooms, stopped, online, offline, allStarted, allOnline } = view;
   const call = async path => {
     if (path === 'stop') {
       const players = activeRooms.reduce((sum, row) => sum + (row.room.players || 0), 0);
@@ -55,7 +75,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
     setActionError('');
     try {
       await api(path, {});
-      await onChanged?.();
+      await refreshServer();
     } catch (failure) {
       const message = failure.message || '操作失败';
       const detail = path === 'start' ? `${message}（已回滚本次启动的房间，详情见控制台日志）` : message;
@@ -77,13 +97,13 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
 
   return (
     <Stack spacing={2}>
-      {status.last_error && (
+      {view.lastError && (
         <Alert severity="warning">
           <Stack spacing={0.5}>
-            <Typography variant="body2">{status.last_error}</Typography>
-            {status.error_hint && (
+            <Typography variant="body2">{view.lastError}</Typography>
+            {view.errorHint && (
               <Typography variant="caption" color="text.secondary" display="block">
-                {status.error_stage ? `${errorStageLabel(status.error_stage)} · ` : ''}建议：{status.error_hint}
+                {view.errorStage ? `${errorStageLabel(view.errorStage)} · ` : ''}建议：{view.errorHint}
               </Typography>
             )}
           </Stack>
@@ -123,7 +143,7 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
         <CardContent sx={{ p: 2 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
             <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-              <PhaseDot phase={status.phase} />
+              <PhaseDot phase={view.phase} />
               <Typography variant="overline" color="text.secondary" fontWeight={800} noWrap>
                 本地联机房间
               </Typography>
@@ -193,12 +213,12 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
           gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
         }}
       >
-        <StatTile label="在线玩家" value={status.players ?? 0} hint="仅代理模式" />
+        <StatTile label="在线玩家" value={view.players ?? 0} hint="仅代理模式" />
         <StatTile label="账号" value={accounts.length} hint={`${activeRooms.length} 个运行中`} />
         <StatTile
           label="在线时间"
-          value={<LiveDuration since={status.running ? status.connected_at : ''} />}
-          hint={status.retry_at ? '等待重连' : undefined}
+          value={<LiveDuration since={view.running ? view.connectedAt : ''} />}
+          hint={view.retryAt ? '等待重连' : undefined}
         />
       </Box>
 
@@ -336,3 +356,5 @@ export default function MobileHome({ status, onChanged, onOpenSetup, onOpenAccou
     </Stack>
   );
 }
+
+export default React.memo(MobileHome);

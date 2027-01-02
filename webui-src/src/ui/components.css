@@ -2902,3 +2902,31 @@ body.cubedock-app .cd-tab {
   background: color-mix(in srgb, var(--cd-surface) 94%, transparent);
   box-shadow: 0 4px 20px rgb(0 0 0 / 6%);
 }
+
+/* ------------------------------------------------------------------ */
+/* Connectivity banner (status polling failed, retrying)               */
+/* ------------------------------------------------------------------ */
+
+.cd-connection-banner {
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--cd-z-appbar) + 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--cd-warning-border);
+  background: var(--cd-warning-soft);
+  color: var(--cd-text);
+  font-size: 0.85rem;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.cd-connection-banner-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

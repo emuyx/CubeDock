@@ -14,6 +14,7 @@ import {
   WarningAmber,
 } from './ui/index.js';
 import { getDiagnostics, getDiagnosticsBundle } from './api.js';
+import { eventsEqual, useServerStatus } from './serverStore.js';
 import { copyText, downloadText, timestamp } from './util.js';
 import { useToast } from './App.jsx';
 import { StatusDot } from './StatusDot.jsx';
@@ -103,8 +104,11 @@ function groupChecks(checks = []) {
   return groups;
 }
 
-export default function DiagnosticsPanel({ status, active, autoRun = false, onOpenSetup }) {
+const EMPTY_EVENTS = [];
+
+function DiagnosticsPanel({ active, autoRun = false, onOpenSetup }) {
   const notify = useToast();
+  const recentEvents = useServerStatus(status => status?.events || EMPTY_EVENTS, eventsEqual);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -149,7 +153,7 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
       }
       lines.push('');
     }
-    const events = (status?.events || []).slice(-50);
+    const events = recentEvents.slice(-50);
     if (events.length) {
       lines.push('最近事件:');
       for (const event of events) {
@@ -355,3 +359,5 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
     </Stack>
   );
 }
+
+export default React.memo(DiagnosticsPanel);

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  Alert,
   AppBar,
   Box,
   Button,
@@ -36,7 +35,8 @@ import {
   Wallpaper,
   WarningAmber,
 } from './ui/index.js';
-import { getStatus, logout } from './api.js';
+import { logout } from './api.js';
+import { useAutoRefresh, useServerConnection, useServerStatus, jsonEqual, refreshServer } from './serverStore.js';
 import { getStored, setStored } from './util.js';
 import { dismissTopOverlay } from './ui/hooks.js';
 import PhaseDot from './StatusDot.jsx';
@@ -103,6 +103,18 @@ function accountIndexFromPlaneKey(key) {
   return Number.isInteger(parsed) ? parsed : null;
 }
 
+// Shell slice: the few top-level fields ConsoleView itself renders (status
+// dot, app-bar account title, debug switch, setup check). Everything else is
+// selected by the pages from the shared server store.
+function selectShell(status) {
+  if (!status) return null;
+  return {
+    phase: status.phase || 'stopped',
+    accounts: status.accounts || [],
+    debug: !!status.config?.debug,
+  };
+}
+
 function Brand() {
   const theme = useTheme();
   return (
@@ -134,8 +146,10 @@ function Brand() {
 
 export default function ConsoleView({ mode, toggleMode, background, toggleBackground }) {
   const notify = useToast();
-  const [status, setStatus] = useState(null);
-  const [error, setError] = useState('');
+  const ready = useServerStatus(value => value !== null);
+  const shell = useServerStatus(selectShell, jsonEqual);
+  const connection = useServerConnection();
+  const [autoRefresh, setAutoRefresh] = useAutoRefresh();
   const [page, setPage] = useState('home');
   const [accountIndex, setAccountIndex] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -143,12 +157,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [setupActive, setSetupActive] = useState(false);
-  // Auto refresh is a global (all pages) preference persisted in localStorage.
-  const [autoRefresh, setAutoRefreshState] = useState(() => getStored('cubedock-auto-refresh', '1') !== '0');
-  const setAutoRefresh = useCallback(value => {
-    setAutoRefreshState(!!value);
-    setStored('cubedock-auto-refresh', value ? '1' : '0');
-  }, []);
   const [appMenuAnchor, setAppMenuAnchor] = useState(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [slide, setSlide] = useState(null);
@@ -158,7 +166,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const slideRef = useRef(null);
   const slideTimerRef = useRef(null);
   const slideIdRef = useRef(0);
-  const contentReady = Boolean(status);
+  const contentReady = ready;
   const appMode = isAppMode();
   const appearance = useAppearance();
   const animations = appearance.animations !== false;
@@ -305,14 +313,14 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   // window/CLI removes or reorders accounts, the dashboard index may point to a
   // different account or to nothing; close it instead of showing a blank plane.
   const openedAccountRef = useRef(null);
-  const statusRef = useRef(null);
+  const shellRef = useRef(null);
   useEffect(() => {
-    statusRef.current = status;
-  }, [status]);
+    shellRef.current = shell;
+  }, [shell]);
 
   const openAccount = useCallback(
     index => {
-      const account = statusRef.current?.accounts?.[index];
+      const account = shellRef.current?.accounts?.[index];
       // Remember which account was clicked so a list change during the opening
       // slide is still detected.
       openedAccountRef.current = account ? { index, uid: account.uid || '', email: account.email || '' } : null;
@@ -326,9 +334,33 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     animateToPlane(navStateRef.current.page, null, { dir: 'up' });
   }, [animateToPlane]);
 
+  // Stable callbacks so memoized pages skip re-renders during slide animation.
+  const openSetup = useCallback(() => setSetupActive(true), []);
+  const finishSetup = useCallback(() => {
+    setStored('cubedock-setup-done', '1');
+    setSetupActive(false);
+  }, []);
+  const openLogs = useCallback(() => goPage('console'), [goPage]);
+  const openProfiles = useCallback(() => goPage('profiles'), [goPage]);
+  const openComponents = useCallback(() => goPage('components'), [goPage]);
+  const selectFromDrawer = useCallback(
+    key => {
+      goPage(key);
+      setNavOpen(false);
+    },
+    [goPage],
+  );
+  const openFromDrawer = useCallback(
+    index => {
+      openAccount(index);
+      setNavOpen(false);
+    },
+    [openAccount],
+  );
+
   useEffect(() => {
     if (accountIndex === null) return;
-    const account = status?.accounts?.[accountIndex];
+    const account = shell?.accounts?.[accountIndex];
     if (!account) {
       openedAccountRef.current = null;
       closeAccount();
@@ -348,7 +380,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       closeAccount();
       notify('账号列表已变化，已返回', 'warning');
     }
-  }, [status, accountIndex, closeAccount, notify]);
+  }, [shell, accountIndex, closeAccount, notify]);
 
   const planeTransform = slidePlaneTransform;
 
@@ -564,64 +596,24 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     };
   }, [appMode, accountIndex, page, closeAccount, goPage]);
 
-  const loadSequence = useRef(0);
-  const load = useCallback(async () => {
-    const request = ++loadSequence.current;
-    try {
-      const next = await getStatus();
-      if (request !== loadSequence.current) return;
-      setStatus(next);
-      setError('');
-    } catch (failure) {
-      if (request !== loadSequence.current) return;
-      if (failure.code !== 'unauthorized') setError(failure.message || '读取状态失败');
-    }
-  }, []);
-
+  // Polling (2s, hidden-tab pause, failure backoff, persisted auto refresh)
+  // lives in serverStore; this component only asks for a manual refresh.
   useEffect(() => {
-    let active = true;
-    let timer;
-    const isHidden = () => typeof document !== 'undefined' && document.hidden;
-    function schedule() {
-      clearTimeout(timer);
-      if (active && autoRefresh && !isHidden()) timer = setTimeout(tick, 2000);
-    }
-    async function tick() {
-      if (!active || isHidden()) return;
-      await load();
-      schedule();
-    }
-    // The first load always runs (even when auto refresh is persisted off).
-    // While auto refresh is on, poll every 2 seconds, pause while the
-    // tab/WebView is hidden and fetch once as soon as it becomes visible.
-    const onVisibility = () => {
-      if (isHidden()) clearTimeout(timer);
-      else if (autoRefresh) tick();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    tick();
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [load, autoRefresh]);
-
-  useEffect(() => {
-    if (!status) return;
-    const count = status.accounts?.length ?? 0;
+    if (!shell) return;
+    const count = shell.accounts?.length ?? 0;
     if (count === 0 && getStored('cubedock-setup-done') !== '1') {
       setSetupActive(true);
     }
-  }, [status]);
+  }, [shell]);
 
-  const refreshSequence = useRef(0);
-  const refresh = async () => {
-    const request = ++refreshSequence.current;
+  const refresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
-    if (request === refreshSequence.current) setRefreshing(false);
-  };
+    try {
+      await refreshServer();
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   const logoutAction = async () => {
     setMenuAnchor(null);
@@ -633,25 +625,25 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     window.location.replace('/login');
   };
 
-  if (!status) {
+  if (!ready) {
     return (
       <Box sx={{ minHeight: '100vh' }}>
         <AppBar position="sticky" color="transparent" elevation={0}>
           <Toolbar>
             <Brand />
             <Box sx={{ flexGrow: 1 }} />
-            {error && <Chip color="error" label="状态读取失败" />}
+            {connection.error && <Chip color="error" label="状态读取失败" />}
           </Toolbar>
         </AppBar>
         <Container maxWidth="sm" sx={{ py: 10 }}>
-          {error ? (
+          {connection.error ? (
             <Card>
               <CardContent>
                 <Stack spacing={2} alignItems="center">
                   <WarningAmber color="error" sx={{ fontSize: 44 }} />
                   <Typography variant="h6">无法连接控制台</Typography>
                   <Typography color="text.secondary" textAlign="center">
-                    {error}
+                    {connection.error}
                   </Typography>
                   <Button variant="contained" onClick={refresh} disabled={refreshing}>
                     重试
@@ -669,12 +661,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       </Box>
     );
   }
-
-  const openSetup = () => setSetupActive(true);
-  const finishSetup = () => {
-    setStored('cubedock-setup-done', '1');
-    setSetupActive(false);
-  };
 
   const stageStyle = slide
     ? {
@@ -734,7 +720,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     }
   }
 
-  const account = accountIndex !== null ? status.accounts?.[accountIndex] : null;
+  const account = accountIndex !== null ? shell.accounts?.[accountIndex] : null;
   const appTitle = isSetup
     ? '初始设置'
     : accountIndex !== null
@@ -751,6 +737,16 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         overflow: appMode ? 'hidden' : undefined,
       }}
     >
+      {!connection.ok && (
+        <Box className="cd-connection-banner" role="status">
+          <span className="cd-connection-banner-text">
+            连接中断，重试中…{connection.error ? `（${connection.error}）` : ''}
+          </span>
+          <Button size="small" color="inherit" onClick={refresh} disabled={refreshing}>
+            {refreshing ? '重试中…' : '立即重试'}
+          </Button>
+        </Box>
+      )}
       <AppBar
         position="sticky"
         color="transparent"
@@ -785,7 +781,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               >
                 {appTitle}
               </Typography>
-              <PhaseDot phase={status.phase} />
+              <PhaseDot phase={shell.phase} />
               <IconButton aria-label="更多操作" onClick={event => setAppMenuAnchor(event.currentTarget)}>
                 <MoreVert />
               </IconButton>
@@ -835,7 +831,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               )}
               <Brand />
               <Box sx={{ flexGrow: 1 }} />
-              <PhaseDot phase={status.phase} sx={{ mr: { xs: 0, sm: 1 } }} />
+              <PhaseDot phase={shell.phase} sx={{ mr: { xs: 0, sm: 1 } }} />
               {window.__CUBEDOCK_DEMO__ && (
                 <Tooltip title="演示模式：数据只保存在当前页面，不会连接真实服务">
                   <Chip
@@ -963,24 +959,18 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
               borderRadius: '20px',
             }}
           >
-            <SidebarNav page={shellPage} onSelect={goPage} onOpenAccount={openAccount} status={status} />
+            <SidebarNav page={shellPage} onSelect={goPage} onOpenAccount={openAccount} />
           </Box>
         )}
 
         <Box ref={contentRef} className={appMode ? 'cd-swipe-area' : undefined} sx={{ flexGrow: 1, minWidth: 0 }}>
           <Container maxWidth={isSetup ? 'md' : 'xl'} sx={{ py: { xs: 2.5, sm: 4 } }}>
-            {error && (
-              <Alert severity="warning" sx={{ mb: 2 }} onClose={() => setError('')}>
-                {error}
-              </Alert>
-            )}
-
             {isSetup ? (
-              <ConfigFormProvider status={status} onChanged={refresh}>
-                <SetupWizard status={status} onChanged={refresh} onDone={finishSetup} />
+              <ConfigFormProvider>
+                <SetupWizard onDone={finishSetup} />
               </ConfigFormProvider>
             ) : (
-              <ConfigFormProvider status={status} onChanged={refresh}>
+              <ConfigFormProvider>
                 <Box
                   ref={stageRef}
                   data-testid="page-content"
@@ -991,77 +981,42 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                   {renderPlane(
                     'home',
                     appMode ? (
-                      <MobileHome
-                        status={status}
-                        onChanged={refresh}
-                        onOpenSetup={openSetup}
-                        onOpenAccount={openAccount}
-                        onOpenLogs={() => goPage('console')}
-                      />
+                      <MobileHome onOpenSetup={openSetup} onOpenAccount={openAccount} onOpenLogs={openLogs} />
                     ) : (
-                      <Overview
-                        status={status}
-                        onChanged={refresh}
-                        onOpenSetup={openSetup}
-                        onOpenAccount={openAccount}
-                        onOpenLogs={() => goPage('console')}
-                      />
+                      <Overview onOpenSetup={openSetup} onOpenAccount={openAccount} onOpenLogs={openLogs} />
                     ),
                   )}
                   {renderPlane(
                     'accounts',
-                    <AccountsPanel
-                      status={status}
-                      active={targetPage === 'accounts'}
-                      onChanged={refresh}
-                      onOpenDashboard={openAccount}
-                    />,
+                    <AccountsPanel active={targetPage === 'accounts'} onOpenDashboard={openAccount} />,
                   )}
                   {renderPlane(
                     'profiles',
-                    <ProfilesPanel
-                      status={status}
-                      active={targetPage === 'profiles'}
-                      onOpenComponentCenter={() => goPage('components')}
-                    />,
+                    <ProfilesPanel active={targetPage === 'profiles'} onOpenComponentCenter={openComponents} />,
                   )}
                   {renderPlane(
                     'components',
-                    <ComponentCenterPage
-                      status={status}
-                      active={targetPage === 'components'}
-                      onOpenProfiles={() => goPage('profiles')}
-                    />,
+                    <ComponentCenterPage active={targetPage === 'components'} onOpenProfiles={openProfiles} />,
                   )}
-                  {renderPlane(
-                    'console',
-                    <LogsPanel
-                      events={status.events || []}
-                      debugEnabled={!!status.config?.debug}
-                      onDebugChanged={refresh}
-                      active={targetPage === 'console'}
-                    />,
-                  )}
+                  {renderPlane('console', <LogsPanel active={targetPage === 'console'} />)}
                   {renderPlane(
                     'diagnostics',
-                    <DiagnosticsPanel status={status} active={targetPage === 'diagnostics'} onOpenSetup={openSetup} />,
+                    <DiagnosticsPanel active={targetPage === 'diagnostics'} onOpenSetup={openSetup} />,
                   )}
                   {renderPlane('faq', <FaqPanel />)}
-                  {renderPlane('settings', <SettingsForm status={status} onChanged={refresh} />)}
+                  {renderPlane('settings', <SettingsForm />)}
                   {renderPlane('more', <MorePanel onSelect={goPage} />)}
                   {accountPlaneIndices.map(idx =>
-                    status.accounts?.[idx]
+                    shell.accounts?.[idx]
                       ? renderPlane(
                           accountPlaneKey(idx),
                           <AccountDashboard
                             key={idx}
-                            status={status}
                             accountIndex={idx}
-                            onChanged={refresh}
                             autoRefresh={autoRefresh}
                             onAutoRefreshChange={setAutoRefresh}
                             onBack={closeAccount}
-                            onOpenProfiles={() => goPage('profiles')}
+                            onOpenProfiles={openProfiles}
                           />,
                         )
                       : null,
@@ -1099,18 +1054,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
           <Toolbar>
             <Brand />
           </Toolbar>
-          <SidebarNav
-            page={shellPage}
-            onSelect={key => {
-              goPage(key);
-              setNavOpen(false);
-            }}
-            onOpenAccount={index => {
-              openAccount(index);
-              setNavOpen(false);
-            }}
-            status={status}
-          />
+          <SidebarNav page={shellPage} onSelect={selectFromDrawer} onOpenAccount={openFromDrawer} />
         </Drawer>
       )}
 

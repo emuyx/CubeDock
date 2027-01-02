@@ -51,6 +51,7 @@ import {
 } from './ui/index.js';
 import { api, assignProfile, removeAccount, setAccountKeepOnline } from './api.js';
 import { copyText } from './util.js';
+import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import { useConfirm, useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import PhaseDot from './StatusDot.jsx';
@@ -71,7 +72,17 @@ const SORT_OPTIONS = [
   ['expiry', '按到期时间'],
 ];
 
-export default function AccountsPanel({ status, onChanged, onOpenDashboard, active = false }) {
+function selectAccountsPanel(status) {
+  if (!status) return null;
+  return {
+    accounts: status.accounts || [],
+    rooms: status.rooms || [],
+    profiles: status.config?.profiles || [],
+    running: !!status.running,
+  };
+}
+
+function AccountsPanel({ onOpenDashboard, active = false }) {
   const appMode = isAppMode();
   const notify = useToast();
   const confirm = useConfirm();
@@ -92,11 +103,12 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   const [sort, setSort] = useState('room');
   const [sortAnchor, setSortAnchor] = useState(null);
   const [profilePicker, setProfilePicker] = useState(null);
-  const accounts = status.accounts || [];
-  const rooms = status.rooms || [];
-  const profiles = status.config?.profiles || [];
+  const serverView = useServerStatus(selectAccountsPanel, jsonEqual);
+  const accounts = serverView?.accounts || [];
+  const rooms = serverView?.rooms || [];
+  const profiles = serverView?.profiles || [];
   const defaultProfileID = profiles[0]?.id || 'default';
-  const running = !!status.running;
+  const running = !!serverView?.running;
   const canAdd = !running;
   const profileIDOf = account => account.profile_id || defaultProfileID;
   const profileOf = account => profiles.find(profile => profile.id === profileIDOf(account)) || profiles[0];
@@ -188,7 +200,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     try {
       await assignProfile(account.index, profileId, account);
       notify('配置方案已切换', 'success');
-      onChanged?.();
+      await refreshServer();
     } catch (failure) {
       notify(failure.message || '切换配置方案失败', 'error');
     } finally {
@@ -212,7 +224,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     try {
       await removeAccount(account.index, account);
       notify('账号已移除', 'success');
-      onChanged?.();
+      await refreshServer();
     } catch (failure) {
       notify(failure.message || '移除账号失败', 'error');
     } finally {
@@ -755,7 +767,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
             try {
               await setAccountKeepOnline(index, enabled, target);
               notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
-              onChanged?.();
+              await refreshServer();
             } catch (failure) {
               notify(failure.message || '切换在线保活失败', 'error');
             } finally {
@@ -802,7 +814,6 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
       <BulkImportDialog
         open={bulkOpen}
         onClose={() => setBulkOpen(false)}
-        onChanged={onChanged}
         running={running}
         profiles={profiles}
         defaultProfileId={defaultProfileID}
@@ -817,16 +828,11 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         onClose={() => setNameIndex(null)}
         onNamed={() => {
           setNameIndex(null);
-          onChanged?.();
+          refreshServer();
         }}
       />
 
-      <PlayersDialog
-        open={playersRoom !== null}
-        roomIndex={playersRoom}
-        status={status}
-        onClose={() => setPlayersRoom(null)}
-      />
+      <PlayersDialog open={playersRoom !== null} roomIndex={playersRoom} onClose={() => setPlayersRoom(null)} />
 
       <Dialog
         open={reloginIndex !== null}
@@ -862,12 +868,12 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
               defaultProfileId={defaultProfileID}
               initialProfileId={accounts[reloginIndex]?.profile_id || defaultProfileID}
               initialAuthMethod={accounts[reloginIndex]?.auth_method || accounts[reloginIndex]?.platform || 'interop'}
-              onAdded={result => {
+              onAdded={async result => {
                 if (result?.status === 'need_name' && Number.isInteger(result.index)) {
                   promptedNames.current.add(accountKey({ uid: result.uid, index: result.index }));
                 }
                 setReloginIndex(null);
-                onChanged?.();
+                await refreshServer();
               }}
             />
           )}
@@ -905,12 +911,12 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
               profiles={profiles}
               defaultProfileId={defaultProfileID}
               initialProfileId={defaultProfileID}
-              onAdded={result => {
+              onAdded={async result => {
                 if (result?.status === 'need_name' && Number.isInteger(result.index)) {
                   promptedNames.current.add(accountKey({ uid: result.uid, index: result.index }));
                 }
                 setAddOpen(false);
-                onChanged?.();
+                await refreshServer();
               }}
             />
           </Box>
@@ -919,3 +925,5 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     </Stack>
   );
 }
+
+export default React.memo(AccountsPanel);

@@ -20,6 +20,7 @@ import { ArrowBack, PlayArrow, SkipNext } from './ui/index.js';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
 import { useConfigForm } from './configForm.jsx';
+import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import AccountLogin from './AccountLogin.jsx';
 import DiagnosticsPanel from './DiagnosticsPanel.jsx';
 import { FieldHint } from './HelpTip.jsx';
@@ -27,7 +28,12 @@ import { FieldHint } from './HelpTip.jsx';
 const STEPS = ['连接设置', '添加账号', '运行预检', '开始房间'];
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } };
 
-export default function SetupWizard({ status, onChanged, onDone }) {
+function selectWizardView(status) {
+  if (!status) return null;
+  return { accounts: status.accounts || [], running: !!status.running };
+}
+
+export default function SetupWizard({ onDone }) {
   const appMode = isAppMode();
   const shortScreen = useMediaQuery('(max-height: 720px)');
   const compact = appMode && shortScreen;
@@ -36,11 +42,12 @@ export default function SetupWizard({ status, onChanged, onDone }) {
   const [step, setStep] = useState(0);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState('');
-  const accounts = status.accounts || [];
+  const wizardView = useServerStatus(selectWizardView, jsonEqual);
+  const accounts = wizardView?.accounts || [];
   const profiles = form?.profiles || [];
   const profile = profiles[0] || null;
   const profileID = profile?.id || '';
-  const running = !!status.running;
+  const running = !!wizardView?.running;
 
   if (!form) {
     return (
@@ -68,7 +75,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
     try {
       await api('start', {});
       notify('房间已启动', 'success');
-      onChanged?.();
+      await refreshServer();
       onDone?.();
     } catch (failure) {
       setStartError(failure.message || '启动房间失败');
@@ -227,7 +234,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                 profiles={profiles}
                 defaultProfileId={profileID}
                 initialProfileId={profileID}
-                onAdded={() => onChanged?.()}
+                onAdded={() => refreshServer()}
               />
               <Stack direction="row" justifyContent="space-between">
                 <Button startIcon={<ArrowBack />} onClick={back}>
@@ -247,7 +254,7 @@ export default function SetupWizard({ status, onChanged, onDone }) {
                   预检不会登录网易账号。失败项可以继续，但开房前建议先处理。
                 </Typography>
               )}
-              <DiagnosticsPanel status={status} active autoRun />
+              <DiagnosticsPanel active autoRun />
               <Stack direction="row" justifyContent="space-between">
                 <Button startIcon={<ArrowBack />} onClick={back}>
                   上一步

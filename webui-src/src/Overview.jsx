@@ -1,4 +1,4 @@
-import { roomView } from './roomView.js';
+import { homeView } from './roomView.js';
 import React, { useState } from 'react';
 import { Alert, Box, Button, Divider, IconButton, List, ListItemButton, ListItemText, Tooltip } from './ui/index.js';
 import Typography from './Typography.jsx';
@@ -7,6 +7,7 @@ import { ChevronRight, ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.
 import { api } from './api.js';
 import { copyText, errorStageLabel } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
+import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import AccountAvatar from './AccountAvatar.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
@@ -30,13 +31,32 @@ function Metric({ label, value, hint }) {
   );
 }
 
-export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount, onOpenLogs }) {
+const EMPTY_HOME = {
+  accounts: [],
+  activeRooms: [],
+  stopped: [],
+  online: 0,
+  offline: 0,
+  allStarted: false,
+  allOnline: false,
+  phase: 'stopped',
+  running: false,
+  players: 0,
+  connectedAt: '',
+  retryAt: '',
+  lastError: '',
+  errorStage: '',
+  errorHint: '',
+};
+
+function Overview({ onOpenSetup, onOpenAccount, onOpenLogs }) {
   const notify = useToast();
   const confirm = useConfirm();
   const [busyAction, setBusyAction] = useState('');
   const [actionError, setActionError] = useState('');
   const [share, setShare] = useState(null);
-  const { accounts, activeRooms, stopped, online, offline, allStarted, allOnline } = roomView(status);
+  const view = useServerStatus(homeView, jsonEqual) || EMPTY_HOME;
+  const { accounts, activeRooms, stopped, online, offline, allStarted, allOnline } = view;
   const call = async path => {
     if (path === 'stop') {
       const players = activeRooms.reduce((sum, row) => sum + (row.room.players || 0), 0);
@@ -52,7 +72,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
     setActionError('');
     try {
       await api(path, {});
-      await onChanged?.();
+      await refreshServer();
     } catch (failure) {
       const message = failure.message || '操作失败';
       const detail = path === 'start' ? `${message}（已回滚本次启动的房间，详情见控制台日志）` : message;
@@ -74,13 +94,13 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
 
   return (
     <Stack spacing={{ xs: 2.2, sm: 3 }}>
-      {status.last_error && (
+      {view.lastError && (
         <Alert severity="warning">
           <Stack spacing={0.5}>
-            <Typography variant="body2">{status.last_error}</Typography>
-            {status.error_hint && (
+            <Typography variant="body2">{view.lastError}</Typography>
+            {view.errorHint && (
               <Typography variant="caption" color="text.secondary" display="block">
-                {status.error_stage ? `${errorStageLabel(status.error_stage)} · ` : ''}建议：{status.error_hint}
+                {view.errorStage ? `${errorStageLabel(view.errorStage)} · ` : ''}建议：{view.errorHint}
               </Typography>
             )}
           </Stack>
@@ -125,7 +145,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
         >
           <Box sx={{ minWidth: 0 }}>
             <Stack direction="row" spacing={1} alignItems="center">
-              <PhaseDot phase={status.phase} />
+              <PhaseDot phase={view.phase} />
               <Typography variant="overline" color="text.secondary" fontWeight={800}>
                 本地联机房间
               </Typography>
@@ -191,12 +211,12 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
         <Divider sx={{ my: { xs: 2, sm: 2.5 } }} />
 
         <Stack sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1 }}>
-          <Metric label="在线玩家" value={status.players ?? 0} hint="仅代理模式" />
+          <Metric label="在线玩家" value={view.players ?? 0} hint="仅代理模式" />
           <Metric label="账号" value={accounts.length} hint={`${activeRooms.length} 个运行中`} />
           <Metric
             label="在线时间"
-            value={<LiveDuration since={status.running ? status.connected_at : ''} />}
-            hint={status.retry_at ? '等待自动重连' : undefined}
+            value={<LiveDuration since={view.running ? view.connectedAt : ''} />}
+            hint={view.retryAt ? '等待自动重连' : undefined}
           />
         </Stack>
       </Box>
@@ -348,3 +368,5 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
     </Stack>
   );
 }
+
+export default React.memo(Overview);

@@ -5,6 +5,7 @@ import { copyText, getStored, setStored } from './util.js';
 import LoginView from './LoginView.jsx';
 import ConsoleView from './ConsoleView.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import { isAppMode } from './appMode.js';
 
 const ToastContext = createContext(() => {});
@@ -216,21 +217,23 @@ export default function App() {
       <ThemeProvider mode={mode} background={background} appMode={appMode} glass={glass} animations={animations}>
         <ToastContext.Provider value={notify}>
           <ConfirmContext.Provider value={confirm}>
-            {isLogin ? (
-              <LoginView
-                mode={mode}
-                toggleMode={toggleMode}
-                background={background}
-                toggleBackground={toggleBackground}
-              />
-            ) : (
-              <ConsoleView
-                mode={mode}
-                toggleMode={toggleMode}
-                background={background}
-                toggleBackground={toggleBackground}
-              />
-            )}
+            <ErrorBoundary>
+              {isLogin ? (
+                <LoginView
+                  mode={mode}
+                  toggleMode={toggleMode}
+                  background={background}
+                  toggleBackground={toggleBackground}
+                />
+              ) : (
+                <ConsoleView
+                  mode={mode}
+                  toggleMode={toggleMode}
+                  background={background}
+                  toggleBackground={toggleBackground}
+                />
+              )}
+            </ErrorBoundary>
             {toasts.length > 0 && (
               <Box
                 className="cd-toast-stack"

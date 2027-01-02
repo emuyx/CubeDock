@@ -58,6 +58,7 @@ import {
   stopRoom,
 } from './api.js';
 import { copyText, downloadText, errorStageLabel, roomTagValues, timestamp } from './util.js';
+import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import { useConfirm, useToast } from './App.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
@@ -101,25 +102,28 @@ function Metric({ label, value, hint }) {
   );
 }
 
-export default function AccountDashboard({
-  status,
-  accountIndex,
-  onChanged,
-  autoRefresh = true,
-  onAutoRefreshChange,
-  onBack,
-  onOpenProfiles,
-}) {
+function selectDashboardView(status, accountIndex) {
+  if (!status) return null;
+  return {
+    account: status.accounts?.[accountIndex] || null,
+    room: status.rooms?.[accountIndex] || { phase: 'stopped' },
+    profiles: status.config?.profiles || [],
+    events: (status.events || []).filter(event => !event.room || event.room === accountIndex + 1),
+    running: !!status.running,
+  };
+}
+
+function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChange, onBack, onOpenProfiles }) {
   const notify = useToast();
   const confirm = useConfirm();
   const theme = useTheme();
   const appMode = isAppMode();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
-  const account = status.accounts?.[accountIndex];
-  const room = status.rooms?.[accountIndex] || { phase: 'stopped' };
-  const profiles = status.config?.profiles || [];
-  const profile =
-    profiles.find(item => item.id === (account?.profile_id || status.config?.profiles?.[0]?.id)) || profiles[0];
+  const view = useServerStatus(status => selectDashboardView(status, accountIndex), jsonEqual);
+  const account = view?.account;
+  const room = view?.room || { phase: 'stopped' };
+  const profiles = view?.profiles || [];
+  const profile = profiles.find(item => item.id === (account?.profile_id || profiles[0]?.id)) || profiles[0];
   const roomSettings = room.settings || null;
   const effectiveRoom = roomSettings || profile;
   const roomPrivacy = effectiveRoom?.privacy ?? (effectiveRoom?.friends_only ? 1 : 0);
@@ -208,7 +212,7 @@ export default function AccountDashboard({
     try {
       await assignProfile(accountIndex, next, account);
       notify('已切换配置方案', 'success');
-      onChanged?.();
+      await refreshServer();
     } catch (failure) {
       notify(failure.message || '切换配置方案失败', 'error');
     } finally {
@@ -225,7 +229,7 @@ export default function AccountDashboard({
     try {
       await action(accountIndex, account);
       notify(message, 'success');
-      onChanged?.();
+      await refreshServer();
     } catch (failure) {
       notify(failure.message || '操作失败', 'error');
     } finally {
@@ -314,7 +318,7 @@ export default function AccountDashboard({
     }
   };
 
-  const events = (status.events || []).filter(event => !event.room || event.room === accountIndex + 1);
+  const events = view?.events || [];
   const needle = query.trim().toLowerCase();
   const visibleEvents = needle
     ? events.filter(event => `${event.time} ${event.source} ${event.message}`.toLowerCase().includes(needle))
@@ -659,7 +663,7 @@ export default function AccountDashboard({
                     try {
                       await setAccountKeepOnline(accountIndex, enabled, account);
                       notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
-                      onChanged?.();
+                      await refreshServer();
                     } catch (failure) {
                       notify(failure.message || '切换在线保活失败', 'error');
                     } finally {
@@ -695,7 +699,7 @@ export default function AccountDashboard({
                     try {
                       await setAutoFriendMembers(accountIndex, enabled, account);
                       notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
-                      onChanged?.();
+                      await refreshServer();
                     } catch (failure) {
                       notify(failure.message || '切换自动好友邀请失败', 'error');
                     } finally {
@@ -718,7 +722,7 @@ export default function AccountDashboard({
                 label="该账号使用的配置方案"
                 value={account?.profile_id || profile?.id || ''}
                 onChange={changeProfile}
-                disabled={status.running || assigning || profiles.length === 0}
+                disabled={!!view?.running || assigning || profiles.length === 0}
                 sx={{ maxWidth: 360 }}
               >
                 {profiles.map(item => (
@@ -748,7 +752,7 @@ export default function AccountDashboard({
                 <Button
                   size="small"
                   startIcon={<Refresh />}
-                  disabled={status.running || !!busy}
+                  disabled={!!view?.running || !!busy}
                   onClick={() => act('profile', refreshProfile, '账号资料已刷新')}
                 >
                   {busy === 'profile' ? '刷新中…' : '刷新资料'}
@@ -1045,7 +1049,7 @@ export default function AccountDashboard({
         onClose={() => setNameOpen(false)}
         onNamed={() => {
           setNameOpen(false);
-          onChanged?.();
+          refreshServer();
         }}
       />
 
@@ -1065,7 +1069,7 @@ export default function AccountDashboard({
         profile={profile}
         settings={room.settings}
         onClose={() => setRoomSettingsOpen(false)}
-        onSaved={() => onChanged?.()}
+        onSaved={() => refreshServer()}
       />
 
       <InviteFriendsDialog
@@ -1074,12 +1078,12 @@ export default function AccountDashboard({
         account={account}
         invitedOnly={roomPrivacy === 2}
         onClose={() => setInviteOpen(false)}
-        onInvited={result => {
+        onInvited={async result => {
           const parts = [`后端通知 ${result.invited || 0} 位`, `聊天邀请卡 ${result.cards || 0} 位`];
           if (result.whitelisted) parts.push(`白名单 ${result.whitelisted} 位`);
           if (result.warnings?.length) parts.push(result.warnings.join('；'));
           notify(parts.join('，'), result.warnings?.length ? 'warning' : 'success');
-          onChanged?.();
+          await refreshServer();
         }}
       />
 
@@ -1105,9 +1109,11 @@ export default function AccountDashboard({
           </IconButton>
         </DialogTitle>
         <DialogContent>
-          <SocialPanel status={status} active={socialOpen} fixedAccountIndex={accountIndex} />
+          <SocialPanel active={socialOpen} fixedAccountIndex={accountIndex} />
         </DialogContent>
       </Dialog>
     </Stack>
   );
 }
+
+export default React.memo(AccountDashboard);

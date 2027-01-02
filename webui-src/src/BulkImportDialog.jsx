@@ -16,11 +16,12 @@ import Stack from './Stack.jsx';
 import { PlayArrow, Stop } from './ui/index.js';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
+import { refreshServer } from './serverStore.js';
 
 const MAX_LINES = 50;
 const MAX_CHARS = 64 * 1024;
 
-export default function BulkImportDialog({ open, onClose, onChanged, running, profiles = [], defaultProfileId = '' }) {
+export default function BulkImportDialog({ open, onClose, running, profiles = [], defaultProfileId = '' }) {
   const notify = useToast();
   const [text, setText] = useState('');
   const [label, setLabel] = useState('');
@@ -133,7 +134,7 @@ export default function BulkImportDialog({ open, onClose, onChanged, running, pr
       setNotice('全部未成功；原内容已保留，可直接再次点击「开始导入」重试。');
     }
     setBusy(false);
-    onChanged?.();
+    await refreshServer();
     if (abort.current) {
       notify(`批量导入已停止：成功 ${ok}，失败 ${failed}`, 'warning');
       return;

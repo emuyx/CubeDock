@@ -5,20 +5,27 @@ import Typography from './Typography.jsx';
 import ComponentBrowser, { MAX_ROOM_COMPONENTS } from './ComponentBrowser.jsx';
 import { useConfigForm } from './configForm.jsx';
 import { useToast } from './App.jsx';
+import { jsonEqual, useServerStatus } from './serverStore.js';
 
 // ComponentCenterPage is the standalone component-center entry. It browses
 // with a chosen account (so the owned list follows that account); adding a
 // component asks which profile to write it to in the detail dialog.
-export default function ComponentCenterPage({ status, active = false, onOpenProfiles }) {
+function selectComponentCenterView(status) {
+  if (!status) return null;
+  return { accounts: status.accounts || [], profiles: status.config?.profiles || [], rooms: status.rooms || [] };
+}
+
+function ComponentCenterPage({ active = false, onOpenProfiles }) {
   const notify = useToast();
   const { form, updateProfile, save, busy, dirty, error } = useConfigForm();
-  const accounts = status?.accounts || [];
-  const profiles = form?.profiles || status?.config?.profiles || [];
-  const fallbackProfile = profiles[0]?.id || status?.config?.profiles?.[0]?.id || 'default';
+  const view = useServerStatus(selectComponentCenterView, jsonEqual);
+  const accounts = view?.accounts || [];
+  const profiles = form?.profiles || view?.profiles || [];
+  const fallbackProfile = profiles[0]?.id || view?.profiles?.[0]?.id || 'default';
   const runningProfileIDs = new Set(
     accounts
       .filter(account => {
-        const phase = status?.rooms?.[account.index]?.phase;
+        const phase = view?.rooms?.[account.index]?.phase;
         return !!phase && phase !== 'stopped';
       })
       .map(account => account.profile_id || fallbackProfile),
@@ -100,3 +107,5 @@ export default function ComponentCenterPage({ status, active = false, onOpenProf
     </Stack>
   );
 }
+
+export default React.memo(ComponentCenterPage);

@@ -21,6 +21,7 @@ import AccountAvatar from './AccountAvatar.jsx';
 import PhaseDot from './StatusDot.jsx';
 import PlayersDialog from './PlayersDialog.jsx';
 import { PAGE_LABELS } from './pages.js';
+import { jsonEqual, useServerStatus } from './serverStore.js';
 
 export const PAGES = [
   { key: 'home', label: PAGE_LABELS.home, icon: Home },
@@ -38,11 +39,17 @@ export function accountMode(status, account) {
   return room?.connection_mode || account.connection_mode || 'proxy';
 }
 
-export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
+function selectSidebar(status) {
+  if (!status) return null;
+  return { accounts: status.accounts || [], rooms: status.rooms || [] };
+}
+
+function SidebarNav({ page, onSelect, onOpenAccount }) {
   const notify = useToast();
   const [playersRoom, setPlayersRoom] = useState(null);
-  const accounts = status?.accounts || [];
-  const rooms = status?.rooms || [];
+  const serverView = useServerStatus(selectSidebar, jsonEqual);
+  const accounts = serverView?.accounts || [];
+  const rooms = serverView?.rooms || [];
 
   const copyRoom = async roomId => {
     try {
@@ -99,7 +106,7 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
         {accounts.map(account => {
           const room = rooms[account.index];
           const phase = room?.phase || 'stopped';
-          const proxy = accountMode(status, account) === 'proxy';
+          const proxy = accountMode(serverView, account) === 'proxy';
           const name = account.name || account.label || account.email || `房间 ${account.index + 1}`;
           return (
             <Box
@@ -182,12 +189,9 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
         </Button>
       )}
 
-      <PlayersDialog
-        open={playersRoom !== null}
-        roomIndex={playersRoom}
-        status={status}
-        onClose={() => setPlayersRoom(null)}
-      />
+      <PlayersDialog open={playersRoom !== null} roomIndex={playersRoom} onClose={() => setPlayersRoom(null)} />
     </Box>
   );
 }
+
+export default React.memo(SidebarNav);

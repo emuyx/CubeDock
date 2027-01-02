@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { useToast } from './App.jsx';
+import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 
 const ConfigFormContext = createContext(null);
 
@@ -53,37 +54,46 @@ export function duplicateProfile(profile, profiles) {
 
 // ConfigFormProvider keeps one editable Config shared by the Settings,
 // Profiles and Transfer pages, so editing one page cannot overwrite unsaved
-// changes from another.
-export function ConfigFormProvider({ status, onChanged, children }) {
+// changes from another. The saved config and revision come from the shared
+// server store.
+function selectConfigView(status) {
+  if (!status) return null;
+  return { config: status.config || null, revision: status.config_revision ?? 0 };
+}
+
+export function ConfigFormProvider({ children }) {
   const notify = useToast();
+  const serverView = useServerStatus(selectConfigView, jsonEqual);
+  const serverConfig = serverView?.config || null;
+  const serverRevision = serverView?.revision ?? 0;
   const [form, setForm] = useState(null);
   const editVersion = useRef(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [externalChanged, setExternalChanged] = useState(false);
-  const signature = useMemo(() => JSON.stringify(status.config || {}), [status.config]);
+  const signature = useMemo(() => JSON.stringify(serverConfig || {}), [serverConfig]);
   const [seenSignature, setSeenSignature] = useState(() => signature);
   // The revision must be the one seen when this draft started. Using the live
   // revision would silently accept an external edit made while the form is
   // dirty and overwrite it.
-  const [seenRevision, setSeenRevision] = useState(() => status.config_revision);
+  const [seenRevision, setSeenRevision] = useState(() => serverRevision);
 
   useEffect(() => {
-    if (status.config_revision < seenRevision) return;
+    if (serverRevision < seenRevision) return;
     if (
       !dirty &&
-      status.config &&
-      (JSON.stringify(form) !== signature || signature !== seenSignature || status.config_revision !== seenRevision)
+      serverConfig &&
+      (JSON.stringify(form) !== signature || signature !== seenSignature || serverRevision !== seenRevision)
     ) {
-      setForm(JSON.parse(JSON.stringify(status.config)));
+      setForm(JSON.parse(JSON.stringify(serverConfig)));
       setSeenSignature(signature);
-      setSeenRevision(status.config_revision);
+      setSeenRevision(serverRevision);
       setExternalChanged(false);
     } else if (dirty) {
       setExternalChanged(signature !== seenSignature);
     }
-  }, [signature, dirty, seenSignature, seenRevision, status.config_revision, status.config, form]);
+  }, [signature, dirty, seenSignature, seenRevision, serverRevision, serverConfig, form]);
 
   const update = (field, value) => {
     setForm(current => ({ ...current, [field]: value }));
@@ -145,14 +155,14 @@ export function ConfigFormProvider({ status, onChanged, children }) {
       // The revision makes a concurrent TUI save fail instead of being
       // silently overwritten.
       const result = await api('config', {
-        config: { ...form, debug: !!status.config?.debug },
+        config: { ...form, debug: !!serverConfig?.debug },
         revision: seenRevision,
       });
       if (typeof result?.config_revision === 'number') {
         setSeenRevision(result.config_revision);
       }
       setSeenSignature(JSON.stringify(form));
-      await onChanged?.();
+      await refreshServer();
       if (editVersion.current !== submitted) {
         notify('已保存提交时的设置，后续修改尚未保存', 'success');
         return false;
@@ -170,11 +180,11 @@ export function ConfigFormProvider({ status, onChanged, children }) {
   };
 
   const reload = () => {
-    if (!status.config) return;
-    setForm(JSON.parse(JSON.stringify(status.config)));
+    if (!serverConfig) return;
+    setForm(JSON.parse(JSON.stringify(serverConfig)));
     setDirty(false);
     setSeenSignature(signature);
-    setSeenRevision(status.config_revision);
+    setSeenRevision(serverRevision);
     setExternalChanged(false);
     setError('');
   };

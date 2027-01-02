@@ -50,6 +50,7 @@ import { checkPacks, getPacks, refreshPacks } from './api.js';
 import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
+import { jsonEqual, useServerStatus } from './serverStore.js';
 import HelpTip, { FieldHint } from './HelpTip.jsx';
 import { BUILT_IN_ROOM_NAME, MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';
 
@@ -69,7 +70,12 @@ function splitLimbo(value) {
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
-export default function ProfilesPanel({ status, active, onOpenComponentCenter }) {
+function selectProfilesView(status) {
+  if (!status) return null;
+  return { accounts: status.accounts || [], rooms: status.rooms || [], profiles: status.config?.profiles || [] };
+}
+
+function ProfilesPanel({ active, onOpenComponentCenter }) {
   const appMode = isAppMode();
   const narrow = useMediaQuery(theme => theme.breakpoints.down('md'));
   const mobile = appMode && narrow;
@@ -91,7 +97,9 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
     discard,
   } = useConfigForm();
   const profiles = form?.profiles || [];
-  const accounts = status.accounts || [];
+  const serverView = useServerStatus(selectProfilesView, jsonEqual);
+  const accounts = serverView?.accounts || [];
+  const serverProfiles = serverView?.profiles || [];
   const [selectedId, setSelectedId] = useState(null);
   const [tab, setTab] = useState(0);
   const [mobileEditing, setMobileEditing] = useState(false);
@@ -123,7 +131,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
   const profile = profiles.find(item => item.id === selectedId) || profiles[0] || null;
   const profileId = profile?.id || '';
   const transfer = profile?.connection_mode === 'transfer';
-  const fallbackProfile = status.config?.profiles?.[0]?.id || 'default';
+  const fallbackProfile = serverProfiles[0]?.id || 'default';
   const assignedCount = id => accounts.filter(account => (account.profile_id || fallbackProfile) === id).length;
   const selectedAccounts = profile ? assignedCount(profile.id) : 0;
   // Only the profile whose own room is running is locked; unrelated profiles
@@ -131,7 +139,7 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
   const profileRunning = id =>
     accounts.some(account => {
       const assigned = account.profile_id || fallbackProfile;
-      const phase = status.rooms?.[account.index]?.phase;
+      const phase = serverView?.rooms?.[account.index]?.phase;
       return assigned === id && !!phase && phase !== 'stopped';
     });
   const profileBusy = profile ? profileRunning(profile.id) : false;
@@ -1213,3 +1221,5 @@ export default function ProfilesPanel({ status, active, onOpenComponentCenter })
     </Stack>
   );
 }
+
+export default React.memo(ProfilesPanel);

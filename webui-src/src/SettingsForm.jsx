@@ -22,16 +22,18 @@ import { getBackup, restoreConfig } from './api.js';
 import { useConfigForm } from './configForm.jsx';
 import { downloadText, timestamp } from './util.js';
 import { useConfirm, useToast } from './App.jsx';
+import { refreshServer, useServerStatus } from './serverStore.js';
 import { AppearanceSettings } from './AppearanceSettings.jsx';
 
 const grid = { display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } };
 
-export default function SettingsForm({ status, onChanged }) {
+function SettingsForm() {
   const appMode = isAppMode();
   const notify = useToast();
   const confirm = useConfirm();
   const { form, update, save, busy, error, externalChanged, reload, discard } = useConfigForm();
-  const running = !!status.running;
+  const running = useServerStatus(status => !!status?.running);
+  const configRevision = useServerStatus(status => status?.config_revision ?? 0);
   const [tab, setTab] = useState(0);
   const [includePassword, setIncludePassword] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -100,9 +102,9 @@ export default function SettingsForm({ status, onChanged }) {
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed?.config) throw new Error('这个文件不是 CubeDock 的配置备份');
-      const result = await restoreConfig(parsed.config, status.config_revision);
+      const result = await restoreConfig(parsed.config, configRevision);
       discard?.();
-      onChanged?.();
+      await refreshServer();
       notify(
         result.warnings?.length ? `配置已恢复；${result.warnings.join('；')}` : '配置已恢复',
         result.warnings?.length ? 'warning' : 'success',
@@ -359,3 +361,5 @@ export default function SettingsForm({ status, onChanged }) {
     </Box>
   );
 }
+
+export default React.memo(SettingsForm);

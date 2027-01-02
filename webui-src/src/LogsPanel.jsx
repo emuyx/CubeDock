@@ -18,6 +18,7 @@ import { useTheme } from './ui/index.js';
 import { downloadText, eventLevel, timestamp } from './util.js';
 import { api, runConsole } from './api.js';
 import { useToast } from './App.jsx';
+import { eventsEqual, refreshServer, useServerStatus } from './serverStore.js';
 
 const maxTranscriptLines = 200;
 const maxHistoryLines = 100;
@@ -30,7 +31,11 @@ function clockNow() {
   return new Date().toLocaleTimeString('zh-CN', { hour12: false });
 }
 
-export default function LogsPanel({ events = [], debugEnabled = false, onDebugChanged, active = true }) {
+const EMPTY_EVENTS = [];
+
+function LogsPanel() {
+  const events = useServerStatus(status => status?.events || EMPTY_EVENTS, eventsEqual);
+  const debugEnabled = useServerStatus(status => !!status?.config?.debug);
   const appMode = isAppMode();
   const theme = useTheme();
   const notify = useToast();
@@ -171,7 +176,7 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
     try {
       await api('debug', { enabled });
       notify(enabled ? 'Debug 详细日志已开启' : 'Debug 详细日志已关闭', 'success');
-      onDebugChanged?.();
+      await refreshServer();
     } catch (failure) {
       notify(failure.message || '切换 Debug 失败', 'error');
     } finally {
@@ -377,3 +382,5 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
     </Stack>
   );
 }
+
+export default React.memo(LogsPanel);
