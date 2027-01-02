@@ -914,8 +914,11 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 					// Publish the host before the status flips to online:
 					// callers that react to Phase "online" (online settings,
 					// room members, the players panel) resolve the host by
-					// index and must never observe online without it.
+					// index and must never observe online without it, and the
+					// node diagnostics below must already be part of the
+					// online snapshot rather than arriving a moment later.
 					s.registerRoomHost(index, host, info)
+					diag := s.onlineDiagnostics(profile, openedAt)
 					s.manager.updateRoom(index, func(status *RoomStatus) {
 						status.Phase = "online"
 						status.RoomID = host.RoomID()
@@ -923,6 +926,12 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 						status.LastError = ""
 						status.ErrorStage = ""
 						status.ErrorHint = ""
+						status.TransferNodeID = info.TransferNodeID
+						status.TransferNodeType = info.TransferNodeType
+						status.TransferNodeStatus = info.TransferNodeStatus
+						status.ReadyBroadcastSeconds = int(diag.readyInterval.Seconds())
+						status.RoomRefreshSeconds = diag.refreshSeconds
+						status.NextRoomRefreshAt = diag.nextRefreshAt
 					})
 					rl.event(fmt.Sprintf("房间 %d 已上线（配置方案「%s」，协议 %d，上游 %s），房主机器人持续保活",
 						host.RoomID(), profile.Name, info.ProtocolID, upstreamDescription(profile)))
@@ -1274,6 +1283,30 @@ func (s *roomSupervisor) disconnectRoomGuests(host roomHost, rl roomLog) int {
 	return count
 }
 
+// onlineDiagnostics carries the status fields for an opened room that derive
+// from its profile and TanLobby node. They are applied with the online flip
+// so a snapshot that reports Phase "online" already carries the transfer-node
+// diagnostics, ready-broadcast interval and refresh schedule.
+type onlineDiagnostics struct {
+	readyInterval  time.Duration
+	refreshSeconds int
+	nextRefreshAt  string
+}
+
+func (s *roomSupervisor) onlineDiagnostics(profile config.Profile, now time.Time) onlineDiagnostics {
+	cfg := s.manager.Config()
+	refreshEvery := s.refreshInterval(profile)
+	nextRefreshAt := ""
+	if refreshEvery > 0 {
+		nextRefreshAt = now.Add(refreshEvery).Format(time.RFC3339)
+	}
+	return onlineDiagnostics{
+		readyInterval:  readyBroadcastInterval(profile, cfg),
+		refreshSeconds: int(roomRefreshInterval(profile).Seconds()),
+		nextRefreshAt:  nextRefreshAt,
+	}
+}
+
 // registerRoomHost publishes the online room host and its friend credentials.
 // It runs before the room's status flips to online so a snapshot that reports
 // the room as online always resolves the host (online settings updates and
@@ -1312,22 +1345,11 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	// announced once; keep re-announcing while the room stays online so a
 	// client that leaves and rejoins does not wait for a long stale window.
 	rl.debug("房间宿主能力：" + capabilitySummary(host))
+	// The node diagnostics and refresh schedule were already published with
+	// the online flip (see run); serveRoom only derives the loop intervals.
 	cfg := s.manager.Config()
 	readyInterval := readyBroadcastInterval(profile, cfg)
 	refreshEvery := s.refreshInterval(profile)
-	refreshSeconds := int(roomRefreshInterval(profile).Seconds())
-	nextRefreshAt := ""
-	if refreshEvery > 0 {
-		nextRefreshAt = time.Now().Add(refreshEvery).Format(time.RFC3339)
-	}
-	s.manager.updateRoom(index, func(status *RoomStatus) {
-		status.TransferNodeID = info.TransferNodeID
-		status.TransferNodeType = info.TransferNodeType
-		status.TransferNodeStatus = info.TransferNodeStatus
-		status.ReadyBroadcastSeconds = int(readyInterval.Seconds())
-		status.RoomRefreshSeconds = refreshSeconds
-		status.NextRoomRefreshAt = nextRefreshAt
-	})
 	if ready, ok := host.(readyBroadcaster); ok {
 		rl.debug(fmt.Sprintf("启用周期 SAY_READY：间隔 %.0f 秒（模式=%s，方案=%d 秒，全局=%d 秒）",
 			readyInterval.Seconds(), profile.ConnectionMode, profile.ReadyBroadcastSeconds, cfg.ReadyBroadcastSeconds))
