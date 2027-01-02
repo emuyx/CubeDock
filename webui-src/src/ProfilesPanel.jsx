@@ -51,6 +51,7 @@ import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
 import { loadProfileSchema, validateProfile } from './profileSchema.js';
+import SchemaForm from './SchemaForm.jsx';
 import { jsonEqual, useServerStatus } from './serverStore.js';
 import HelpTip, { FieldHint } from './HelpTip.jsx';
 import { BUILT_IN_ROOM_NAME, MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';
@@ -167,6 +168,35 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
       updateProfile(profile.id, key, value);
     }
     notify(`已套用模板「${template.label}」，可继续微调后保存`, 'success');
+  };
+
+  // The limbo address is edited as a host + port pair; SchemaForm calls this
+  // for the limbo_upstream field and falls back to its generic widgets for the
+  // rest of the group.
+  const renderLimboField = (field, { disabled }) => {
+    if (field.key !== 'limbo_upstream') return undefined;
+    return (
+      <Box sx={{ ...grid, gridColumn: '1 / -1' }}>
+        <TextField
+          label="中转房间监听地址"
+          value={limboHost}
+          onChange={event => updateLimbo(event.target.value, limboPort)}
+          disabled={disabled}
+          fullWidth
+          helperText={<FieldHint help="每个转服方案使用独立端口，不能与其他方案重复。">一般保持 127.0.0.1</FieldHint>}
+        />
+        <TextField
+          label="中转房间端口"
+          type="number"
+          value={limboPort}
+          onChange={event => updateLimbo(limboHost, event.target.value)}
+          disabled={disabled}
+          fullWidth
+          slotProps={{ htmlInput: { min: 1, max: 65535 } }}
+          helperText="每个转服方案独立监听"
+        />
+      </Box>
+    );
   };
 
   // Validate the draft against the server-provided field schema before saving
@@ -633,32 +663,6 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                           </Typography>
                         </Box>
                       )}
-                      {transfer && (
-                        <Box sx={grid}>
-                          <TextField
-                            label="中转房间监听地址"
-                            value={limboHost}
-                            onChange={event => updateLimbo(event.target.value, limboPort)}
-                            disabled={profileBusy}
-                            fullWidth
-                            helperText={
-                              <FieldHint help="每个转服方案使用独立端口，不能与其他方案重复。">
-                                一般保持 127.0.0.1
-                              </FieldHint>
-                            }
-                          />
-                          <TextField
-                            label="中转房间端口"
-                            type="number"
-                            value={limboPort}
-                            onChange={event => updateLimbo(limboHost, event.target.value)}
-                            disabled={profileBusy}
-                            fullWidth
-                            slotProps={{ htmlInput: { min: 1, max: 65535 } }}
-                            helperText="每个转服方案独立监听"
-                          />
-                        </Box>
-                      )}
                       <NumericField
                         label="房间协议版本"
                         value={profile.lobby_protocol_id ?? 43}
@@ -1057,33 +1061,13 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                   <TabPanel owner="profile-tabs" index={2}>
                     {transfer ? (
                       <Stack spacing={2.2}>
-                        <TextField
-                          label="资源包目录"
-                          value={profile.limbo_packs_dir || ''}
-                          onChange={event => updateProfile(profile.id, 'limbo_packs_dir', event.target.value)}
+                        <SchemaForm
+                          schema={profileSchema}
+                          group="packs"
+                          value={profile}
+                          onChange={(key, value) => updateProfile(profile.id, key, value)}
                           disabled={profileBusy}
-                          fullWidth
-                          helperText={
-                            <FieldHint help="留空时使用数据目录下 packs/<方案ID>/，避免不同服务器的资源包混在一起。">
-                              留空时按方案自动创建
-                            </FieldHint>
-                          }
                         />
-                        <Stack direction="row" spacing={0.2} alignItems="center">
-                          <FormControlLabel
-                            control={
-                              <Switch
-                                checked={!!profile.limbo_auto_pull_packs}
-                                onChange={event =>
-                                  updateProfile(profile.id, 'limbo_auto_pull_packs', event.target.checked)
-                                }
-                                disabled={profileBusy}
-                              />
-                            }
-                            label="开房时自动从服务器拉取资源包"
-                          />
-                          <HelpTip title="关闭后只使用本地资源包；可以随时在下方手动拉取。自动拉取失败不会阻止开房。" />
-                        </Stack>
                         <Divider />
                         <Stack
                           direction="row"
@@ -1206,54 +1190,19 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                 {tab === 3 && (
                   <TabPanel owner="profile-tabs" index={3}>
                     {transfer ? (
-                      <Stack spacing={2.2}>
-                        <Box>
-                          <FormControlLabel
-                            control={
-                              <Switch
-                                checked={profile.auto_transfer === false}
-                                onChange={event => updateProfile(profile.id, 'auto_transfer', !event.target.checked)}
-                                disabled={profileBusy}
-                              />
-                            }
-                            label="显示转服菜单"
-                          />
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            默认关闭：资源包完成后自动转服。开启后玩家需要在菜单里点击按钮才 Transfer。
-                          </Typography>
-                        </Box>
-                        <Box sx={grid}>
-                          <TextField
-                            label="表单标题"
-                            value={profile.limbo_form_title || ''}
-                            onChange={event => updateProfile(profile.id, 'limbo_form_title', event.target.value)}
-                            disabled={profileBusy}
-                            fullWidth
-                            helperText="默认 CubeDock Limbo"
-                          />
-                          <TextField
-                            label="按钮文字"
-                            value={profile.limbo_form_button || ''}
-                            onChange={event => updateProfile(profile.id, 'limbo_form_button', event.target.value)}
-                            disabled={profileBusy}
-                            fullWidth
-                            helperText="表单固定包含「断开连接」按钮"
-                          />
-                        </Box>
-                        <TextField
-                          label="表单内容"
-                          value={profile.limbo_form_content || ''}
-                          onChange={event => updateProfile(profile.id, 'limbo_form_content', event.target.value)}
+                      <>
+                        <SchemaForm
+                          schema={profileSchema}
+                          group="limbo"
+                          value={profile}
+                          onChange={(key, value) => updateProfile(profile.id, key, value)}
                           disabled={profileBusy}
-                          fullWidth
-                          multiline
-                          minRows={3}
-                          helperText="支持换行；默认 点击下方按钮进入服务器。"
+                          renderField={renderLimboField}
                         />
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.6 }}>
                           玩家误关提示页面时会在 1 秒后自动重新打开；点击「断开连接」会正常退出中转房间。
                         </Typography>
-                      </Stack>
+                      </>
                     ) : (
                       <Alert severity="info">提示页面只在中转房间使用。代理模式不需要配置。</Alert>
                     )}

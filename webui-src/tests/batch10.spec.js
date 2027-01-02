@@ -46,7 +46,8 @@ test('profile templates come from the server schema and apply to the draft', asy
   await expect(home.getByText('转服模式（先进中转房间）')).toBeVisible();
   // The template also fills the target server address of the connection tab.
   await expect(home.locator('input[value="127.0.0.1:19134"]').first()).toBeVisible();
-  // The connection tab also shows the split limbo host/port fields.
+  // The limbo host/port live on the 提示页面 tab (schema group limbo).
+  await home.getByRole('tab', { name: '提示页面' }).click();
   await expect(home.locator('input[value="127.0.0.1"]').first()).toBeVisible();
   await expect(home.locator('input[value="19133"]').first()).toBeVisible();
   expect(errors).toEqual([]);

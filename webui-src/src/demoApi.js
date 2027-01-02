@@ -656,6 +656,7 @@ export function installDemoApi() {
             groups: [
               { key: 'connection', label: '连接' },
               { key: 'room', label: '房间' },
+              { key: 'packs', label: '资源包' },
               { key: 'limbo', label: '提示页面' },
             ],
             fields: [
@@ -672,6 +673,24 @@ export function installDemoApi() {
               },
               { key: 'upstream', label: '服务器地址', group: 'connection', type: 'text', required: true },
               { key: 'limbo_upstream', label: '中转服务器地址', group: 'limbo', type: 'text' },
+              { key: 'limbo_packs_dir', label: '资源包目录', group: 'packs', type: 'text' },
+              {
+                key: 'limbo_auto_pull_packs',
+                label: '自动拉取后端资源包',
+                group: 'packs',
+                type: 'switch',
+                default: true,
+              },
+              {
+                key: 'auto_transfer',
+                label: '自动转服（不显示提示页面）',
+                group: 'limbo',
+                type: 'switch',
+                default: true,
+              },
+              { key: 'limbo_form_title', label: '提示页面标题', group: 'limbo', type: 'text', max_length: 64 },
+              { key: 'limbo_form_content', label: '提示页面内容', group: 'limbo', type: 'textarea', max_length: 2000 },
+              { key: 'limbo_form_button', label: '按钮文字', group: 'limbo', type: 'text', max_length: 64 },
               { key: 'room_name', label: '房间名', group: 'room', type: 'text', required: true, max_length: 40 },
               {
                 key: 'max_players',
