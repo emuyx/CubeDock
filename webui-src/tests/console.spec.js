@@ -218,7 +218,7 @@ test('home exposes account dashboard shortcuts', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo.html?app=1');
 
-  await expect(page.getByText('账号仪表盘')).toBeVisible();
+  await expect(page.getByText('0 / 3 在线')).toBeVisible();
   await page.getByRole('button', { name: '打开 方块小助手 的仪表盘' }).click();
   await expect(page.getByRole('heading', { name: '方块小助手' })).toBeVisible();
   await expect(page.getByRole('button', { name: '返回' })).toBeVisible();

@@ -9,12 +9,13 @@ export function roomView(status) {
   const stopped = [];
   accounts.forEach((account, index) => {
     const room = status.rooms?.[index];
+    const id = room?.profile_id || account.profile_id || profiles[0]?.id;
+    const profile = profiles.find(item => item.id === id);
+    const profileName = room?.profile_name || profile?.name || '方案未知';
     if (!room?.phase || room.phase === 'stopped') {
-      stopped.push({ account, index });
+      stopped.push({ account, index, profile, profileName });
       return;
     }
-    const id = room.profile_id || account.profile_id || profiles[0]?.id;
-    const profile = profiles.find(item => item.id === id);
     // Online edits (room.settings) override the profile. The share dialog and
     // invitation text must use the effective values so they match the live room.
     const roomName = room.settings?.room_name || profile?.room_name || '';
@@ -24,7 +25,7 @@ export function roomView(status) {
       index,
       profile,
       roomId: shareableId(room),
-      profileName: room.profile_name || profile?.name || '方案未知',
+      profileName,
       roomName,
       roomPassword,
     });

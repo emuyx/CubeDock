@@ -46,8 +46,7 @@ import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 import DiagnosticsPanel from './DiagnosticsPanel.jsx';
 import FaqPanel from './FaqPanel.jsx';
 import LogsPanel from './LogsPanel.jsx';
-import Overview from './Overview.jsx';
-import MobileHome from './MobileHome.jsx';
+import HomePage from './HomePage.jsx';
 import ProfilesPanel from './ProfilesPanel.jsx';
 import ComponentCenterPage from './ComponentCenterPage.jsx';
 import SettingsForm from './SettingsForm.jsx';
@@ -980,11 +979,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 >
                   {renderPlane(
                     'home',
-                    appMode ? (
-                      <MobileHome onOpenSetup={openSetup} onOpenAccount={openAccount} onOpenLogs={openLogs} />
-                    ) : (
-                      <Overview onOpenSetup={openSetup} onOpenAccount={openAccount} onOpenLogs={openLogs} />
-                    ),
+                    <HomePage onOpenSetup={openSetup} onOpenAccount={openAccount} onOpenLogs={openLogs} />,
                   )}
                   {renderPlane(
                     'accounts',
