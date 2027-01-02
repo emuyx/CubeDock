@@ -10,6 +10,7 @@ import {
   InputAdornment,
   MenuItem,
   Tab,
+  TabPanel,
   Tabs,
   TextField,
   ToggleButton,
@@ -584,6 +585,7 @@ export default function AccountLogin({
 
       <Box>
         <Tabs
+          id="login-mode-tabs"
           value={mode}
           onChange={changeMode}
           variant="fullWidth"
@@ -630,7 +632,9 @@ export default function AccountLogin({
 
       <Divider />
 
-      {mode === 'password' ? passwordPanel : sauthPanel}
+      <TabPanel owner="login-mode-tabs" index={mode === 'password' ? 0 : 1}>
+        {mode === 'password' ? passwordPanel : sauthPanel}
+      </TabPanel>
 
       {!compact && (
         <>

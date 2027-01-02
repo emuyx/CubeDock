@@ -5,6 +5,7 @@ import React, {
   forwardRef,
   isValidElement,
   useContext,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -206,6 +207,8 @@ export const TableCell = forwardRef(function TableCell(
 // Tabs
 // ---------------------------------------------------------------------------
 
+const TAB_NAV_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+
 export const Tabs = forwardRef(function Tabs(
   {
     value,
@@ -214,6 +217,7 @@ export const Tabs = forwardRef(function Tabs(
     allowScrollButtonsMobile: _allowScrollButtonsMobile,
     scrollButtons: _scrollButtons,
     centered: _centered = false,
+    id,
     sx,
     className,
     children,
@@ -221,6 +225,8 @@ export const Tabs = forwardRef(function Tabs(
   },
   ref,
 ) {
+  const autoId = useId();
+  const baseId = id || autoId;
   const listRef = useRef(null);
   const mergedRef = node => {
     listRef.current = node;
@@ -235,6 +241,28 @@ export const Tabs = forwardRef(function Tabs(
     disabled: !!(isValidElement(child) && child.props.disabled),
   }));
   const activeIndex = descriptors.findIndex(item => item.value === value);
+  const firstEnabled = descriptors.findIndex(item => !item.disabled);
+
+  // WAI-ARIA tabs pattern: arrow keys / Home / End move between enabled tabs
+  // (automatic activation) while Tab only stops on the selected tab (roving
+  // tabindex). Disabled tabs are skipped.
+  const onKeyDown = event => {
+    if (!TAB_NAV_KEYS.includes(event.key)) return;
+    const enabled = descriptors.map((item, index) => ({ ...item, index })).filter(item => !item.disabled);
+    if (enabled.length === 0) return;
+    event.preventDefault();
+    const position = enabled.findIndex(item => item.index === activeIndex);
+    let next;
+    if (event.key === 'Home') next = enabled[0];
+    else if (event.key === 'End') next = enabled[enabled.length - 1];
+    else {
+      const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+      const step = forward ? 1 : -1;
+      next = position === -1 ? enabled[0] : enabled[(position + step + enabled.length) % enabled.length];
+    }
+    if (next.value !== value) onChange?.(event, next.value);
+    listRef.current?.querySelector(`[data-tab-index="${next.index}"]`)?.focus();
+  };
 
   useLayoutEffect(() => {
     const node = listRef.current;
@@ -293,6 +321,7 @@ export const Tabs = forwardRef(function Tabs(
     <div
       ref={mergedRef}
       role="tablist"
+      onKeyDown={onKeyDown}
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
       className={cx(
@@ -311,6 +340,9 @@ export const Tabs = forwardRef(function Tabs(
         return cloneElement(child, {
           __index: index,
           __selected: active,
+          __tabbable: active || (activeIndex === -1 && index === firstEnabled),
+          __tabId: `${baseId}-tab-${index}`,
+          __panelId: `${baseId}-panel-${index}`,
           onClick: event => {
             child.props.onClick?.(event);
             if (!event.defaultPrevented && tabValue !== value) onChange?.(event, tabValue);
@@ -329,7 +361,21 @@ export const Tabs = forwardRef(function Tabs(
 });
 
 export const Tab = forwardRef(function Tab(
-  { label, value: _value, __index, __selected = false, disabled = false, onClick, sx, className, children, ...rest },
+  {
+    label,
+    value: _value,
+    __index,
+    __selected = false,
+    __tabbable,
+    __tabId,
+    __panelId,
+    disabled = false,
+    onClick,
+    sx,
+    className,
+    children,
+    ...rest
+  },
   ref,
 ) {
   return (
@@ -337,7 +383,11 @@ export const Tab = forwardRef(function Tab(
       ref={ref}
       type="button"
       role="tab"
+      id={__tabId}
       aria-selected={__selected}
+      aria-controls={__panelId}
+      tabIndex={__tabbable === undefined ? undefined : __tabbable ? 0 : -1}
+      data-tab-index={__index}
       disabled={disabled}
       onClick={onClick}
       className={cx('cd-tab', __selected && 'cd-tab-active', className, sxClass(sx))}
@@ -345,6 +395,25 @@ export const Tab = forwardRef(function Tab(
     >
       {label ?? children}
     </button>
+  );
+});
+
+// TabPanel renders the content of one tab. Pass the same `owner` id as the
+// Tabs `id` (and the tab's 0-based index) to link aria-controls and
+// aria-labelledby in both directions.
+export const TabPanel = forwardRef(function TabPanel({ owner, index = 0, sx, className, children, ...rest }, ref) {
+  const linked = Boolean(owner) && Number.isInteger(index);
+  return (
+    <div
+      ref={ref}
+      role="tabpanel"
+      id={linked ? `${owner}-panel-${index}` : undefined}
+      aria-labelledby={linked ? `${owner}-tab-${index}` : undefined}
+      className={cx('cd-tab-panel', className, sxClass(sx))}
+      {...rest}
+    >
+      {children}
+    </div>
   );
 });
 

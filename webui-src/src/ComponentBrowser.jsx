@@ -13,6 +13,7 @@ import {
   MenuItem,
   Switch,
   Tab,
+  TabPanel,
   Tabs,
   TextField,
   ToggleButton,
@@ -464,14 +465,14 @@ export default function ComponentBrowser({
           </Stack>
         )}
 
-        <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="fullWidth">
+        <Tabs id="component-tabs" value={tab} onChange={(_, value) => setTab(value)} variant="fullWidth">
           <Tab label="搜索" value={0} />
           <Tab label={`已拥有（${owned.length}）`} value={1} />
           <Tab label="开发者" value={2} />
         </Tabs>
 
         {tab === 0 && (
-          <>
+          <TabPanel owner="component-tabs" index={0}>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} alignItems={{ xs: 'stretch', sm: 'center' }}>
               <TextField
                 fullWidth
@@ -523,11 +524,11 @@ export default function ComponentBrowser({
                 {results.length < total && !exact && <LoadMore onLoad={() => runSearch(true)} disabled={loading} />}
               </>
             )}
-          </>
+          </TabPanel>
         )}
 
         {tab === 1 && (
-          <>
+          <TabPanel owner="component-tabs" index={1}>
             <ToggleButtonGroup
               exclusive
               size="small"
@@ -554,119 +555,129 @@ export default function ComponentBrowser({
                 <Box sx={CARD_GRID}>{renderCards(visibleOwned)}</Box>
               </>
             )}
-          </>
+          </TabPanel>
         )}
 
-        {tab === 2 &&
-          (activeDeveloper ? (
-            <>
-              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                <Button
-                  size="small"
-                  onClick={() => {
-                    setActiveDeveloper(null);
-                    setDevComponents([]);
-                    setDevCompError('');
-                  }}
-                >
-                  ← 返回开发者
-                </Button>
-                <Avatar src={activeDeveloper.avatar_url || undefined} sx={{ width: 32, height: 32, fontSize: 14 }}>
-                  {(activeDeveloper.name || '?').slice(0, 1)}
-                </Avatar>
-                <Typography variant="subtitle2" fontWeight={700}>
-                  {activeDeveloper.name}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {visibleDevComponents.length} / {devComponents.length} 个组件
-                </Typography>
-              </Stack>
-              <ToggleButtonGroup
-                exclusive
-                size="small"
-                value={devType}
-                sx={TYPE_TOGGLE_SX}
-                onChange={(_, value) => {
-                  if (value !== null) setDevType(value);
-                }}
-              >
-                <ToggleButton value={0}>全部</ToggleButton>
-                <ToggleButton value={3}>材质</ToggleButton>
-                <ToggleButton value={2}>组件</ToggleButton>
-              </ToggleButtonGroup>
-              {devCompError && <Alert severity="error">{devCompError}</Alert>}
-              {devCompLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
-              {!devCompLoading && !devCompError && visibleDevComponents.length === 0 && (
-                <Typography variant="body2" color="text.secondary">
-                  该筛选下暂无组件。
-                </Typography>
-              )}
-              {visibleDevComponents.length > 0 && <Box sx={CARD_GRID}>{renderCards(visibleDevComponents)}</Box>}
-              {devComponents.length < devCompTotal && !devCompLoading && (
-                <LoadMore onLoad={() => loadDeveloper(activeDeveloper, true)} disabled={devCompLoading} />
-              )}
-            </>
-          ) : (
-            <>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} alignItems={{ xs: 'stretch', sm: 'center' }}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  label="开发者名称"
-                  value={devKeyword}
-                  onChange={event => setDevKeyword(event.target.value)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') runDeveloperSearch(false);
-                  }}
-                  placeholder="如：像素奇、纯白喵"
-                />
-                <Button
-                  variant="contained"
-                  onClick={() => runDeveloperSearch(false)}
-                  disabled={devLoading || !accounts.length}
-                >
-                  搜索开发者
-                </Button>
-              </Stack>
-              {devError && <Alert severity="error">{devError}</Alert>}
-              {devLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
-              {!devLoading && !devError && developers.length === 0 && (
-                <Typography variant="body2" color="text.secondary">
-                  输入开发者名称后搜索。
-                </Typography>
-              )}
-              {developers.length > 0 && (
-                <>
-                  <Typography variant="caption" color="text.secondary">
-                    共 {devTotal} 个开发者，已显示 {developers.length} 个
+        {tab === 2 && (
+          <TabPanel owner="component-tabs" index={2}>
+            {activeDeveloper ? (
+              <>
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setActiveDeveloper(null);
+                      setDevComponents([]);
+                      setDevCompError('');
+                    }}
+                  >
+                    ← 返回开发者
+                  </Button>
+                  <Avatar src={activeDeveloper.avatar_url || undefined} sx={{ width: 32, height: 32, fontSize: 14 }}>
+                    {(activeDeveloper.name || '?').slice(0, 1)}
+                  </Avatar>
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    {activeDeveloper.name}
                   </Typography>
-                  <List dense disablePadding sx={{ maxHeight: 520, overflowY: 'auto' }}>
-                    {developers.map(developer => (
-                      <ListItem
-                        key={developer.developer_id}
-                        disableGutters
-                        secondaryAction={
-                          <Button size="small" onClick={() => loadDeveloper(developer)}>
-                            查看组件
-                          </Button>
-                        }
-                      >
-                        <ListItemAvatar>
-                          <Avatar src={developer.avatar_url || undefined} sx={{ width: 40, height: 40, fontSize: 16 }}>
-                            {(developer.name || '?').slice(0, 1)}
-                          </Avatar>
-                        </ListItemAvatar>
-                        <ListItemText primary={developer.name} secondary="查看该开发者的组件" />
-                      </ListItem>
-                    ))}
-                  </List>
-                  {developers.length < devTotal && !devLoading && (
-                    <LoadMore onLoad={() => runDeveloperSearch(true)} disabled={devLoading} />
-                  )}
-                </>
-              )}
-            </>
-          ))}
+                  <Typography variant="caption" color="text.secondary">
+                    {visibleDevComponents.length} / {devComponents.length} 个组件
+                  </Typography>
+                </Stack>
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={devType}
+                  sx={TYPE_TOGGLE_SX}
+                  onChange={(_, value) => {
+                    if (value !== null) setDevType(value);
+                  }}
+                >
+                  <ToggleButton value={0}>全部</ToggleButton>
+                  <ToggleButton value={3}>材质</ToggleButton>
+                  <ToggleButton value={2}>组件</ToggleButton>
+                </ToggleButtonGroup>
+                {devCompError && <Alert severity="error">{devCompError}</Alert>}
+                {devCompLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
+                {!devCompLoading && !devCompError && visibleDevComponents.length === 0 && (
+                  <Typography variant="body2" color="text.secondary">
+                    该筛选下暂无组件。
+                  </Typography>
+                )}
+                {visibleDevComponents.length > 0 && <Box sx={CARD_GRID}>{renderCards(visibleDevComponents)}</Box>}
+                {devComponents.length < devCompTotal && !devCompLoading && (
+                  <LoadMore onLoad={() => loadDeveloper(activeDeveloper, true)} disabled={devCompLoading} />
+                )}
+              </>
+            ) : (
+              <>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={1.2}
+                  alignItems={{ xs: 'stretch', sm: 'center' }}
+                >
+                  <TextField
+                    fullWidth
+                    size="small"
+                    label="开发者名称"
+                    value={devKeyword}
+                    onChange={event => setDevKeyword(event.target.value)}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter') runDeveloperSearch(false);
+                    }}
+                    placeholder="如：像素奇、纯白喵"
+                  />
+                  <Button
+                    variant="contained"
+                    onClick={() => runDeveloperSearch(false)}
+                    disabled={devLoading || !accounts.length}
+                  >
+                    搜索开发者
+                  </Button>
+                </Stack>
+                {devError && <Alert severity="error">{devError}</Alert>}
+                {devLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
+                {!devLoading && !devError && developers.length === 0 && (
+                  <Typography variant="body2" color="text.secondary">
+                    输入开发者名称后搜索。
+                  </Typography>
+                )}
+                {developers.length > 0 && (
+                  <>
+                    <Typography variant="caption" color="text.secondary">
+                      共 {devTotal} 个开发者，已显示 {developers.length} 个
+                    </Typography>
+                    <List dense disablePadding sx={{ maxHeight: 520, overflowY: 'auto' }}>
+                      {developers.map(developer => (
+                        <ListItem
+                          key={developer.developer_id}
+                          disableGutters
+                          secondaryAction={
+                            <Button size="small" onClick={() => loadDeveloper(developer)}>
+                              查看组件
+                            </Button>
+                          }
+                        >
+                          <ListItemAvatar>
+                            <Avatar
+                              src={developer.avatar_url || undefined}
+                              sx={{ width: 40, height: 40, fontSize: 16 }}
+                            >
+                              {(developer.name || '?').slice(0, 1)}
+                            </Avatar>
+                          </ListItemAvatar>
+                          <ListItemText primary={developer.name} secondary="查看该开发者的组件" />
+                        </ListItem>
+                      ))}
+                    </List>
+                    {developers.length < devTotal && !devLoading && (
+                      <LoadMore onLoad={() => runDeveloperSearch(true)} disabled={devLoading} />
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </TabPanel>
+        )}
       </Stack>
 
       <ComponentDetailDialog

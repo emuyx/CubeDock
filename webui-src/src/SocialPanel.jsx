@@ -20,6 +20,7 @@ import {
   Select,
   Switch,
   Tab,
+  TabPanel,
   Tabs,
   TextField,
   Tooltip,
@@ -302,7 +303,7 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
           </Stack>
         </Stack>
 
-        <Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{ mt: 1.2 }}>
+        <Tabs id="social-tabs" value={tab} onChange={(_, value) => setTab(value)} sx={{ mt: 1.2 }}>
           <Tab label={`好友（${friends.length}）`} />
           <Tab label={`分组（${groups.length}）`} />
           <Tab label="资料" />
@@ -315,280 +316,288 @@ export default function SocialPanel({ status, active, fixedAccountIndex = null }
         )}
 
         {tab === 0 && (
-          <Stack spacing={1.6} sx={{ mt: 1.5 }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              <TextField
-                size="small"
-                label="玩家名称或邮箱"
-                value={searchText}
-                onChange={event => setSearchText(event.target.value)}
-                fullWidth
-              />
-              <TextField
-                size="small"
-                label="角色 ID（可选）"
-                value={searchRole}
-                onChange={event => setSearchRole(event.target.value)}
-                sx={{ minWidth: { sm: 180 } }}
-              />
-              <Button variant="outlined" startIcon={<Search />} onClick={search} disabled={searching}>
-                {searching ? '搜索中…' : '搜索'}
-              </Button>
-            </Stack>
-            {searchResults.length > 0 && (
-              <Box>
-                <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.8 }}>
-                  搜索结果
+          <TabPanel owner="social-tabs" index={0}>
+            <Stack spacing={1.6} sx={{ mt: 1.5 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                <TextField
+                  size="small"
+                  label="玩家名称或邮箱"
+                  value={searchText}
+                  onChange={event => setSearchText(event.target.value)}
+                  fullWidth
+                />
+                <TextField
+                  size="small"
+                  label="角色 ID（可选）"
+                  value={searchRole}
+                  onChange={event => setSearchRole(event.target.value)}
+                  sx={{ minWidth: { sm: 180 } }}
+                />
+                <Button variant="outlined" startIcon={<Search />} onClick={search} disabled={searching}>
+                  {searching ? '搜索中…' : '搜索'}
+                </Button>
+              </Stack>
+              {searchResults.length > 0 && (
+                <Box>
+                  <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.8 }}>
+                    搜索结果
+                  </Typography>
+                  <Stack spacing={0.8}>
+                    {searchResults.map(friend => (
+                      <Stack
+                        key={friend.uid}
+                        direction="row"
+                        spacing={1}
+                        alignItems="center"
+                        justifyContent="space-between"
+                        sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 2 }}
+                      >
+                        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                          <Avatar src={friend.avatar_url || undefined} sx={{ width: 32, height: 32 }}>
+                            {(friend.name || '?').slice(0, 1)}
+                          </Avatar>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography fontWeight={700} noWrap>
+                              {friend.name || `UID ${friend.uid}`}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              UID {friend.uid}
+                            </Typography>
+                          </Box>
+                        </Stack>
+                        <Button
+                          size="small"
+                          startIcon={<PersonAdd />}
+                          disabled={busy === `add-${friend.uid}`}
+                          onClick={() => addFriend(friend)}
+                        >
+                          加好友
+                        </Button>
+                      </Stack>
+                    ))}
+                  </Stack>
+                </Box>
+              )}
+
+              {loading && friends.length === 0 ? (
+                <Box sx={{ py: 4, display: 'grid', placeItems: 'center' }}>
+                  <CircularProgress />
+                </Box>
+              ) : friends.length === 0 ? (
+                <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
+                  还没有好友。
                 </Typography>
+              ) : (
                 <Stack spacing={0.8}>
-                  {searchResults.map(friend => (
+                  {friends.map(friend => (
                     <Stack
                       key={friend.uid}
-                      direction="row"
+                      direction={{ xs: 'column', sm: 'row' }}
                       spacing={1}
-                      alignItems="center"
+                      alignItems={{ xs: 'stretch', sm: 'center' }}
                       justifyContent="space-between"
-                      sx={{ p: 1, border: 1, borderColor: 'divider', borderRadius: 2 }}
+                      sx={{ p: 1.1, border: 1, borderColor: 'divider', borderRadius: 2 }}
                     >
                       <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                        <Avatar src={friend.avatar_url || undefined} sx={{ width: 32, height: 32 }}>
+                        <Avatar src={friend.avatar_url || undefined} sx={{ width: 36, height: 36 }}>
                           {(friend.name || '?').slice(0, 1)}
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography fontWeight={700} noWrap>
-                            {friend.name || `UID ${friend.uid}`}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Stack direction="row" spacing={0.7} alignItems="center">
+                            <Typography fontWeight={750} noWrap>
+                              {friend.name || friend.mark || `UID ${friend.uid}`}
+                            </Typography>
+                            {friend.mark && friend.name && <Chip size="small" variant="outlined" label={friend.mark} />}
+                            <Chip
+                              size="small"
+                              color={friend.online ? 'success' : 'default'}
+                              label={friend.online ? '在线' : '离线'}
+                            />
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary" display="block" noWrap>
                             UID {friend.uid}
+                            {friend.group_id
+                              ? ` · ${groupNames.get(friend.group_id) || `分组 ${friend.group_id}`}`
+                              : ''}
                           </Typography>
                         </Box>
                       </Stack>
-                      <Button
-                        size="small"
-                        startIcon={<PersonAdd />}
-                        disabled={busy === `add-${friend.uid}`}
-                        onClick={() => addFriend(friend)}
-                      >
-                        加好友
-                      </Button>
+                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        <Tooltip title="修改备注">
+                          <span>
+                            <IconButton
+                              size="small"
+                              onClick={() => {
+                                setMarkTarget(friend);
+                                setMarkValue(friend.mark || '');
+                              }}
+                            >
+                              <Edit fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                        <Tooltip title="删除好友">
+                          <span>
+                            <IconButton
+                              size="small"
+                              color="error"
+                              disabled={busy === `del-${friend.uid}`}
+                              onClick={() => removeFriend(friend)}
+                            >
+                              <Delete fontSize="small" />
+                            </IconButton>
+                          </span>
+                        </Tooltip>
+                      </Stack>
                     </Stack>
                   ))}
                 </Stack>
-              </Box>
-            )}
-
-            {loading && friends.length === 0 ? (
-              <Box sx={{ py: 4, display: 'grid', placeItems: 'center' }}>
-                <CircularProgress />
-              </Box>
-            ) : friends.length === 0 ? (
-              <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                还没有好友。
-              </Typography>
-            ) : (
-              <Stack spacing={0.8}>
-                {friends.map(friend => (
-                  <Stack
-                    key={friend.uid}
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    alignItems={{ xs: 'stretch', sm: 'center' }}
-                    justifyContent="space-between"
-                    sx={{ p: 1.1, border: 1, borderColor: 'divider', borderRadius: 2 }}
-                  >
-                    <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                      <Avatar src={friend.avatar_url || undefined} sx={{ width: 36, height: 36 }}>
-                        {(friend.name || '?').slice(0, 1)}
-                      </Avatar>
-                      <Box sx={{ minWidth: 0 }}>
-                        <Stack direction="row" spacing={0.7} alignItems="center">
-                          <Typography fontWeight={750} noWrap>
-                            {friend.name || friend.mark || `UID ${friend.uid}`}
-                          </Typography>
-                          {friend.mark && friend.name && <Chip size="small" variant="outlined" label={friend.mark} />}
-                          <Chip
-                            size="small"
-                            color={friend.online ? 'success' : 'default'}
-                            label={friend.online ? '在线' : '离线'}
-                          />
-                        </Stack>
-                        <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                          UID {friend.uid}
-                          {friend.group_id ? ` · ${groupNames.get(friend.group_id) || `分组 ${friend.group_id}`}` : ''}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                      <Tooltip title="修改备注">
-                        <span>
-                          <IconButton
-                            size="small"
-                            onClick={() => {
-                              setMarkTarget(friend);
-                              setMarkValue(friend.mark || '');
-                            }}
-                          >
-                            <Edit fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                      <Tooltip title="删除好友">
-                        <span>
-                          <IconButton
-                            size="small"
-                            color="error"
-                            disabled={busy === `del-${friend.uid}`}
-                            onClick={() => removeFriend(friend)}
-                          >
-                            <Delete fontSize="small" />
-                          </IconButton>
-                        </span>
-                      </Tooltip>
-                    </Stack>
-                  </Stack>
-                ))}
-              </Stack>
-            )}
-          </Stack>
+              )}
+            </Stack>
+          </TabPanel>
         )}
 
         {tab === 1 && (
-          <Stack spacing={1.4} sx={{ mt: 1.5 }}>
-            <Stack direction="row" justifyContent="flex-end">
-              <Button
-                startIcon={<GroupAdd />}
-                variant="outlined"
-                onClick={() => setGroupDialog({ mode: 'add', name: '' })}
-              >
-                新建分组
-              </Button>
-            </Stack>
-            {groups.length === 0 ? (
-              <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
-                还没有好友分组。
-              </Typography>
-            ) : (
-              groups.map(group => {
-                const members = friends.filter(friend => friend.group_id === group.id);
-                return (
-                  <Stack
-                    key={group.id}
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1}
-                    alignItems={{ xs: 'stretch', sm: 'center' }}
-                    justifyContent="space-between"
-                    sx={{ p: 1.1, border: 1, borderColor: 'divider', borderRadius: 2 }}
-                  >
-                    <Box sx={{ minWidth: 0 }}>
-                      <Typography fontWeight={750}>{group.name || `分组 ${group.id}`}</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {members.length} 位好友
-                        {members.length ? `：${members.map(friendName).slice(0, 4).join('、')}` : ''}
-                      </Typography>
-                    </Box>
-                    <Stack direction="row" spacing={0.5} justifyContent="flex-end">
-                      <Tooltip title="编辑分组">
-                        <IconButton
-                          size="small"
-                          onClick={() =>
-                            setGroupDialog({
-                              mode: 'edit',
-                              group,
-                              name: group.name || '',
-                              add: [],
-                              remove: [],
-                            })
-                          }
-                        >
-                          <Edit fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                      <Tooltip title="删除分组">
-                        <IconButton
-                          size="small"
-                          color="error"
-                          disabled={busy === `group-del-${group.id}`}
-                          onClick={() => removeGroup(group)}
-                        >
-                          <Delete fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+          <TabPanel owner="social-tabs" index={1}>
+            <Stack spacing={1.4} sx={{ mt: 1.5 }}>
+              <Stack direction="row" justifyContent="flex-end">
+                <Button
+                  startIcon={<GroupAdd />}
+                  variant="outlined"
+                  onClick={() => setGroupDialog({ mode: 'add', name: '' })}
+                >
+                  新建分组
+                </Button>
+              </Stack>
+              {groups.length === 0 ? (
+                <Typography color="text.secondary" sx={{ py: 3, textAlign: 'center' }}>
+                  还没有好友分组。
+                </Typography>
+              ) : (
+                groups.map(group => {
+                  const members = friends.filter(friend => friend.group_id === group.id);
+                  return (
+                    <Stack
+                      key={group.id}
+                      direction={{ xs: 'column', sm: 'row' }}
+                      spacing={1}
+                      alignItems={{ xs: 'stretch', sm: 'center' }}
+                      justifyContent="space-between"
+                      sx={{ p: 1.1, border: 1, borderColor: 'divider', borderRadius: 2 }}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography fontWeight={750}>{group.name || `分组 ${group.id}`}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {members.length} 位好友
+                          {members.length ? `：${members.map(friendName).slice(0, 4).join('、')}` : ''}
+                        </Typography>
+                      </Box>
+                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                        <Tooltip title="编辑分组">
+                          <IconButton
+                            size="small"
+                            onClick={() =>
+                              setGroupDialog({
+                                mode: 'edit',
+                                group,
+                                name: group.name || '',
+                                add: [],
+                                remove: [],
+                              })
+                            }
+                          >
+                            <Edit fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="删除分组">
+                          <IconButton
+                            size="small"
+                            color="error"
+                            disabled={busy === `group-del-${group.id}`}
+                            onClick={() => removeGroup(group)}
+                          >
+                            <Delete fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
                     </Stack>
-                  </Stack>
-                );
-              })
-            )}
-          </Stack>
+                  );
+                })
+              )}
+            </Stack>
+          </TabPanel>
         )}
 
         {tab === 2 && (
-          <Stack spacing={1.8} sx={{ mt: 1.5, maxWidth: 620 }}>
-            <Alert severity="info" variant="outlined">
-              资料修改会立即提交；写入接口来自客户端解包，尚未做完整真机矩阵验证。 头像可直接填写官方 head_image ID
-              或图片地址，上传流程暂未接入。
-            </Alert>
-            <TextField
-              label="个人签名"
-              value={signature}
-              onChange={event => setSignature(event.target.value)}
-              fullWidth
-              multiline
-              minRows={2}
-            />
-            <Button
-              variant="contained"
-              startIcon={<Save />}
-              sx={{ alignSelf: 'flex-start' }}
-              disabled={busy === 'signature'}
-              onClick={saveSignature}
-            >
-              保存签名
-            </Button>
-            <Divider />
-            <TextField
-              label="头像 head_image ID / 图片地址"
-              value={avatar}
-              onChange={event => setAvatar(event.target.value)}
-              fullWidth
-            />
-            <Button
-              variant="outlined"
-              startIcon={<Save />}
-              sx={{ alignSelf: 'flex-start' }}
-              disabled={busy === 'avatar' || !avatar.trim()}
-              onClick={saveAvatar}
-            >
-              保存头像
-            </Button>
-            <Divider />
-            <TextField
-              label="头像框 ID"
-              value={frameID}
-              onChange={event => setFrameID(event.target.value)}
-              fullWidth
-              helperText="留空不会修改；具体 ID 以后续头像框列表接口为准。"
-            />
-            <Button
-              variant="outlined"
-              startIcon={<Save />}
-              sx={{ alignSelf: 'flex-start' }}
-              disabled={busy === 'frame' || !frameID.trim()}
-              onClick={saveFrame}
-            >
-              保存头像框
-            </Button>
-            <Divider />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={visible}
-                  onChange={event => saveVisible(event.target.checked)}
-                  disabled={busy === 'visible'}
-                />
-              }
-              label="公开我的模组详情"
-            />
-          </Stack>
+          <TabPanel owner="social-tabs" index={2}>
+            <Stack spacing={1.8} sx={{ mt: 1.5, maxWidth: 620 }}>
+              <Alert severity="info" variant="outlined">
+                资料修改会立即提交；写入接口来自客户端解包，尚未做完整真机矩阵验证。 头像可直接填写官方 head_image ID
+                或图片地址，上传流程暂未接入。
+              </Alert>
+              <TextField
+                label="个人签名"
+                value={signature}
+                onChange={event => setSignature(event.target.value)}
+                fullWidth
+                multiline
+                minRows={2}
+              />
+              <Button
+                variant="contained"
+                startIcon={<Save />}
+                sx={{ alignSelf: 'flex-start' }}
+                disabled={busy === 'signature'}
+                onClick={saveSignature}
+              >
+                保存签名
+              </Button>
+              <Divider />
+              <TextField
+                label="头像 head_image ID / 图片地址"
+                value={avatar}
+                onChange={event => setAvatar(event.target.value)}
+                fullWidth
+              />
+              <Button
+                variant="outlined"
+                startIcon={<Save />}
+                sx={{ alignSelf: 'flex-start' }}
+                disabled={busy === 'avatar' || !avatar.trim()}
+                onClick={saveAvatar}
+              >
+                保存头像
+              </Button>
+              <Divider />
+              <TextField
+                label="头像框 ID"
+                value={frameID}
+                onChange={event => setFrameID(event.target.value)}
+                fullWidth
+                helperText="留空不会修改；具体 ID 以后续头像框列表接口为准。"
+              />
+              <Button
+                variant="outlined"
+                startIcon={<Save />}
+                sx={{ alignSelf: 'flex-start' }}
+                disabled={busy === 'frame' || !frameID.trim()}
+                onClick={saveFrame}
+              >
+                保存头像框
+              </Button>
+              <Divider />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={visible}
+                    onChange={event => saveVisible(event.target.checked)}
+                    disabled={busy === 'visible'}
+                  />
+                }
+                label="公开我的模组详情"
+              />
+            </Stack>
+          </TabPanel>
         )}
       </CardContent>
 

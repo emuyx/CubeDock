@@ -1,4 +1,13 @@
-import React, { createContext, forwardRef, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  createContext,
+  forwardRef,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { cx, sxClass } from './sx.js';
 import {
@@ -19,6 +28,10 @@ function stopMouse(event) {
 // Dialog
 // ---------------------------------------------------------------------------
 
+// DialogTitle reads this id so every dialog is named by its title
+// (aria-labelledby) without callers wiring ids by hand.
+const DialogTitleContext = createContext(null);
+
 export const Dialog = forwardRef(function Dialog(
   {
     open,
@@ -38,6 +51,7 @@ export const Dialog = forwardRef(function Dialog(
   ref,
 ) {
   const paperRef = useRef(null);
+  const autoTitleId = useId();
   const { mounted, closing } = usePresence(open, 200);
   const content = useOpenSnapshot(open, children);
   const mergedRef = node => {
@@ -58,6 +72,10 @@ export const Dialog = forwardRef(function Dialog(
   //   'fullScreen' full-screen dialog (same as the fullScreen prop).
   const full = fullScreen || presentation === 'fullScreen';
   const sheet = presentation === 'sheet';
+  // An explicit aria-label / aria-labelledby from the caller wins; otherwise
+  // the dialog is named by its DialogTitle.
+  const hasOwnName = Boolean(rest['aria-label'] || rest['aria-labelledby']);
+  const titleId = hasOwnName ? undefined : autoTitleId;
   const paperSx = { ...(PaperProps?.sx || {}), ...(slotProps?.paper?.sx || {}), ...(sx || {}) };
   const paperClass = cx(
     'cd-dialog-paper',
@@ -91,17 +109,28 @@ export const Dialog = forwardRef(function Dialog(
               }
         }
       />
-      <div ref={mergedRef} role="dialog" aria-modal="true" tabIndex={-1} className={paperClass} {...rest}>
-        {content}
-      </div>
+      <DialogTitleContext.Provider value={titleId}>
+        <div
+          ref={mergedRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          tabIndex={-1}
+          className={paperClass}
+          {...rest}
+        >
+          {content}
+        </div>
+      </DialogTitleContext.Provider>
     </div>,
     document.body,
   );
 });
 
-export const DialogTitle = forwardRef(function DialogTitle({ sx, className, children, ...rest }, ref) {
+export const DialogTitle = forwardRef(function DialogTitle({ id, sx, className, children, ...rest }, ref) {
+  const titleId = useContext(DialogTitleContext);
   return (
-    <h2 ref={ref} className={cx('cd-dialog-title', className, sxClass(sx))} {...rest}>
+    <h2 ref={ref} id={id ?? titleId} className={cx('cd-dialog-title', className, sxClass(sx))} {...rest}>
       {children}
     </h2>
   );
@@ -142,6 +171,8 @@ export const Drawer = forwardRef(function Drawer(
     slotProps,
     PaperProps,
     ModalProps: _ModalProps,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
     sx,
     className,
     children,
@@ -181,6 +212,8 @@ export const Drawer = forwardRef(function Drawer(
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         className={cx('cd-drawer-paper cd-glass', sxClass(paperSx))}
       >
         {content}

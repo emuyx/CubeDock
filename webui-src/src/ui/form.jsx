@@ -851,6 +851,8 @@ export const Slider = forwardRef(function Slider(
     valueLabelDisplay: _valueLabelDisplay,
     orientation: _orientation,
     color: _color,
+    'aria-label': ariaLabel,
+    'aria-labelledby': ariaLabelledBy,
     sx,
     className,
     ...rest
@@ -876,6 +878,8 @@ export const Slider = forwardRef(function Slider(
         step={step}
         value={current}
         disabled={disabled}
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         onChange={event => {
           const next = Number(event.target.value);
           if (!controlled) setInner(next);

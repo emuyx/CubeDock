@@ -104,26 +104,32 @@ export default function SidebarNav({ page, onSelect, status, onOpenAccount }) {
           return (
             <Box
               key={account.index}
-              onClick={() => onOpenAccount?.(account.index)}
               sx={{
-                p: 1,
                 borderRadius: 2,
                 border: 1,
                 borderColor: 'divider',
-                cursor: 'pointer',
-                '&:hover': { bgcolor: 'action.hover' },
+                overflow: 'hidden',
               }}
             >
-              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={0.5}>
-                <Stack direction="row" spacing={0.8} alignItems="center" sx={{ minWidth: 0 }}>
+              <ListItemButton
+                onClick={() => onOpenAccount?.(account.index)}
+                aria-label={`打开 ${name} 的仪表盘`}
+                sx={{ minHeight: 0, px: 1, pt: 1, pb: 0.6, borderRadius: 0, gap: 0.5 }}
+              >
+                <Stack direction="row" spacing={0.8} alignItems="center" sx={{ minWidth: 0, flexGrow: 1 }}>
                   <AccountAvatar account={account} size={24} />
                   <Typography variant="body2" fontWeight={700} noWrap sx={{ minWidth: 0 }}>
                     {name}
                   </Typography>
                 </Stack>
                 <PhaseDot phase={phase} sx={{ flexShrink: 0 }} />
-              </Stack>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.2 }}>
+              </ListItemButton>
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="center"
+                sx={{ pl: 2.4, pr: 1, pb: 0.8 }}
+              >
                 <Box sx={{ minWidth: 0 }}>
                   <Typography variant="caption" color="text.secondary" noWrap display="block">
                     {shareableId(room)

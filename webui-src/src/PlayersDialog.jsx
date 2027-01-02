@@ -14,6 +14,7 @@ import {
   DialogTitle,
   IconButton,
   Tab,
+  TabPanel,
   Table,
   TableBody,
   TableCell,
@@ -308,13 +309,19 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
       <DialogContent>
         <Stack spacing={1.6}>
           {roomIndex !== null && (
-            <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" allowScrollButtonsMobile>
+            <Tabs
+              id="players-tabs"
+              value={tab}
+              onChange={(_, value) => setTab(value)}
+              variant="scrollable"
+              allowScrollButtonsMobile
+            >
               <Tab label={proxy ? `已进入世界（${visible.length}）` : '世界玩家（目标服务器）'} />
               <Tab label={`网易房间成员（${members.length}）`} />
             </Tabs>
           )}
           {tab === 0 && (
-            <>
+            <TabPanel owner="players-tabs" index={0}>
               {!proxy && (
                 <Alert severity="info">
                   当前为转服模式。世界玩家由目标服务器管理，这里不提供世界玩家列表、踢人或转服；
@@ -589,179 +596,187 @@ export default function PlayersDialog({ open, onClose, status, roomIndex = null,
                   </Table>
                 </TableContainer>
               )}
-            </>
+            </TabPanel>
           )}
           {tab === 1 && (
-            <Stack spacing={1.4}>
-              <Alert severity="info" variant="outlined">
-                {proxy
-                  ? '这里显示网易房间里的成员，包括已进房但还没进入世界的玩家；状态来自房间控制连接。'
-                  : '这里显示 TanLobby 房间成员。转服模式下 CubeDock 无法判断成员是否已进入目标服务器；房间踢出会向对方客户端发起离开房间流程。'}
-              </Alert>
-              {membersError && <Alert severity="error">{membersError}</Alert>}
-              {membersLoading && members.length === 0 ? (
-                <Box sx={{ py: 5, display: 'grid', placeItems: 'center' }}>
-                  <CircularProgress />
-                </Box>
-              ) : members.length === 0 ? (
-                <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                  当前没有网易房间成员。
-                </Typography>
-              ) : fullScreen ? (
-                <Stack spacing={1.2}>
-                  {members.map(member => {
-                    const memberStatus = !proxy
-                      ? { label: '房间成员', color: 'info' }
-                      : member.in_world
-                        ? { label: '已进入世界', color: 'success' }
-                        : member.connected
-                          ? { label: '已连接，等待进入世界', color: 'info' }
-                          : { label: '在房间中', color: 'warning' };
-                    return (
-                      <Card key={member.id || member.room_player_id} variant="outlined">
-                        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                          <Stack direction="row" spacing={1.2} alignItems="center">
-                            <Avatar src={member.avatar_url || undefined} sx={{ width: 40, height: 40, fontSize: 15 }}>
-                              {(member.name || '?').slice(0, 1)}
-                            </Avatar>
-                            <Box sx={{ minWidth: 0, flexGrow: 1 }}>
-                              <Typography fontWeight={750} noWrap>
-                                {member.name || `房间玩家 ${member.room_player_id}`}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                                {member.uid ? `UID ${member.uid} · ` : ''}房间玩家 {member.room_player_id}
-                              </Typography>
-                            </Box>
-                            <Chip size="small" color={memberStatus.color} label={memberStatus.label} />
-                          </Stack>
-                          <Stack
-                            direction="row"
-                            justifyContent="space-between"
-                            alignItems="center"
-                            spacing={1}
-                            sx={{ mt: 1 }}
-                          >
-                            <Typography variant="caption" color="text.secondary">
-                              加入 {member.joined_at || '—'}
-                            </Typography>
-                            <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap justifyContent="flex-end">
-                              <Button
-                                size="small"
-                                startIcon={<PersonAdd />}
-                                disabled={
-                                  !member.room_player_id ||
-                                  friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
-                                  friendBusy === (member.id || `r${member.room_player_id}`)
-                                }
-                                onClick={() => addFriendMember(member)}
-                              >
-                                {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
-                              </Button>
-                              <Button
-                                size="small"
-                                color="warning"
-                                startIcon={<Block />}
-                                disabled={memberBusy === member.room_player_id}
-                                onClick={() => kickMember(member)}
-                              >
-                                房间踢出
-                              </Button>
+            <TabPanel owner="players-tabs" index={1}>
+              <Stack spacing={1.4}>
+                <Alert severity="info" variant="outlined">
+                  {proxy
+                    ? '这里显示网易房间里的成员，包括已进房但还没进入世界的玩家；状态来自房间控制连接。'
+                    : '这里显示 TanLobby 房间成员。转服模式下 CubeDock 无法判断成员是否已进入目标服务器；房间踢出会向对方客户端发起离开房间流程。'}
+                </Alert>
+                {membersError && <Alert severity="error">{membersError}</Alert>}
+                {membersLoading && members.length === 0 ? (
+                  <Box sx={{ py: 5, display: 'grid', placeItems: 'center' }}>
+                    <CircularProgress />
+                  </Box>
+                ) : members.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
+                    当前没有网易房间成员。
+                  </Typography>
+                ) : fullScreen ? (
+                  <Stack spacing={1.2}>
+                    {members.map(member => {
+                      const memberStatus = !proxy
+                        ? { label: '房间成员', color: 'info' }
+                        : member.in_world
+                          ? { label: '已进入世界', color: 'success' }
+                          : member.connected
+                            ? { label: '已连接，等待进入世界', color: 'info' }
+                            : { label: '在房间中', color: 'warning' };
+                      return (
+                        <Card key={member.id || member.room_player_id} variant="outlined">
+                          <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                            <Stack direction="row" spacing={1.2} alignItems="center">
+                              <Avatar src={member.avatar_url || undefined} sx={{ width: 40, height: 40, fontSize: 15 }}>
+                                {(member.name || '?').slice(0, 1)}
+                              </Avatar>
+                              <Box sx={{ minWidth: 0, flexGrow: 1 }}>
+                                <Typography fontWeight={750} noWrap>
+                                  {member.name || `房间玩家 ${member.room_player_id}`}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" display="block" noWrap>
+                                  {member.uid ? `UID ${member.uid} · ` : ''}房间玩家 {member.room_player_id}
+                                </Typography>
+                              </Box>
+                              <Chip size="small" color={memberStatus.color} label={memberStatus.label} />
                             </Stack>
-                          </Stack>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </Stack>
-              ) : (
-                <TableContainer sx={{ maxHeight: 420 }}>
-                  <Table size="small" stickyHeader>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>房间玩家</TableCell>
-                        <TableCell>状态</TableCell>
-                        <TableCell>加入时间</TableCell>
-                        <TableCell align="right">操作</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {members.map(member => {
-                        const status = !proxy
-                          ? { label: '房间成员', color: 'info' }
-                          : member.in_world
-                            ? { label: '已进入世界', color: 'success' }
-                            : member.connected
-                              ? { label: '已连接，等待进入世界', color: 'info' }
-                              : { label: '在房间中', color: 'warning' };
-                        return (
-                          <TableRow key={member.id || member.room_player_id} hover>
-                            <TableCell>
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Avatar
-                                  src={member.avatar_url || undefined}
-                                  sx={{ width: 30, height: 30, fontSize: 13 }}
-                                >
-                                  {(member.name || '?').slice(0, 1)}
-                                </Avatar>
-                                <Box sx={{ minWidth: 0 }}>
-                                  <Typography variant="body2" fontWeight={700}>
-                                    {member.name || `房间玩家 ${member.room_player_id}`}
-                                  </Typography>
-                                  <Typography variant="caption" color="text.secondary" display="block">
-                                    {member.uid ? `UID ${member.uid} · ` : ''}房间玩家 {member.room_player_id}
-                                  </Typography>
-                                </Box>
-                              </Stack>
-                            </TableCell>
-                            <TableCell>
-                              <Chip size="small" color={status.color} label={status.label} />
-                            </TableCell>
-                            <TableCell>{member.joined_at || '—'}</TableCell>
-                            <TableCell align="right">
-                              <Tooltip
-                                title={
-                                  friendUIDs.has(peUID(member.uid || member.room_player_id))
-                                    ? '已是好友'
-                                    : '发送好友申请'
-                                }
+                            <Stack
+                              direction="row"
+                              justifyContent="space-between"
+                              alignItems="center"
+                              spacing={1}
+                              sx={{ mt: 1 }}
+                            >
+                              <Typography variant="caption" color="text.secondary">
+                                加入 {member.joined_at || '—'}
+                              </Typography>
+                              <Stack
+                                direction="row"
+                                spacing={0.75}
+                                flexWrap="wrap"
+                                useFlexGap
+                                justifyContent="flex-end"
                               >
-                                <span>
-                                  <IconButton
-                                    size="small"
-                                    aria-label="加好友"
-                                    onClick={() => addFriendMember(member)}
-                                    disabled={
-                                      !member.room_player_id ||
-                                      friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
-                                      friendBusy === (member.id || `r${member.room_player_id}`)
-                                    }
+                                <Button
+                                  size="small"
+                                  startIcon={<PersonAdd />}
+                                  disabled={
+                                    !member.room_player_id ||
+                                    friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                                    friendBusy === (member.id || `r${member.room_player_id}`)
+                                  }
+                                  onClick={() => addFriendMember(member)}
+                                >
+                                  {friendUIDs.has(peUID(member.uid || member.room_player_id)) ? '已是好友' : '加好友'}
+                                </Button>
+                                <Button
+                                  size="small"
+                                  color="warning"
+                                  startIcon={<Block />}
+                                  disabled={memberBusy === member.room_player_id}
+                                  onClick={() => kickMember(member)}
+                                >
+                                  房间踢出
+                                </Button>
+                              </Stack>
+                            </Stack>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </Stack>
+                ) : (
+                  <TableContainer sx={{ maxHeight: 420 }}>
+                    <Table size="small" stickyHeader>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>房间玩家</TableCell>
+                          <TableCell>状态</TableCell>
+                          <TableCell>加入时间</TableCell>
+                          <TableCell align="right">操作</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {members.map(member => {
+                          const status = !proxy
+                            ? { label: '房间成员', color: 'info' }
+                            : member.in_world
+                              ? { label: '已进入世界', color: 'success' }
+                              : member.connected
+                                ? { label: '已连接，等待进入世界', color: 'info' }
+                                : { label: '在房间中', color: 'warning' };
+                          return (
+                            <TableRow key={member.id || member.room_player_id} hover>
+                              <TableCell>
+                                <Stack direction="row" spacing={1} alignItems="center">
+                                  <Avatar
+                                    src={member.avatar_url || undefined}
+                                    sx={{ width: 30, height: 30, fontSize: 13 }}
                                   >
-                                    <PersonAdd fontSize="small" />
-                                  </IconButton>
-                                </span>
-                              </Tooltip>
-                              <Tooltip title="从网易房间踢出">
-                                <span>
-                                  <IconButton
-                                    size="small"
-                                    color="warning"
-                                    aria-label="从网易房间踢出"
-                                    onClick={() => kickMember(member)}
-                                    disabled={memberBusy === member.room_player_id}
-                                  >
-                                    <Block fontSize="small" />
-                                  </IconButton>
-                                </span>
-                              </Tooltip>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Stack>
+                                    {(member.name || '?').slice(0, 1)}
+                                  </Avatar>
+                                  <Box sx={{ minWidth: 0 }}>
+                                    <Typography variant="body2" fontWeight={700}>
+                                      {member.name || `房间玩家 ${member.room_player_id}`}
+                                    </Typography>
+                                    <Typography variant="caption" color="text.secondary" display="block">
+                                      {member.uid ? `UID ${member.uid} · ` : ''}房间玩家 {member.room_player_id}
+                                    </Typography>
+                                  </Box>
+                                </Stack>
+                              </TableCell>
+                              <TableCell>
+                                <Chip size="small" color={status.color} label={status.label} />
+                              </TableCell>
+                              <TableCell>{member.joined_at || '—'}</TableCell>
+                              <TableCell align="right">
+                                <Tooltip
+                                  title={
+                                    friendUIDs.has(peUID(member.uid || member.room_player_id))
+                                      ? '已是好友'
+                                      : '发送好友申请'
+                                  }
+                                >
+                                  <span>
+                                    <IconButton
+                                      size="small"
+                                      aria-label="加好友"
+                                      onClick={() => addFriendMember(member)}
+                                      disabled={
+                                        !member.room_player_id ||
+                                        friendUIDs.has(peUID(member.uid || member.room_player_id)) ||
+                                        friendBusy === (member.id || `r${member.room_player_id}`)
+                                      }
+                                    >
+                                      <PersonAdd fontSize="small" />
+                                    </IconButton>
+                                  </span>
+                                </Tooltip>
+                                <Tooltip title="从网易房间踢出">
+                                  <span>
+                                    <IconButton
+                                      size="small"
+                                      color="warning"
+                                      aria-label="从网易房间踢出"
+                                      onClick={() => kickMember(member)}
+                                      disabled={memberBusy === member.room_player_id}
+                                    >
+                                      <Block fontSize="small" />
+                                    </IconButton>
+                                  </span>
+                                </Tooltip>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+                )}
+              </Stack>
+            </TabPanel>
           )}
         </Stack>
       </DialogContent>

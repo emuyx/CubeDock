@@ -493,7 +493,7 @@ export default function AccountDashboard({
                     </Typography>
                     <Tooltip title="复制房间号">
                       <span>
-                        <IconButton size="small" onClick={() => copy(room.room_id)}>
+                        <IconButton size="small" aria-label="复制房间号" onClick={() => copy(room.room_id)}>
                           <ContentCopy />
                         </IconButton>
                       </span>

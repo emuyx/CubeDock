@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Box, Button, Card, CardContent, CircularProgress, Divider, Tab, Tabs } from './ui/index.js';
+import { Alert, Box, Button, Card, CardContent, CircularProgress, Divider, Tab, TabPanel, Tabs } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import {
@@ -198,6 +198,7 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
   const groups = data ? groupChecks(data.checks) : [];
   const categories = groups.map(group => group.category);
   const visibleGroups = tab === '全部' ? groups : groups.filter(group => group.category === tab);
+  const activeTabIndex = tab === '全部' ? 0 : Math.max(0, categories.indexOf(tab) + 1);
 
   return (
     <Stack spacing={2.4}>
@@ -260,6 +261,7 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
               </Stack>
               {categories.length > 0 && (
                 <Tabs
+                  id="diagnostics-tabs"
                   value={tab}
                   onChange={(_, value) => setTab(value)}
                   variant="scrollable"
@@ -306,22 +308,25 @@ export default function DiagnosticsPanel({ status, active, autoRun = false, onOp
         </Card>
       )}
 
-      {data &&
-        visibleGroups.map(group => (
-          <Card key={group.category}>
-            <CardContent sx={{ p: { xs: 2, sm: 2.6 } }}>
-              <Typography variant="subtitle1" fontWeight={800}>
-                {group.category}
-              </Typography>
-              <Divider sx={{ my: 1.2 }} />
-              <Stack spacing={1}>
-                {group.checks.map(check => (
-                  <CheckRow key={check.id} check={check} />
-                ))}
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
+      {data && (
+        <TabPanel owner="diagnostics-tabs" index={activeTabIndex}>
+          {visibleGroups.map(group => (
+            <Card key={group.category}>
+              <CardContent sx={{ p: { xs: 2, sm: 2.6 } }}>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  {group.category}
+                </Typography>
+                <Divider sx={{ my: 1.2 }} />
+                <Stack spacing={1}>
+                  {group.checks.map(check => (
+                    <CheckRow key={check.id} check={check} />
+                  ))}
+                </Stack>
+              </CardContent>
+            </Card>
+          ))}
+        </TabPanel>
+      )}
 
       {onOpenSetup && (
         <Card variant="outlined">

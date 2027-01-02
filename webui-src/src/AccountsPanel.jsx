@@ -126,6 +126,10 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   };
   const needsName = account =>
     account.need_name === true || (!account.name && (account.profile_error || '').includes('缺少游戏名'));
+  // Identity key for "already prompted" tracking: stable across reordering and
+  // removal (indexes are reused when the account list changes).
+  const accountKey = account =>
+    account?.uid ? `uid:${account.uid}` : account?.email ? `email:${account.email}` : `index:${account?.index}`;
   // Open the naming dialog automatically for a new account, but only once per
   // account and only when the accounts page is visible and no other dialog is
   // in the way. Manual editing and the "起名" button remain available.
@@ -134,9 +138,9 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     if (!active || running || nameIndex !== null || addOpen || reloginIndex !== null || bulkOpen) {
       return;
     }
-    const pending = accounts.find(account => needsName(account) && !promptedNames.current.has(account.index));
+    const pending = accounts.find(account => needsName(account) && !promptedNames.current.has(accountKey(account)));
     if (pending) {
-      promptedNames.current.add(pending.index);
+      promptedNames.current.add(accountKey(pending));
       setNameIndex(pending.index);
     }
   }, [active, running, nameIndex, addOpen, reloginIndex, bulkOpen, accounts]);
@@ -371,12 +375,10 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
             return (
               <Card key={account.index} variant="outlined" sx={{ borderRadius: '18px' }}>
                 <CardContent sx={{ p: 1.7, '&:last-child': { pb: 1.7 } }}>
-                  <Stack
-                    direction="row"
-                    spacing={1.2}
-                    alignItems="center"
+                  <ListItemButton
                     onClick={() => onOpenDashboard?.(account.index)}
-                    sx={{ cursor: 'pointer' }}
+                    aria-label={`打开 ${account.name || account.email || account.label || '未命名'} 的仪表盘`}
+                    sx={{ p: 0, minHeight: 0, gap: 1.2, borderRadius: '14px' }}
                   >
                     <AccountAvatar account={account} size={42} />
                     <Box sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -391,7 +393,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
                       </Stack>
                     </Box>
                     <ChevronRight sx={{ color: 'text.disabled' }} />
-                  </Stack>
+                  </ListItemButton>
 
                   <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
                     {shareableId(room) ? (
@@ -590,7 +592,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
                             {room.room_id}
                           </Typography>
                           <Tooltip title="复制房间号">
-                            <IconButton size="small" onClick={() => copyRoom(room.room_id)}>
+                            <IconButton size="small" aria-label="复制房间号" onClick={() => copyRoom(room.room_id)}>
                               <ContentCopy fontSize="inherit" />
                             </IconButton>
                           </Tooltip>
@@ -862,7 +864,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
               initialAuthMethod={accounts[reloginIndex]?.auth_method || accounts[reloginIndex]?.platform || 'interop'}
               onAdded={result => {
                 if (result?.status === 'need_name' && Number.isInteger(result.index)) {
-                  promptedNames.current.add(result.index);
+                  promptedNames.current.add(accountKey({ uid: result.uid, index: result.index }));
                 }
                 setReloginIndex(null);
                 onChanged?.();
@@ -905,7 +907,7 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
               initialProfileId={defaultProfileID}
               onAdded={result => {
                 if (result?.status === 'need_name' && Number.isInteger(result.index)) {
-                  promptedNames.current.add(result.index);
+                  promptedNames.current.add(accountKey({ uid: result.uid, index: result.index }));
                 }
                 setAddOpen(false);
                 onChanged?.();

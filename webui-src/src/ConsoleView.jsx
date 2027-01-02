@@ -57,6 +57,7 @@ import MobileAppShell from './MobileAppShell.jsx';
 import MorePanel from './MorePanel.jsx';
 import { isAppMode } from './appMode.js';
 import { PAGE_LABELS } from './pages.js';
+import { useToast } from './App.jsx';
 import { ConfigFormProvider } from './configForm.jsx';
 import { useAppearance } from './appearance.js';
 import AppearanceDialog from './AppearanceSettings.jsx';
@@ -132,6 +133,7 @@ function Brand() {
 }
 
 export default function ConsoleView({ mode, toggleMode, background, toggleBackground }) {
+  const notify = useToast();
   const [status, setStatus] = useState(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState('home');
@@ -299,16 +301,54 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     [animateToPlane],
   );
 
+  // Identity (uid/email) of the account whose dashboard is open. When another
+  // window/CLI removes or reorders accounts, the dashboard index may point to a
+  // different account or to nothing; close it instead of showing a blank plane.
+  const openedAccountRef = useRef(null);
+  const statusRef = useRef(null);
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
   const openAccount = useCallback(
     index => {
+      const account = statusRef.current?.accounts?.[index];
+      // Remember which account was clicked so a list change during the opening
+      // slide is still detected.
+      openedAccountRef.current = account ? { index, uid: account.uid || '', email: account.email || '' } : null;
       animateToPlane(accountPlaneKey(index), index, {});
     },
     [animateToPlane],
   );
 
   const closeAccount = useCallback(() => {
+    openedAccountRef.current = null;
     animateToPlane(navStateRef.current.page, null, { dir: 'up' });
   }, [animateToPlane]);
+
+  useEffect(() => {
+    if (accountIndex === null) return;
+    const account = status?.accounts?.[accountIndex];
+    if (!account) {
+      openedAccountRef.current = null;
+      closeAccount();
+      notify('账号列表已变化，已返回', 'warning');
+      return;
+    }
+    const opened = openedAccountRef.current;
+    if (!opened || opened.index !== accountIndex) {
+      openedAccountRef.current = { index: accountIndex, uid: account.uid || '', email: account.email || '' };
+      return;
+    }
+    const identityChanged =
+      (opened.uid && account.uid && opened.uid !== account.uid) ||
+      (!opened.uid && opened.email && account.email && opened.email !== account.email);
+    if (identityChanged) {
+      openedAccountRef.current = null;
+      closeAccount();
+      notify('账号列表已变化，已返回', 'warning');
+    }
+  }, [status, accountIndex, closeAccount, notify]);
 
   const planeTransform = slidePlaneTransform;
 
@@ -1045,6 +1085,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         <Drawer
           open={navOpen}
           onClose={() => setNavOpen(false)}
+          aria-label="导航菜单"
           slotProps={{
             paper: {
               sx: {
