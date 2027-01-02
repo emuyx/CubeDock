@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        systemLight = systemNight(resources.configuration)
+        systemLight = systemIsLight(resources.configuration)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -458,15 +458,17 @@ class MainActivity : ComponentActivity() {
         return if (cleaned.isBlank()) "pack-${System.currentTimeMillis()}.mcpack" else cleaned.take(120)
     }
 
-    private fun systemNight(configuration: Configuration): Boolean =
-        (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    // True only for an affirmative light system theme; UI_MODE_NIGHT_UNDEFINED
+    // is treated as dark, matching the WebUI default.
+    private fun systemIsLight(configuration: Configuration): Boolean =
+        (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO
 
     internal val systemThemeIsLight: Boolean
         get() = systemLight
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val light = systemNight(newConfig)
+        val light = systemIsLight(newConfig)
         if (light == systemLight) return
         systemLight = light
         // Let the WebUI decide: it re-applies the effective theme (manual
