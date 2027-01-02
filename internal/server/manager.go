@@ -72,6 +72,8 @@ type PlayerAPI interface {
 	KickRoomMember(index int, playerID uint32) error
 	FriendRequests(ctx context.Context, index int) ([]friends.Request, error)
 	AcceptFriendRequest(ctx context.Context, index int, uid uint64) error
+	PlayerDirectory(query string) []core.PlayerHistoryEntry
+	ClearPlayerDirectory() error
 }
 
 // ConfigAPI reads and writes the configuration with revision checks.

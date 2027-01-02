@@ -220,6 +220,9 @@ export const addFriendFromRoom = (index, target, account) =>
 export const addFriendToRoomMember = (index, roomPlayerID, account) =>
   api('room/member/add-friend', { index, room_player_id: roomPlayerID, ...accountIdentity(account) });
 export const getRoomMembers = index => api(`room/members?index=${encodeURIComponent(index)}`, undefined, 'GET');
+export const getPlayerDirectory = query =>
+  api(`player-directory${query ? `?query=${encodeURIComponent(query)}` : ''}`, undefined, 'GET');
+export const clearPlayerDirectory = () => api('player-directory/clear', {});
 export const kickRoomMember = (index, playerId) => api('room/kick-member', { index, player_id: playerId });
 export const getFriendRequests = index => api(`friends?index=${encodeURIComponent(index)}`, undefined, 'GET');
 export const acceptFriendRequest = (index, uid) => api('friend/accept', { index, uid });

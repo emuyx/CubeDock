@@ -173,6 +173,7 @@ const state = {
     debug: false,
     keep_alive: true,
     keep_alive_minutes: 30,
+    player_history: true,
     ready_broadcast_seconds: 2,
   },
   accounts: [
@@ -210,6 +211,33 @@ const state = {
   running: new Set(),
   startedAt: {},
   players: [],
+  playerDirectory: [
+    {
+      uid: '1001',
+      name: '玩家1-A',
+      former_names: ['老玩家A'],
+      addresses: ['203.0.113.20'],
+      device_os: 'Android',
+      device_model: 'Pixel 8',
+      client_version: '1.21.130',
+      device_hash: 'a1b2c3d4e5f6',
+      first_seen: '2027-01-01T10:00:00+08:00',
+      last_seen: '2027-01-02T11:00:00+08:00',
+      seen_count: 2,
+    },
+    {
+      uid: '1003',
+      name: '玩家2-A',
+      addresses: ['198.51.100.30'],
+      device_os: 'Windows',
+      device_model: 'PC',
+      client_version: '1.21.130',
+      device_hash: '0f1e2d3c4b5a',
+      first_seen: '2027-01-02T09:00:00+08:00',
+      last_seen: '2027-01-02T12:00:00+08:00',
+      seen_count: 1,
+    },
+  ],
   waitingMembers: [],
   savedPasswords: {},
   playerSeq: 0,
@@ -311,6 +339,12 @@ function makePlayer(name, roomIndex, packets) {
     uptime_seconds: 42,
     up_packets: packets,
     down_packets: packets * 3,
+    device_os: roomIndex % 2 === 0 ? 'Android' : 'Windows',
+    device_model: roomIndex % 2 === 0 ? 'Pixel 8' : 'PC',
+    client_version: '1.21.130',
+    device_hash: 'demo12345678',
+    endpoint_kind: roomIndex % 2 === 0 ? 'srflx' : 'relay',
+    idle_seconds: 3,
   };
 }
 
@@ -975,6 +1009,21 @@ export function installDemoApi() {
         }
         case 'GET players':
           return json(playerView());
+        case 'GET player-directory': {
+          const query = (parsed.searchParams.get('query') || '').trim().toLowerCase();
+          const players = state.playerDirectory.filter(entry => {
+            if (!query) return true;
+            if (entry.uid.toLowerCase().includes(query)) return true;
+            if ((entry.name || '').toLowerCase().includes(query)) return true;
+            if ((entry.former_names || []).some(name => name.toLowerCase().includes(query))) return true;
+            return (entry.addresses || []).some(address => address.toLowerCase().startsWith(query));
+          });
+          return json({ players, enabled: state.config.player_history !== false });
+        }
+        case 'POST player-directory/clear':
+          state.playerDirectory = [];
+          append('设置', '已清空玩家档案历史');
+          return json({ ok: true });
         case 'GET diagnostics':
           return json(diagnostics(parsed.searchParams.get('profile_id')));
         case 'GET backup':

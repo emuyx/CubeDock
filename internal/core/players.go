@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/emuyx/cubedock/internal/bridge"
 	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/relay"
 )
@@ -42,6 +43,17 @@ type PlayerStatus struct {
 	UptimeSeconds int64       `json:"uptime_seconds"`
 	UpPackets     uint64      `json:"up_packets"`
 	DownPackets   uint64      `json:"down_packets"`
+	// Observation snapshot (S1), read-only from the Login ClientData subset.
+	DeviceOS      string `json:"device_os,omitempty"`
+	DeviceModel   string `json:"device_model,omitempty"`
+	ClientVersion string `json:"client_version,omitempty"`
+	DeviceHash    string `json:"device_hash,omitempty"`
+	// IdleSeconds is the time since the last relayed packet (either direction).
+	IdleSeconds int64 `json:"idle_seconds,omitempty"`
+	// EndpointKind is the selected ICE candidate type (host/srflx/prflx), a
+	// "<type>-fallback" when no candidate was selected, or "relay" for a TURN
+	// relayed connection.
+	EndpointKind string `json:"endpoint_kind,omitempty"`
 }
 
 type livePlayer struct {
@@ -57,9 +69,18 @@ type livePlayer struct {
 	state    PlayerState
 	joinedAt time.Time
 
+	deviceOS      string
+	deviceModel   string
+	clientVersion string
+	deviceHash    string
+	endpointKind  string
+
 	up     *atomic.Uint64
 	down   *atomic.Uint64
 	client *relay.SyncStream
+	// upActive/downActive are the relay observers' last-packet timestamps.
+	upActive   *atomic.Int64
+	downActive *atomic.Int64
 }
 
 type playerRegistry struct {
@@ -116,6 +137,48 @@ func (r *playerRegistry) attachClient(player *livePlayer, client *relay.SyncStre
 		player.client = client
 	}
 	r.mu.Unlock()
+}
+
+// attachActivity records the relay observers' last-packet timestamps so the
+// snapshot can report idle time (S1).
+func (r *playerRegistry) attachActivity(player *livePlayer, up, down *atomic.Int64) {
+	r.mu.Lock()
+	if current, ok := r.players[player.id]; ok && current == player {
+		player.upActive, player.downActive = up, down
+	}
+	r.mu.Unlock()
+}
+
+// noteLoginMeta records the read-only Login ClientData subset (S1).
+func (r *playerRegistry) noteLoginMeta(player *livePlayer, info bridge.PlayerInfo) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.currentLocked(player) || player.state == PlayerKicked {
+		return
+	}
+	if info.DeviceOS != "" {
+		player.deviceOS = info.DeviceOS
+	}
+	if info.DeviceModel != "" {
+		player.deviceModel = info.DeviceModel
+	}
+	if info.ClientVersion != "" {
+		player.clientVersion = info.ClientVersion
+	}
+	if info.DeviceHash != "" {
+		player.deviceHash = info.DeviceHash
+	}
+}
+
+// noteEndpointKind records how the player's NetherNet connection reached us
+// (direct ICE candidate type or relay) for the observation snapshot (S1).
+func (r *playerRegistry) noteEndpointKind(player *livePlayer, kind string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.currentLocked(player) || player.state == PlayerKicked {
+		return
+	}
+	player.endpointKind = kind
 }
 
 func (r *playerRegistry) noteLogin(player *livePlayer, name string) {
@@ -178,6 +241,19 @@ func (r *playerRegistry) currentLocked(player *livePlayer) bool {
 	return ok && current == player
 }
 
+// canonicalUID returns the room player ID (the NetEase UID the console shows
+// and the public-profile lookup uses) once known, falling back to the login
+// uid claim. History entries are keyed by this value so the login hook and the
+// member-directory backfill share one key.
+func (r *playerRegistry) canonicalUID(player *livePlayer, loginUID string) string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if player.tanPlayerID != 0 {
+		return strconv.FormatUint(uint64(player.tanPlayerID), 10)
+	}
+	return strings.TrimSpace(loginUID)
+}
+
 func (r *playerRegistry) list() []PlayerStatus {
 	now := time.Now()
 
@@ -230,7 +306,32 @@ func playerStatus(player *livePlayer, now time.Time) PlayerStatus {
 	if player.down != nil {
 		status.DownPackets = player.down.Load()
 	}
+	status.DeviceOS = player.deviceOS
+	status.DeviceModel = player.deviceModel
+	status.ClientVersion = player.clientVersion
+	status.DeviceHash = player.deviceHash
+	status.EndpointKind = player.endpointKind
+	if last := latestActivity(player.upActive, player.downActive); last > 0 {
+		if idle := now.Sub(time.Unix(0, last)); idle > 0 {
+			status.IdleSeconds = int64(idle.Seconds())
+		}
+	}
 	return status
+}
+
+// latestActivity returns the newest Unix-nano packet timestamp among the given
+// relay streams (zero when none has seen a packet yet).
+func latestActivity(streams ...*atomic.Int64) int64 {
+	latest := int64(0)
+	for _, stream := range streams {
+		if stream == nil {
+			continue
+		}
+		if value := stream.Load(); value > latest {
+			latest = value
+		}
+	}
+	return latest
 }
 
 func (r *playerRegistry) resolveLocked(target string) (*livePlayer, error) {
@@ -414,6 +515,9 @@ func (m *Manager) ListPlayers() []PlayerStatus {
 		}
 		if profile.AvatarURL != "" {
 			players[position].AvatarURL = profile.AvatarURL
+		}
+		if profile.Name != "" && players[position].UID != "" {
+			m.recordPlayerHistoryName(players[position].UID, profile.Name)
 		}
 	}
 	return players

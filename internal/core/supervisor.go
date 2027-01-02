@@ -1556,6 +1556,8 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				})
 				defer s.manager.players.unregister(guest)
 				rl.debug(fmt.Sprintf("玩家连接 %s 已建立：TanLobby PlayerID=%d", guest.id, tanPlayerID))
+				endpointKind, endpointIP := playerEndpointInfo(client.RemoteAddr())
+				s.manager.players.noteEndpointKind(guest, endpointKind)
 				var playerEndpoint *ppv2.Endpoint
 				if profile.ProxyProtocolV2 && profile.ConnectionMode == config.ConnectionProxy {
 					rl.debug(fmt.Sprintf("玩家连接 %s ICE 候选：%s", guest.id, candidateSummary(client.RemoteAddr())))
@@ -1597,9 +1599,11 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				encrypted.SetPlayerHooks(
 					func(info bridge.PlayerInfo) {
 						s.manager.players.noteLogin(guest, info.Name)
+						s.manager.players.noteLoginMeta(guest, info)
 						if id, filled := s.manager.players.noteLoginUID(guest, info.UID); filled {
 							rl.debug(fmt.Sprintf("玩家连接 %s 从登录身份补全 TanLobby PlayerID=%d", guest.id, id))
 						}
+						s.manager.recordPlayerHistory(s.manager.players.canonicalUID(guest, info.UID), info, endpointIP)
 						rl.debug(fmt.Sprintf("玩家连接 %s 已读取登录身份：%s（UID %s，耗时 %dms）",
 							guest.id, playerLabel(info.Name), firstNonEmpty(info.UID, "—"),
 							time.Since(startedAt).Milliseconds()))
@@ -1622,6 +1626,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				clientStream := &relay.Observer{Stream: clientSync, Label: "玩家 → 本地服务器", Trace: rl.debug}
 				serverStream := &relay.Observer{Stream: encrypted, Label: "本地服务器 → 玩家", Trace: rl.debug}
 				s.manager.players.attachStreams(guest, &clientStream.Packets, &serverStream.Packets)
+				s.manager.players.attachActivity(guest, &clientStream.LastActive, &serverStream.LastActive)
 				s.manager.players.attachClient(guest, clientSync)
 				err = relay.Pipe(playerCtx, clientStream, serverStream)
 				if err != nil {

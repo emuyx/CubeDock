@@ -63,7 +63,7 @@ const usage = `CubeDock 命令行（连接正在运行的控制台）
   config set FIELD VALUE            修改单个字段（携带 revision CAS）
 
 字段路径：全局字段如 web_port / debug / auto_start / keep_alive /
-keep_online / transfer_status_filter / ready_broadcast_seconds；方案字段使用
+keep_online / player_history / transfer_status_filter / ready_broadcast_seconds；方案字段使用
 profiles.<方案ID>.<字段>，例如 profiles.default.room_name。
 全局 ready_broadcast_seconds 为 1–300 秒（默认 2 秒）；方案级
 profiles.<id>.ready_broadcast_seconds 为 0（跟随全局）或 1–300 秒。

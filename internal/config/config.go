@@ -261,6 +261,10 @@ type Config struct {
 	// KeepOnline keeps the account's chat/presence connection alive while a
 	// room is running. Nil means enabled, so older configs stay online.
 	KeepOnline *bool `json:"keep_online,omitempty"`
+	// PlayerHistory records the local player history directory
+	// (player-history.json: nicknames, best-effort IPs, device digests). Nil
+	// means enabled so older configs keep recording; disable to stop collecting.
+	PlayerHistory *bool `json:"player_history,omitempty"`
 	// TransferStatusFilter enables the official status==3 filter when choosing
 	// a TanLobby transfer node. It is opt-in because the existing dockerB
 	// preference is the real-device verified behavior.
@@ -278,6 +282,12 @@ type Config struct {
 // up. A missing value defaults to true.
 func (c Config) KeepOnlineEnabled() bool {
 	return c.KeepOnline == nil || *c.KeepOnline
+}
+
+// PlayerHistoryEnabled reports whether the local player history directory
+// records players. A missing value defaults to true.
+func (c Config) PlayerHistoryEnabled() bool {
+	return c.PlayerHistory == nil || *c.PlayerHistory
 }
 
 func boolPointer(value bool) *bool { return &value }
@@ -335,6 +345,7 @@ func Defaults() Config {
 		KeepAlive:             true,
 		KeepAliveMinutes:      30,
 		KeepOnline:            boolPointer(true),
+		PlayerHistory:         boolPointer(true),
 		ReadyBroadcastSeconds: DefaultReadyBroadcastSeconds,
 	}
 }

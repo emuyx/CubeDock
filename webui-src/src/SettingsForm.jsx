@@ -284,6 +284,22 @@ function SettingsForm() {
                 </Typography>
               </Box>
               <Box>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={form.player_history ?? true}
+                      onChange={event => update('player_history', event.target.checked)}
+                      disabled={running}
+                    />
+                  }
+                  label="保存玩家档案历史"
+                />
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
+                  记录在本机进过代理服玩家的昵称/曾用名、来源 IP 与设备摘要，仅保存在本机
+                  player-history.json，不进入备份与诊断包；关闭后不再记录新的玩家档案。
+                </Typography>
+              </Box>
+              <Box>
                 <NumericField
                   label="就绪广播间隔（秒）"
                   value={form.ready_broadcast_seconds ?? 2}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"sync/atomic"
+	"time"
 
 	"github.com/emuyx/cubedock/internal/redact"
 )
@@ -20,6 +21,9 @@ type Observer struct {
 	Label   string
 	Trace   func(string)
 	Packets atomic.Uint64
+	// LastActive is the Unix-nano time of the last packet seen on the stream,
+	// used to report a player's idle time (S1). Zero before the first packet.
+	LastActive atomic.Int64
 }
 
 // PacketCount returns the number of packets seen so far. It is safe to call
@@ -32,6 +36,7 @@ func (o *Observer) ReadPacket() ([]byte, error) {
 		return packet, err
 	}
 	count := o.Packets.Add(1)
+	o.LastActive.Store(time.Now().UnixNano())
 	if count > 3 || o.Trace == nil {
 		return packet, nil
 	}

@@ -1,7 +1,9 @@
 package bridge
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -17,9 +19,17 @@ const maxInspectReads = 64
 
 // PlayerInfo is the display identity carried by a local-room Login packet.
 // UID is NetEase's account identifier; the console only prints it in debug mode.
+// The device fields are a read-only subset of the ClientData (extraData) JSON
+// for the player observation snapshot (S1). DeviceHash is a short digest of
+// DeviceId; the raw device id is never kept.
 type PlayerInfo struct {
 	Name string
 	UID  string
+
+	DeviceOS      string
+	DeviceModel   string
+	ClientVersion string
+	DeviceHash    string
 }
 
 // SetPlayerHooks installs optional callbacks for player login metadata and the
@@ -117,7 +127,51 @@ func playerInfoFromIdentity(identity map[string]any) PlayerInfo {
 	if len(player.UID) > 64 {
 		player.UID = player.UID[:64]
 	}
+	player.DeviceOS = deviceOSName(claimText(identity, "DeviceOS"))
+	player.DeviceModel = sanitizeClaim(claimText(identity, "DeviceModel"), 64)
+	player.ClientVersion = sanitizeClaim(claimText(identity, "GameVersion"), 32)
+	if deviceID := claimText(identity, "DeviceId"); deviceID != "" {
+		sum := sha256.Sum256([]byte(deviceID))
+		player.DeviceHash = hex.EncodeToString(sum[:])[:12]
+	}
 	return player
+}
+
+// deviceOSNames maps the Bedrock ClientData DeviceOS number to a short label.
+var deviceOSNames = map[string]string{
+	"1": "Android", "2": "iOS", "3": "macOS", "4": "FireOS", "5": "GearVR",
+	"6": "HoloLens", "7": "Windows", "8": "Windows", "9": "Dedicated",
+	"10": "tvOS", "11": "PlayStation", "12": "Nintendo Switch", "13": "Xbox",
+	"14": "Windows Phone", "15": "Linux",
+}
+
+// deviceOSName maps a numeric DeviceOS value to its label; unknown values are
+// kept as sanitized text (some clients send an OS name string instead).
+func deviceOSName(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if name, ok := deviceOSNames[raw]; ok {
+		return name
+	}
+	return sanitizeClaim(raw, 32)
+}
+
+// sanitizeClaim strips control characters, trims and caps a remote-provided
+// ClientData string so it is safe to display.
+func sanitizeClaim(value string, limit int) string {
+	value = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, value))
+	runes := []rune(value)
+	if len(runes) > limit {
+		value = string(runes[:limit])
+	}
+	return value
 }
 
 func claimText(identity map[string]any, key string) string {

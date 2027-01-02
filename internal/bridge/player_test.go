@@ -1,7 +1,11 @@
 package bridge
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,5 +132,40 @@ func TestPlayerInfoSanitizesDisplayName(t *testing.T) {
 	}
 	if player.UID != "123" {
 		t.Fatalf("uid = %q", player.UID)
+	}
+}
+
+// S1: the Login ClientData subset is extracted read-only; the raw DeviceId is
+// only kept as a short SHA-256 digest.
+func TestPlayerInfoExtractsClientDataSubset(t *testing.T) {
+	identity := map[string]any{
+		"displayName": "Alice",
+		"netease_uid": "123",
+		"DeviceOS":    json.Number("7"),
+		"DeviceModel": " OPPO-PHX110\x00 ",
+		"GameVersion": "1.21.130",
+		"DeviceId":    "device-id-123",
+	}
+	player := playerInfoFromIdentity(identity)
+	if player.DeviceOS != "Windows" || player.DeviceModel != "OPPO-PHX110" ||
+		player.ClientVersion != "1.21.130" {
+		t.Fatalf("device fields = %+v", player)
+	}
+	sum := sha256.Sum256([]byte("device-id-123"))
+	if want := hex.EncodeToString(sum[:])[:12]; player.DeviceHash != want {
+		t.Fatalf("device hash = %q, want %q", player.DeviceHash, want)
+	}
+	if strings.Contains(player.DeviceHash, "device-id-123") || len(player.DeviceHash) != 12 {
+		t.Fatalf("device hash leaked the raw id or has the wrong length: %q", player.DeviceHash)
+	}
+	// Numeric DeviceOS values map to labels; string values are kept sanitized.
+	if got := deviceOSName("1"); got != "Android" {
+		t.Fatalf("deviceOSName(1) = %q", got)
+	}
+	if got := playerInfoFromIdentity(map[string]any{"DeviceOS": float64(3)}).DeviceOS; got != "macOS" {
+		t.Fatalf("float DeviceOS = %q", got)
+	}
+	if got := playerInfoFromIdentity(map[string]any{"displayName": "x"}).DeviceHash; got != "" {
+		t.Fatalf("device hash without DeviceId = %q", got)
 	}
 }

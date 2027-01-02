@@ -81,6 +81,8 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/admin/password", h.changePassword)
 	mux.HandleFunc("GET /api/status", h.status)
 	mux.HandleFunc("GET /api/players", h.players)
+	mux.HandleFunc("GET /api/player-directory", h.playerDirectory)
+	mux.HandleFunc("POST /api/player-directory/clear", h.clearPlayerDirectory)
 	mux.HandleFunc("GET /api/room/members", h.roomMembers)
 	mux.HandleFunc("POST /api/room/kick-member", h.kickRoomMember)
 	mux.HandleFunc("POST /api/player/kick", h.kickPlayer)

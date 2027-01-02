@@ -147,6 +147,9 @@ type Manager struct {
 
 	members *memberDirectory
 
+	// history is the local player history directory (player-history.json, S2).
+	history *playerDirectory
+
 	// socialMu guards the lazily-authenticated account social clients. They are
 	// keyed by account index and token; a token change re-authenticates.
 	// socialGen increments on dropSocialClient so an in-flight OpenSocial that
@@ -203,6 +206,7 @@ func NewWithDependencies(dir string, cfg config.Config, tokens []string, logger 
 		preparedPacks:   make(map[string]bool),
 		packCheckedAt:   make(map[string]time.Time),
 		members:         newMemberDirectory(),
+		history:         loadPlayerDirectory(filepath.Join(dir, playerHistoryFile)),
 		socialClients:   make(map[int]socialAccountClient),
 		componentCenter: newComponentCenterState(),
 		ctx:             ctx,

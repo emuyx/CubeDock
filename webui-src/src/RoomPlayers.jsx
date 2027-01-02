@@ -8,6 +8,10 @@ import {
   CardContent,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   Tab,
   TabPanel,
@@ -25,12 +29,14 @@ import {
 } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
-import { Block, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh } from './ui/index.js';
+import { Article, Block, ContentCopy, ExitToApp, PersonAdd, PersonOff, Refresh, Search } from './ui/index.js';
 import {
   addFriendFromRoom,
   addFriendToRoomMember,
   api,
+  clearPlayerDirectory,
   getFriendList,
+  getPlayerDirectory,
   getRoomMembers,
   kickRoomMember,
   roomKickPlayer,
@@ -60,6 +66,28 @@ function formatUptime(seconds) {
   return `${Math.floor(total)} 秒`;
 }
 
+const ENDPOINT_KINDS = {
+  host: '直连',
+  srflx: 'NAT 直连',
+  prflx: 'NAT 直连',
+  'srflx-fallback': 'NAT 直连（回退）',
+  'prflx-fallback': '直连（回退）',
+  'host-fallback': '直连（回退）',
+  relay: 'TURN 中继',
+};
+
+// observationSummary renders the read-only player observation snapshot (S1):
+// device/version, connection kind and idle time.
+function observationSummary(player) {
+  const parts = [];
+  const device = [player.device_os, player.device_model].filter(Boolean).join(' ');
+  if (device) parts.push(device);
+  if (player.client_version) parts.push(`v${player.client_version}`);
+  if (player.endpoint_kind) parts.push(`连接 ${ENDPOINT_KINDS[player.endpoint_kind] || player.endpoint_kind}`);
+  if (Number(player.idle_seconds) > 0) parts.push(`空闲 ${formatUptime(player.idle_seconds)}`);
+  return parts.join(' · ');
+}
+
 function selectPlayersContext(status, roomIndex) {
   if (!status || roomIndex === null || roomIndex === undefined) return null;
   return { account: status.accounts?.[roomIndex] || null, room: status.rooms?.[roomIndex] || null };
@@ -87,6 +115,13 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
   const [memberBusy, setMemberBusy] = useState(null);
   const [friendUIDs, setFriendUIDs] = useState(() => new Set());
   const [friendBusy, setFriendBusy] = useState('');
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const [directoryQuery, setDirectoryQuery] = useState('');
+  const [directoryEntries, setDirectoryEntries] = useState([]);
+  const [directoryEnabled, setDirectoryEnabled] = useState(true);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [directoryError, setDirectoryError] = useState('');
+  const [directoryBusy, setDirectoryBusy] = useState(false);
   // Player management is only meaningful in proxy mode. In transfer mode the
   // guest is handed to limbo/the target server and is no longer ours to manage.
   const resolvedMode = context?.room?.connection_mode || context?.account?.connection_mode;
@@ -105,6 +140,46 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
       setLoading(false);
     }
   }, []);
+
+  const loadDirectory = useCallback(async query => {
+    setDirectoryLoading(true);
+    try {
+      const result = await getPlayerDirectory(query || '');
+      setDirectoryEntries(result.players || []);
+      setDirectoryEnabled(result.enabled !== false);
+      setDirectoryError('');
+    } catch (failure) {
+      setDirectoryError(failure.message || '读取玩家档案失败');
+    } finally {
+      setDirectoryLoading(false);
+    }
+  }, []);
+
+  const openDirectory = query => {
+    setDirectoryOpen(true);
+    setDirectoryQuery(query || '');
+    loadDirectory(query || '');
+  };
+
+  const clearDirectory = async () => {
+    const confirmed = await confirm({
+      title: '清空玩家档案',
+      message: '将删除本机保存的全部玩家档案（昵称、曾用名、来源地址、设备摘要）。此操作不可恢复。',
+      confirmLabel: '清空',
+      severity: 'warning',
+    });
+    if (!confirmed) return;
+    setDirectoryBusy(true);
+    try {
+      await clearPlayerDirectory();
+      notify('已清空玩家档案', 'success');
+      loadDirectory(directoryQuery);
+    } catch (failure) {
+      notify(failure.message || '清空玩家档案失败', 'error');
+    } finally {
+      setDirectoryBusy(false);
+    }
+  };
 
   const loadMembers = useCallback(async () => {
     if (roomIndex === null) return;
@@ -401,6 +476,11 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
                           ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
                         </Typography>
                       </Stack>
+                      {observationSummary(player) && (
+                        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+                          {observationSummary(player)}
+                        </Typography>
+                      )}
                       <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ mt: 1.2 }}>
                         {proxy && player.state === 'joined' && (
                           <Button
@@ -445,6 +525,13 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
                           onClick={() => kick(player)}
                         >
                           断开
+                        </Button>
+                        <Button
+                          size="small"
+                          startIcon={<Article />}
+                          onClick={() => openDirectory(player.uid || player.name || '')}
+                        >
+                          档案
                         </Button>
                       </Stack>
                     </CardContent>
@@ -502,13 +589,31 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
                         <TableCell>
                           <Chip size="small" color={meta.color} label={meta.label} />
                         </TableCell>
-                        <TableCell>{formatUptime(player.uptime_seconds)}</TableCell>
+                        <TableCell>
+                          <Typography variant="body2">{formatUptime(player.uptime_seconds)}</Typography>
+                          {observationSummary(player) && (
+                            <Typography variant="caption" color="text.secondary" display="block">
+                              {observationSummary(player)}
+                            </Typography>
+                          )}
+                        </TableCell>
                         <TableCell>
                           <Typography variant="caption" color="text.secondary">
                             ↑ {player.up_packets ?? 0} / ↓ {player.down_packets ?? 0}
                           </Typography>
                         </TableCell>
                         <TableCell align="right">
+                          <Tooltip title="查看玩家档案">
+                            <span>
+                              <IconButton
+                                size="small"
+                                aria-label="查看玩家档案"
+                                onClick={() => openDirectory(player.uid || player.name || '')}
+                              >
+                                <Article fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
                           <Tooltip
                             title={
                               friendUIDs.has(peUID(player.uid || player.room_player_id)) ? '已是好友' : '发送好友申请'
@@ -777,6 +882,9 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
             </Typography>
           </Box>
           <Stack direction="row" spacing={0.5} alignItems="center" justifyContent="flex-end">
+            <Button size="small" startIcon={<Article />} onClick={() => openDirectory('')}>
+              玩家档案
+            </Button>
             <Tooltip title="刷新玩家列表">
               <span>
                 <IconButton
@@ -800,6 +908,75 @@ function RoomPlayers({ roomIndex = null, proxy: proxyOverride, phase, autoRefres
         ) : (
           <Box sx={{ mt: 1.5 }}>{content}</Box>
         )}
+        <Dialog open={directoryOpen} onClose={() => setDirectoryOpen(false)} fullWidth maxWidth="sm">
+          <DialogTitle>玩家档案</DialogTitle>
+          <DialogContent>
+            <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+              {!directoryEnabled && (
+                <Alert severity="info" variant="outlined">
+                  已在「全局设置」关闭玩家档案历史；关闭期间不会记录新的玩家，已有记录仍可查看或清空。
+                </Alert>
+              )}
+              <Stack direction="row" spacing={1}>
+                <TextField
+                  size="small"
+                  label="搜索 UID / 昵称 / 曾用名 / IP 前缀"
+                  value={directoryQuery}
+                  onChange={event => setDirectoryQuery(event.target.value)}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') loadDirectory(directoryQuery);
+                  }}
+                  fullWidth
+                />
+                <Button variant="contained" startIcon={<Search />} onClick={() => loadDirectory(directoryQuery)}>
+                  搜索
+                </Button>
+              </Stack>
+              {directoryError && <Alert severity="error">{directoryError}</Alert>}
+              {directoryLoading ? (
+                <Box sx={{ py: 3, display: 'grid', placeItems: 'center' }}>
+                  <CircularProgress size={22} />
+                </Box>
+              ) : directoryEntries.length === 0 ? (
+                <Typography variant="body2" color="text.secondary" sx={{ py: 2, textAlign: 'center' }}>
+                  {directoryQuery
+                    ? '没有匹配的玩家档案。'
+                    : '本机还没有玩家档案。玩家以代理模式进入服务器后会记录在这里。'}
+                </Typography>
+              ) : (
+                <Stack spacing={1}>
+                  {directoryEntries.map(entry => (
+                    <Card key={entry.uid} variant="outlined">
+                      <CardContent sx={{ p: 1.25, '&:last-child': { pb: 1.25 } }}>
+                        <Typography fontWeight={700}>{entry.name || `UID ${entry.uid}`}</Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          UID {entry.uid}
+                          {entry.former_names?.length ? ` · 曾用名 ${entry.former_names.join('、')}` : ''}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {[entry.device_os, entry.device_model].filter(Boolean).join(' ')}
+                          {entry.client_version ? ` · v${entry.client_version}` : ''}
+                          {entry.device_hash ? ` · 设备 ${entry.device_hash}` : ''}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" display="block">
+                          {entry.addresses?.length ? `来源 ${entry.addresses.join('、')}` : '来源 未知（中继或未记录）'}
+                          {entry.first_seen ? ` · 首次 ${entry.first_seen}` : ''}
+                          {entry.last_seen ? ` · 最近 ${entry.last_seen}` : ''}
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </Stack>
+              )}
+            </Stack>
+          </DialogContent>
+          <DialogActions>
+            <Button color="error" onClick={clearDirectory} disabled={directoryBusy}>
+              清空档案
+            </Button>
+            <Button onClick={() => setDirectoryOpen(false)}>关闭</Button>
+          </DialogActions>
+        </Dialog>
       </CardContent>
     </Card>
   );

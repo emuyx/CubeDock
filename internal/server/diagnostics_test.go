@@ -459,3 +459,54 @@ func TestAutoFriendEndpointRejectsStaleIdentity(t *testing.T) {
 		t.Fatalf("not-running status = %d, body = %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+// S2: player-history.json (player IPs and device digests) never appears in the
+// diagnostic bundle or the backup export, even when the file exists.
+func TestPlayerHistoryExcludedFromBundleAndBackup(t *testing.T) {
+	manager := newDiagnosticsTestManager(t)
+	history := `{"version":1,"players":[{"uid":"987654321","name":"HistoryGhost","addresses":["198.51.100.77"],"device_hash":"histoghost123","first_seen":"2027-01-01T00:00:00Z","last_seen":"2027-01-02T00:00:00Z"}]}`
+	if err := os.WriteFile(filepath.Join(manager.Dir(), "player-history.json"), []byte(history), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := newConsoleHandler(manager, nil, RuntimeInfo{})
+
+	recorder := httptest.NewRecorder()
+	handler.diagnosticsBundle(recorder, httptest.NewRequest(http.MethodGet, "/api/diagnostics/bundle", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("bundle status = %d", recorder.Code)
+	}
+	reader, err := zip.NewReader(bytes.NewReader(recorder.Body.Bytes()), int64(recorder.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range reader.File {
+		if strings.Contains(file.Name, "player-history") {
+			t.Fatalf("bundle contains %s", file.Name)
+		}
+		entry, err := file.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(entry)
+		_ = entry.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{"HistoryGhost", "198.51.100.77", "histoghost123"} {
+			if strings.Contains(string(data), secret) {
+				t.Fatalf("bundle file %s leaked %q", file.Name, secret)
+			}
+		}
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.backup(recorder, httptest.NewRequest(http.MethodGet, "/api/backup", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("backup status = %d", recorder.Code)
+	}
+	for _, secret := range []string{"HistoryGhost", "198.51.100.77", "histoghost123"} {
+		if strings.Contains(recorder.Body.String(), secret) {
+			t.Fatalf("backup leaked %q", secret)
+		}
+	}
+}

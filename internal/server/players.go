@@ -14,6 +14,24 @@ func (h *consoleHandler) players(w http.ResponseWriter, _ *http.Request) {
 	respond(w, h.playersAPI.ListPlayers())
 }
 
+// playerDirectory returns the local player history directory matching the
+// optional query (UID/nickname/former name substring or IP prefix, S2).
+func (h *consoleHandler) playerDirectory(w http.ResponseWriter, r *http.Request) {
+	respond(w, map[string]any{
+		"players": h.playersAPI.PlayerDirectory(r.URL.Query().Get("query")),
+		"enabled": h.state.Snapshot().Config.PlayerHistoryEnabled(),
+	})
+}
+
+// clearPlayerDirectory empties the local player history directory.
+func (h *consoleHandler) clearPlayerDirectory(w http.ResponseWriter, _ *http.Request) {
+	if err := h.playersAPI.ClearPlayerDirectory(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	respond(w, map[string]any{"ok": true})
+}
+
 func (h *consoleHandler) kickPlayer(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Target string `json:"target"`

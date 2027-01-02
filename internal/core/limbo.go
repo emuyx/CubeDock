@@ -139,6 +139,48 @@ func endpointFromCandidate(candidate *webrtc.ICECandidate) (ppv2.Endpoint, bool)
 	return ppv2.Endpoint{IP: ip, Port: int(candidate.Port), Kind: candidate.Typ.String()}, true
 }
 
+// playerEndpointInfo describes the player's NetherNet path for the observation
+// snapshot (S1: endpoint_kind) and returns the best-effort player IP for the
+// history directory (S2). When the selected candidate is a TURN relay, kind is
+// "relay" and no IP is returned: the relay address is not the player, so the
+// history records the source as unknown instead.
+func playerEndpointInfo(remote net.Addr) (kind string, ip net.IP) {
+	addr, ok := remote.(*nethernet.Addr)
+	if !ok {
+		return "", nil
+	}
+	if selected := addr.SelectedCandidate; selected != nil {
+		switch selected.Typ {
+		case webrtc.ICECandidateTypeRelay:
+			return "relay", nil
+		case webrtc.ICECandidateTypeHost, webrtc.ICECandidateTypeSrflx, webrtc.ICECandidateTypePrflx:
+			return selected.Typ.String(), net.ParseIP(selected.Address)
+		default:
+			return "", nil
+		}
+	}
+	// No candidate was selected: fall back to the best direct candidate, the
+	// same order playerPPv2Endpoint uses.
+	for _, want := range []webrtc.ICECandidateType{
+		webrtc.ICECandidateTypeSrflx,
+		webrtc.ICECandidateTypePrflx,
+		webrtc.ICECandidateTypeHost,
+	} {
+		for index := range addr.Candidates {
+			candidate := &addr.Candidates[index]
+			if candidate.Typ != want {
+				continue
+			}
+			ip := net.ParseIP(candidate.Address)
+			if ip == nil || candidate.Port == 0 {
+				continue
+			}
+			return want.String() + "-fallback", ip
+		}
+	}
+	return "", nil
+}
+
 // candidateSummary describes the remote ICE candidates for debug logs. It is
 // only called when PPv2 is enabled and Debug mode is on.
 func candidateSummary(remote net.Addr) string {

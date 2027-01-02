@@ -31,6 +31,8 @@ func getConfigField(cfg config.Config, path string) (string, error) {
 		return strconv.Itoa(cfg.KeepAliveMinutes), nil
 	case "keep_online":
 		return strconv.FormatBool(cfg.KeepOnlineEnabled()), nil
+	case "player_history":
+		return strconv.FormatBool(cfg.PlayerHistoryEnabled()), nil
 	case "transfer_status_filter":
 		return strconv.FormatBool(cfg.TransferStatusFilter), nil
 	case "ready_broadcast_seconds":
@@ -172,6 +174,12 @@ func setConfigField(cfg *config.Config, path, value string) error {
 			return fmt.Errorf("keep_online: %w", err)
 		}
 		cfg.KeepOnline = &parsed
+	case "player_history":
+		parsed, err := parseConfigBool(value)
+		if err != nil {
+			return fmt.Errorf("player_history: %w", err)
+		}
+		cfg.PlayerHistory = &parsed
 	case "transfer_status_filter":
 		parsed, err := parseConfigBool(value)
 		if err != nil {
