@@ -20,8 +20,8 @@ android {
         applicationId = "com.emuyx.cubedock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 700
-        versionName = "0.7.0-dev"
+        versionCode = 701
+        versionName = "0.7.1-dev"
     }
 
     buildFeatures {

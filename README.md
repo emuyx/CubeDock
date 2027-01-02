@@ -15,7 +15,7 @@
 [项目主页](https://emuyx.github.io/CubeDock/) · [使用文档](https://emuyx.github.io/CubeDock/docs.html) · [下载](https://github.com/emuyx/CubeDock/releases/latest) · [测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain) · [Issues](https://github.com/emuyx/CubeDock/issues)
 
 > 稳定版 **v0.6.9**：推荐日常使用，去 [Releases](https://github.com/emuyx/CubeDock/releases/latest) 下载对应系统的包就好。
-> `main` 当前是开发版 **v0.7.0-dev**；想尝鲜也可以看 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain)，只是可能不太稳定 (｡•́︿•̀｡)
+> `main` 当前是开发版 **v0.7.1-dev**；想尝鲜也可以看 [GitHub Actions 的测试版构建](https://github.com/emuyx/CubeDock/actions/workflows/release.yml?query=branch%3Amain)，只是可能不太稳定 (｡•́︿•̀｡)
 
 ## 它适合谁
 
