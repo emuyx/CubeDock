@@ -38,6 +38,7 @@ import {
 import { logout } from './api.js';
 import { useAutoRefresh, useServerConnection, useServerStatus, jsonEqual, refreshServer } from './serverStore.js';
 import { getStored, setStored } from './util.js';
+import { parseLocation, routeToHash } from './hashRoute.js';
 import { dismissTopOverlay } from './ui/hooks.js';
 import PhaseDot from './StatusDot.jsx';
 import AccountDashboard from './AccountDashboard.jsx';
@@ -149,8 +150,11 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const shell = useServerStatus(selectShell, jsonEqual);
   const connection = useServerConnection();
   const [autoRefresh, setAutoRefresh] = useAutoRefresh();
-  const [page, setPage] = useState('home');
-  const [accountIndex, setAccountIndex] = useState(null);
+  // Initial page/dashboard come from the URL hash so deep links and reloads
+  // land on the same view.
+  const [initialRoute] = useState(() => parseLocation(typeof window !== 'undefined' ? window.location.hash : ''));
+  const [page, setPage] = useState(initialRoute.page);
+  const [accountIndex, setAccountIndex] = useState(initialRoute.accountIndex);
   const [navOpen, setNavOpen] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -189,6 +193,22 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     }
   }, []);
 
+  // In-app history mirror: the stack of hashes the app pushed. Used to tell
+  // whether history.back() lands on an in-app route (Android back button).
+  const historyStackRef = useRef([]);
+  const historyIndexRef = useRef(0);
+  const pushRoute = useCallback(route => {
+    if (typeof window === 'undefined') return;
+    const hash = routeToHash(route);
+    if (window.location.hash === hash) return;
+    window.history.pushState(null, '', hash);
+    const stack = historyStackRef.current;
+    const idx = historyIndexRef.current;
+    stack.length = idx + 1;
+    stack.push(hash);
+    historyIndexRef.current = idx + 1;
+  }, []);
+
   const commitPlane = useCallback(key => {
     const idx = accountIndexFromPlaneKey(key);
     if (idx !== null) {
@@ -205,10 +225,14 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       if (!current || current.id !== id) return;
       clearSlideTimer();
       slideRef.current = null;
-      if (commit) commitPlane(current.toKey);
+      if (commit) {
+        const idx = accountIndexFromPlaneKey(current.toKey);
+        pushRoute(idx !== null ? { page: 'accounts', accountIndex: idx } : { page: current.toKey, accountIndex: null });
+        commitPlane(current.toKey);
+      }
       setSlide(null);
     },
-    [clearSlideTimer, commitPlane],
+    [clearSlideTimer, commitPlane, pushRoute],
   );
 
   const buildSlide = useCallback((fromKey, fromIndex, toKey, toIndex, dir, interactive) => {
@@ -303,9 +327,10 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
 
   const goPage = useCallback(
     (key, dirOverride) => {
+      pushRoute({ page: key, accountIndex: null });
       animateToPlane(key, null, { dir: dirOverride });
     },
-    [animateToPlane],
+    [animateToPlane, pushRoute],
   );
 
   // Identity (uid/email) of the account whose dashboard is open. When another
@@ -323,15 +348,23 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       // Remember which account was clicked so a list change during the opening
       // slide is still detected.
       openedAccountRef.current = account ? { index, uid: account.uid || '', email: account.email || '' } : null;
+      pushRoute({ page: 'accounts', accountIndex: index });
       animateToPlane(accountPlaneKey(index), index, {});
     },
-    [animateToPlane],
+    [animateToPlane, pushRoute],
   );
 
   const closeAccount = useCallback(() => {
     openedAccountRef.current = null;
+    // Prefer the browser/Android back gesture so history stays consistent
+    // (the popstate handler slides back to the previous route).
+    if (historyIndexRef.current > 0 && typeof window !== 'undefined') {
+      window.history.back();
+      return;
+    }
+    pushRoute({ page: navStateRef.current.page, accountIndex: null });
     animateToPlane(navStateRef.current.page, null, { dir: 'up' });
-  }, [animateToPlane]);
+  }, [animateToPlane, pushRoute]);
 
   // Stable callbacks so memoized pages skip re-renders during slide animation.
   const openSetup = useCallback(() => setSetupActive(true), []);
@@ -358,8 +391,10 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   );
 
   useEffect(() => {
-    if (accountIndex === null) return;
-    const account = shell?.accounts?.[accountIndex];
+    // Wait for the first status snapshot before deciding the account is gone
+    // (a deep-linked dashboard starts before the status has loaded).
+    if (accountIndex === null || !shell) return;
+    const account = shell.accounts?.[accountIndex];
     if (!account) {
       openedAccountRef.current = null;
       closeAccount();
@@ -380,6 +415,51 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       notify('账号列表已变化，已返回', 'warning');
     }
   }, [shell, accountIndex, closeAccount, notify]);
+
+  // Hash routing: normalise the initial URL, mirror the in-app history and
+  // follow browser/Android back/forward (popstate) or manual hash edits.
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const initialHash = routeToHash(initialRoute);
+    if (window.location.hash !== initialHash) window.history.replaceState(null, '', initialHash);
+    historyStackRef.current = [initialHash];
+    historyIndexRef.current = 0;
+
+    const syncMirror = hash => {
+      const stack = historyStackRef.current;
+      const idx = historyIndexRef.current;
+      if (stack[idx] === hash) return;
+      if (idx > 0 && stack[idx - 1] === hash) historyIndexRef.current = idx - 1;
+      else if (idx < stack.length - 1 && stack[idx + 1] === hash) historyIndexRef.current = idx + 1;
+      else {
+        historyStackRef.current = [hash];
+        historyIndexRef.current = 0;
+      }
+    };
+    const applyLocation = () => {
+      const hash = window.location.hash || '#/home';
+      syncMirror(hash);
+      const next = parseLocation(hash);
+      const state = navStateRef.current;
+      if (next.accountIndex !== null) {
+        if (state.accountIndex === next.accountIndex) return;
+        const account = shellRef.current?.accounts?.[next.accountIndex];
+        openedAccountRef.current = account
+          ? { index: next.accountIndex, uid: account.uid || '', email: account.email || '' }
+          : null;
+        animateToPlane(accountPlaneKey(next.accountIndex), next.accountIndex, {});
+        return;
+      }
+      if (state.accountIndex === null && state.page === next.page) return;
+      animateToPlane(next.page, null, state.accountIndex !== null ? { dir: 'up' } : {});
+    };
+    window.addEventListener('popstate', applyLocation);
+    window.addEventListener('hashchange', applyLocation);
+    return () => {
+      window.removeEventListener('popstate', applyLocation);
+      window.removeEventListener('hashchange', applyLocation);
+    };
+  }, [animateToPlane, initialRoute]);
 
   const planeTransform = slidePlaneTransform;
 
@@ -585,6 +665,10 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
         return true;
       }
       if (page !== 'home') {
+        if (historyIndexRef.current > 0 && typeof window !== 'undefined') {
+          window.history.back();
+          return true;
+        }
         goPage(SUB_PAGES.includes(page) ? 'more' : 'home', 'up');
         return true;
       }
