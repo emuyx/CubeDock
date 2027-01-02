@@ -257,7 +257,7 @@ export default function SocialPanel({ active, fixedAccountIndex = null }) {
         <CardContent>
           <Typography variant="h6">账号社交</Typography>
           <Alert severity="info" sx={{ mt: 1.5 }}>
-            还没有网易账号。先在「账号与房间」里添加账号，就能管理好友、分组和资料。
+            还没有网易账号。先在「房间」页添加账号，就能管理好友、分组和资料。
           </Alert>
         </CardContent>
       </Card>

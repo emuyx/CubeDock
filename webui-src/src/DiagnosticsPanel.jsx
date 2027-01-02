@@ -15,7 +15,7 @@ import {
 } from './ui/index.js';
 import { getDiagnostics, getDiagnosticsBundle } from './api.js';
 import { eventsEqual, useServerStatus } from './serverStore.js';
-import { copyText, downloadText, timestamp } from './util.js';
+import { copyText, downloadText, getStored, setStored, timestamp } from './util.js';
 import { useToast } from './App.jsx';
 import { StatusDot } from './StatusDot.jsx';
 
@@ -25,6 +25,46 @@ const STATUS = {
   fail: { label: '失败', color: 'error', Icon: ErrorOutlineOutlined },
   skip: { label: '跳过', color: 'default', Icon: RemoveCircleOutlineOutlined },
 };
+
+// The last diagnostics result is kept in localStorage so reopening the page
+// (or reloading the console) still shows the previous run and when it ran.
+const STORAGE_KEY = 'cubedock-diagnostics-last';
+
+// CHECK_ACTIONS maps a diagnostic check to where its problem is handled. The
+// upstream check may carry a per-profile suffix (upstream-<profile id>).
+const CHECK_ACTIONS = {
+  config: { label: '去配置方案', target: 'profiles' },
+  mode: { label: '去配置方案', target: 'profiles' },
+  upstream: { label: '去配置方案', target: 'profiles' },
+  limbo: { label: '去配置方案', target: 'profiles' },
+  packs: { label: '去配置方案', target: 'profiles' },
+  accounts: { label: '去房间页', target: 'rooms' },
+  locks: { label: '去房间页', target: 'rooms' },
+};
+
+function checkAction(check) {
+  if (check.status !== 'warn' && check.status !== 'fail') return null;
+  const id = String(check.id || '').startsWith('upstream') ? 'upstream' : check.id;
+  return CHECK_ACTIONS[id] || null;
+}
+
+function readStoredDiagnostics() {
+  try {
+    const raw = getStored(STORAGE_KEY, '');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed?.data && Array.isArray(parsed.data.checks) ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatCheckedAt(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return String(value);
+  return parsed.toLocaleString('zh-CN', { hour12: false });
+}
 
 function statusMeta(status) {
   return STATUS[status] || STATUS.skip;
@@ -53,7 +93,7 @@ function InfoRow({ label, value }) {
   );
 }
 
-function CheckRow({ check }) {
+function CheckRow({ check, action }) {
   const meta = statusMeta(check.status);
   const StatusIcon = meta.Icon;
   return (
@@ -85,6 +125,7 @@ function CheckRow({ check }) {
             {check.hint}
           </Typography>
         )}
+        {action && <Box sx={{ mt: 0.8 }}>{action}</Box>}
       </Box>
     </Box>
   );
@@ -106,10 +147,12 @@ function groupChecks(checks = []) {
 
 const EMPTY_EVENTS = [];
 
-function DiagnosticsPanel({ active, autoRun = false, onOpenSetup }) {
+function DiagnosticsPanel({ active, autoRun = false, onOpenSetup, onOpenProfiles, onOpenRooms }) {
   const notify = useToast();
   const recentEvents = useServerStatus(status => status?.events || EMPTY_EVENTS, eventsEqual);
-  const [data, setData] = useState(null);
+  // The last run is restored from localStorage so the page still shows it
+  // after a reload, together with when it ran.
+  const [data, setData] = useState(() => readStoredDiagnostics());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('全部');
@@ -119,7 +162,13 @@ function DiagnosticsPanel({ active, autoRun = false, onOpenSetup }) {
     setLoading(true);
     setError('');
     try {
-      setData(await getDiagnostics());
+      const result = await getDiagnostics();
+      setData(result);
+      try {
+        setStored(STORAGE_KEY, JSON.stringify({ saved_at: new Date().toISOString(), data: result }));
+      } catch {
+        // Storage may be unavailable or full; the result is still shown.
+      }
     } catch (failure) {
       setError(failure.message || '运行诊断失败');
     } finally {
@@ -257,6 +306,7 @@ function DiagnosticsPanel({ active, autoRun = false, onOpenSetup }) {
               <Divider sx={{ my: 2 }} />
               <Typography variant="caption" color="text.secondary">
                 通过 {summary.ok || 0} · 注意 {summary.warn || 0} · 失败 {summary.fail || 0} · 跳过 {summary.skip || 0}
+                {data.generated_at ? ` · 检测时间 ${formatCheckedAt(data.generated_at)}` : ''}
               </Typography>
               <Stack spacing={0.4} sx={{ mt: 1.6 }}>
                 {runtimeRows(data.runtime).map(([label, value]) => (
@@ -322,9 +372,24 @@ function DiagnosticsPanel({ active, autoRun = false, onOpenSetup }) {
                 </Typography>
                 <Divider sx={{ my: 1.2 }} />
                 <Stack spacing={1}>
-                  {group.checks.map(check => (
-                    <CheckRow key={check.id} check={check} />
-                  ))}
+                  {group.checks.map(check => {
+                    const mapped = checkAction(check);
+                    const handler =
+                      mapped?.target === 'profiles' ? onOpenProfiles : mapped?.target === 'rooms' ? onOpenRooms : null;
+                    return (
+                      <CheckRow
+                        key={check.id}
+                        check={check}
+                        action={
+                          mapped && handler ? (
+                            <Button size="small" variant="outlined" onClick={handler}>
+                              {mapped.label}
+                            </Button>
+                          ) : null
+                        }
+                      />
+                    );
+                  })}
                 </Stack>
               </CardContent>
             </Card>

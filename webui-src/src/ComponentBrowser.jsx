@@ -122,10 +122,60 @@ export default function ComponentBrowser({
 
   const [claiming, setClaiming] = useState('');
   const [detail, setDetail] = useState(null);
+  const [loaded, setLoaded] = useState([]);
+  const [loadedLoading, setLoadedLoading] = useState(false);
+  const [loadedError, setLoadedError] = useState('');
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const wrapRef = useRef(null);
   const startYRef = useRef(null);
+
+  // 「已装载」 mirrors the official mod-management vocabulary: the room
+  // components loaded by the profiles (item_ids), one card per component with
+  // the profiles that include it.
+  const loadedKey = useMemo(() => {
+    const ids = new Set();
+    profiles.forEach(profile => (profile.item_ids || []).map(String).forEach(id => ids.add(id)));
+    return [...ids].join(',');
+  }, [profiles]);
+
+  useEffect(() => {
+    const ids = loadedKey ? loadedKey.split(',') : [];
+    if (!ids.length) {
+      setLoaded([]);
+      setLoadedError('');
+      setLoadedLoading(false);
+      return undefined;
+    }
+    const fallback = ids.map(id => ({ item_id: id, free: false }));
+    if (!accounts.length) {
+      // Without a signed session the ids are still listed, just without names.
+      setLoaded(fallback);
+      setLoadedError('');
+      setLoadedLoading(false);
+      return undefined;
+    }
+    let cancelled = false;
+    setLoadedLoading(true);
+    setLoadedError('');
+    getComponentDetails(safeIndex, ids)
+      .then(result => {
+        if (cancelled) return;
+        const byID = new Map((result.components || []).map(component => [String(component.item_id), component]));
+        setLoaded(ids.map(id => ({ ...(byID.get(id) || {}), item_id: id })));
+      })
+      .catch(failure => {
+        if (cancelled) return;
+        setLoadedError(failure.message || '读取已装载组件详情失败');
+        setLoaded(fallback);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadedKey, safeIndex, accounts.length]);
 
   const ownedIds = useMemo(() => new Set(owned.map(component => String(component.item_id))), [owned]);
   const profileNamesByItem = useMemo(() => {
@@ -307,7 +357,7 @@ export default function ComponentBrowser({
 
   const openDeveloperByName = async name => {
     if (!accounts.length || !name) return;
-    setTab(2);
+    setTab(3);
     setActiveDeveloper(null);
     setDevKeyword(name);
     setDevError('');
@@ -367,7 +417,7 @@ export default function ComponentBrowser({
       }
       if (tab === 0 && (results.length > 0 || keyword.trim())) {
         await runSearch(false);
-      } else if (tab === 2) {
+      } else if (tab === 3) {
         if (activeDeveloper) await loadDeveloper(activeDeveloper);
         else if (devKeyword.trim()) await runDeveloperSearch(false);
       }
@@ -468,7 +518,8 @@ export default function ComponentBrowser({
         <Tabs id="component-tabs" value={tab} onChange={(_, value) => setTab(value)} variant="fullWidth">
           <Tab label="搜索" value={0} />
           <Tab label={`已拥有（${owned.length}）`} value={1} />
-          <Tab label="开发者" value={2} />
+          <Tab label={`已装载（${loadedKey ? loadedKey.split(',').length : 0}）`} value={2} />
+          <Tab label="开发者" value={3} />
         </Tabs>
 
         {tab === 0 && (
@@ -560,6 +611,29 @@ export default function ComponentBrowser({
 
         {tab === 2 && (
           <TabPanel owner="component-tabs" index={2}>
+            <Typography variant="caption" color="text.secondary">
+              已装载 = 各配置方案「房间组件」列表里的组件（item_ids）；保存方案并重启房间后生效。
+            </Typography>
+            {loadedError && <Alert severity="error">{loadedError}</Alert>}
+            {loadedLoading && <LinearProgress sx={{ borderRadius: 1 }} />}
+            {!loadedLoading && loaded.length === 0 && (
+              <Alert severity="info">
+                还没有方案装载组件：在组件卡片详情里点「加入配置方案」，或到「配置方案 → 房间 → 房间组件」设置。
+              </Alert>
+            )}
+            {loaded.length > 0 && (
+              <>
+                <Typography variant="caption" color="text.secondary">
+                  已装载 {loaded.length} 个组件
+                </Typography>
+                <Box sx={CARD_GRID}>{renderCards(loaded)}</Box>
+              </>
+            )}
+          </TabPanel>
+        )}
+
+        {tab === 3 && (
+          <TabPanel owner="component-tabs" index={3}>
             {activeDeveloper ? (
               <>
                 <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">

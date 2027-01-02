@@ -379,6 +379,7 @@ export default function ConsoleView() {
     setSetupActive(false);
   }, []);
   const openLogs = useCallback(() => goPage('console'), [goPage]);
+  const openRooms = useCallback(() => goPage('rooms'), [goPage]);
   const openProfiles = useCallback(() => goPage('profiles'), [goPage]);
   const openComponents = useCallback(() => goPage('components'), [goPage]);
   const selectFromDrawer = useCallback(
@@ -1047,7 +1048,12 @@ export default function ConsoleView() {
                   {renderPlane('console', <LogsPanel active={targetPage === 'console'} />)}
                   {renderPlane(
                     'diagnostics',
-                    <DiagnosticsPanel active={targetPage === 'diagnostics'} onOpenSetup={openSetup} />,
+                    <DiagnosticsPanel
+                      active={targetPage === 'diagnostics'}
+                      onOpenSetup={openSetup}
+                      onOpenProfiles={openProfiles}
+                      onOpenRooms={openRooms}
+                    />,
                   )}
                   {renderPlane('settings', <SettingsForm />)}
                   {renderPlane('more', <MorePanel onSelect={goPage} />)}

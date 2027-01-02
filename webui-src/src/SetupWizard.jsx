@@ -282,7 +282,7 @@ export default function SetupWizard({ onDone }) {
                   服务器：{profile.upstream || '未填写'}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
-                  账号：{accounts.length} 个（每个账号可在「账号与房间」选择不同方案）
+                  账号：{accounts.length} 个（每个账号可在「房间」工作台切换方案）
                 </Typography>
               </Stack>
               <Stack direction="row" justifyContent="space-between">

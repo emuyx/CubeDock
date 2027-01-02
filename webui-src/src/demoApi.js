@@ -228,14 +228,16 @@ const state = {
     { uid: '10014', pe_uid: '10014', name: '想一起玩的小林', mark: '', group_id: 0, avatar_url: '', online: false },
   ],
   events: [
-    { time: '09:12:01', source: '系统', level: 'info', message: '演示数据已载入；所有操作只在当前页面生效。' },
+    { seq: 1, time: '09:12:01', source: '系统', level: 'info', message: '演示数据已载入；所有操作只在当前页面生效。' },
     {
+      seq: 2,
       time: '09:12:03',
       source: '系统',
       level: 'info',
       message: '两个账号使用「默认配置」（代理），一个账号使用「创造服」（转服）。',
     },
   ],
+  eventSeq: 2,
   packs: {
     default: {
       dir: '演示/packs/default',
@@ -265,7 +267,11 @@ const state = {
 };
 
 const append = (source, message, level = 'info', room = 0, profile = '') => {
-  state.events = [...state.events.slice(-299), { time: clock(), source, level, message, room, profile }];
+  state.eventSeq += 1;
+  state.events = [
+    ...state.events.slice(-299),
+    { seq: state.eventSeq, time: clock(), source, level, message, room, profile },
+  ];
 };
 
 const profileOf = account =>
@@ -955,8 +961,18 @@ export function installDemoApi() {
     await delay(80);
     try {
       switch (`${method} ${path}`) {
-        case 'GET status':
-          return json(status());
+        case 'GET status': {
+          const data = status();
+          // Mirror the real console: ?events_since=<seq> returns only newer
+          // events plus the latest sequence cursor.
+          const sinceRaw = parsed.searchParams.get('events_since');
+          if (sinceRaw !== null) {
+            const since = Number(sinceRaw) || 0;
+            data.events = since > state.eventSeq ? [...state.events] : state.events.filter(event => event.seq > since);
+            data.events_since = state.eventSeq;
+          }
+          return json(data);
+        }
         case 'GET players':
           return json(playerView());
         case 'GET diagnostics':

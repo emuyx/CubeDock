@@ -91,3 +91,21 @@ func (l *eventLog) Snapshot() []Event {
 	defer l.mu.Unlock()
 	return append([]Event{}, l.events...)
 }
+
+// Since returns the events recorded after seq plus the latest sequence number.
+// A cursor ahead of this log (the console reconnected to a restarted manager)
+// returns the full retained history so the console can resynchronise.
+func (l *eventLog) Since(seq uint64) ([]Event, uint64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if seq > l.seq {
+		return append([]Event{}, l.events...), l.seq
+	}
+	out := make([]Event, 0, len(l.events))
+	for _, event := range l.events {
+		if event.Seq > seq {
+			out = append(out, event)
+		}
+	}
+	return out, l.seq
+}

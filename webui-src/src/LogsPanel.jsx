@@ -7,17 +7,21 @@ import {
   FormControlLabel,
   IconButton,
   InputAdornment,
+  MenuItem,
   Switch,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
 } from './ui/index.js';
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { isAppMode } from './appMode.js';
-import { Download, Search, Send } from './ui/index.js';
-import { downloadText, eventLevel, timestamp } from './util.js';
+import { ContentCopy, Delete, Download, Search, Send } from './ui/index.js';
+import { copyText, downloadText, eventLevel, timestamp } from './util.js';
 import { api, runConsole } from './api.js';
 import { useToast } from './App.jsx';
-import { eventsEqual, refreshServer, useServerStatus } from './serverStore.js';
+import { eventsEqual, jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 
 const maxTranscriptLines = 200;
 const maxHistoryLines = 100;
@@ -25,12 +29,44 @@ const controlLabelSx = {
   mr: 0,
   '& .cd-fcl-label': { fontSize: { xs: 13, sm: 14 } },
 };
+const LEVEL_FILTERS = [
+  ['all', '全部'],
+  ['info', '信息'],
+  ['warning', '警告'],
+  ['error', '错误'],
+];
 
 function clockNow() {
   return new Date().toLocaleTimeString('zh-CN', { hour12: false });
 }
 
 const EMPTY_EVENTS = [];
+const EMPTY_ACCOUNTS = [];
+
+// highlightText wraps every case-insensitive occurrence of needle in a
+// highlighted mark so the search term stands out in the log lines.
+function highlightText(text, needle) {
+  const value = String(text ?? '');
+  if (!needle) return value;
+  const lower = value.toLowerCase();
+  const target = needle.toLowerCase();
+  const parts = [];
+  let start = 0;
+  let index = lower.indexOf(target);
+  while (index !== -1) {
+    if (index > start) parts.push(value.slice(start, index));
+    parts.push(
+      <mark key={`${index}-${parts.length}`} className="cd-log-highlight">
+        {value.slice(index, index + target.length)}
+      </mark>,
+    );
+    start = index + target.length;
+    index = lower.indexOf(target, start);
+  }
+  if (!parts.length) return value;
+  if (start < value.length) parts.push(value.slice(start));
+  return parts;
+}
 
 function LogsPanel({ roomFilter = null, embedded = false }) {
   const events = useServerStatus(status => status?.events || EMPTY_EVENTS, eventsEqual);
@@ -40,6 +76,7 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
     () => (roomFilter ? events.filter(event => !event.room || event.room === roomFilter) : events),
     [events, roomFilter],
   );
+  const accounts = useServerStatus(status => status?.accounts || EMPTY_ACCOUNTS, jsonEqual);
   const debugEnabled = useServerStatus(status => !!status?.config?.debug);
   const appMode = isAppMode();
   const notify = useToast();
@@ -47,6 +84,10 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
   const [showDebug, setShowDebug] = useState(debugEnabled);
   const [debugBusy, setDebugBusy] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
+  const [levelFilter, setLevelFilter] = useState('all');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [roomPick, setRoomPick] = useState('all');
+  const [clearedSeq, setClearedSeq] = useState(null);
   const [transcript, setTranscript] = useState([]);
   const [command, setCommand] = useState('');
   const [history, setHistory] = useState([]);
@@ -56,6 +97,23 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
   const historyPos = useRef(-1);
   const draft = useRef('');
   const lineSeq = useRef(0);
+
+  const sources = useMemo(
+    () => [...new Set(scopedEvents.map(event => event.source || '系统'))].sort((a, b) => a.localeCompare(b, 'zh-CN')),
+    [scopedEvents],
+  );
+  const roomOptions = useMemo(() => {
+    let highest = accounts.length;
+    scopedEvents.forEach(event => {
+      if (event.room > highest) highest = event.room;
+    });
+    return Array.from({ length: highest }, (_, index) => {
+      const number = index + 1;
+      const account = accounts[index];
+      const name = account?.name || account?.label || '';
+      return { value: String(number), label: `房间 ${number}${name ? ` · ${name}` : ''}` };
+    });
+  }, [scopedEvents, accounts]);
 
   const merged = useMemo(() => {
     const server = scopedEvents.map((event, index) => ({
@@ -72,6 +130,13 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
     return merged.filter(event => {
       const isDebug = event.level === 'debug' || (event.message || '').startsWith('[DEBUG]');
       if (!showDebug && isDebug) return false;
+      if (clearedSeq !== null && typeof event.seq === 'number' && event.seq <= clearedSeq) return false;
+      if (levelFilter !== 'all' && eventLevel(event) !== levelFilter) return false;
+      if (sourceFilter !== 'all' && (event.source || '系统') !== sourceFilter) return false;
+      if (!embedded && roomPick !== 'all') {
+        const room = event.room || 0;
+        if (roomPick === 'system' ? room !== 0 : room !== Number(roomPick)) return false;
+      }
       if (!needle) return true;
       return (
         (event.message || '').toLowerCase().includes(needle) ||
@@ -79,7 +144,7 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
         event.time.includes(needle)
       );
     });
-  }, [merged, query, showDebug]);
+  }, [merged, query, showDebug, clearedSeq, levelFilter, sourceFilter, roomPick, embedded]);
 
   const lastVisibleKey = filtered.length ? filtered[filtered.length - 1].key : '';
 
@@ -188,6 +253,27 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
     }
   };
 
+  // Clearing the view records the newest server event sequence as a watermark
+  // and drops the local console transcript: only events after this point are
+  // shown (the server ring keeps its history; 恢复 brings it back).
+  const clearView = () => {
+    let latest = null;
+    scopedEvents.forEach(event => {
+      if (typeof event.seq === 'number' && (latest === null || event.seq > latest)) latest = event.seq;
+    });
+    setClearedSeq(latest);
+    setTranscript([]);
+  };
+
+  const copyLine = async line => {
+    try {
+      await copyText(line);
+      notify('日志行已复制', 'success');
+    } catch (failure) {
+      notify(failure.message || '复制失败', 'error');
+    }
+  };
+
   const download = () => {
     if (!filtered.length) {
       notify('当前筛选结果没有日志可导出', 'warning');
@@ -215,6 +301,8 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
     return 'var(--cd-terminal-source-default)';
   };
 
+  const needle = query.trim();
+
   return (
     <Stack spacing={2}>
       <Stack spacing={1.2}>
@@ -234,15 +322,57 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
             },
           }}
         />
-        <Box
-          sx={{
-            display: 'grid',
-            gap: { xs: 0.8, sm: 1.5 },
-            gridTemplateColumns: { xs: '1fr 1fr', sm: embedded ? 'repeat(3, auto)' : 'repeat(4, auto)' },
-            alignItems: 'center',
-            justifyItems: 'start',
-          }}
-        >
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          {!embedded && roomOptions.length > 0 && (
+            <TextField
+              select
+              size="small"
+              label="房间"
+              value={roomPick}
+              onChange={event => setRoomPick(event.target.value)}
+              sx={{ minWidth: 132 }}
+            >
+              <MenuItem value="all">全部房间</MenuItem>
+              <MenuItem value="system">仅系统</MenuItem>
+              {roomOptions.map(option => (
+                <MenuItem key={option.value} value={option.value}>
+                  {option.label}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="日志级别"
+            value={levelFilter}
+            onChange={(_, value) => {
+              if (value !== null) setLevelFilter(value);
+            }}
+          >
+            {LEVEL_FILTERS.map(([value, label]) => (
+              <ToggleButton key={value} value={value}>
+                {label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+          <TextField
+            select
+            size="small"
+            label="来源"
+            value={sourceFilter}
+            onChange={event => setSourceFilter(event.target.value)}
+            sx={{ minWidth: 120 }}
+          >
+            <MenuItem value="all">全部来源</MenuItem>
+            {sources.map(source => (
+              <MenuItem key={source} value={source}>
+                {source}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Stack>
+        <Stack direction="row" spacing={{ xs: 0.8, sm: 1.5 }} alignItems="center" flexWrap="wrap" useFlexGap>
           {!embedded && (
             <FormControlLabel
               sx={controlLabelSx}
@@ -269,12 +399,23 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
           <Button variant="outlined" startIcon={<Download />} onClick={download}>
             导出日志
           </Button>
-        </Box>
+          <Button variant="outlined" startIcon={<Delete />} onClick={clearView} disabled={!merged.length}>
+            清屏
+          </Button>
+        </Stack>
       </Stack>
 
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
         <Chip size="small" label={`最近 ${merged.length} 条`} />
         <Chip size="small" variant="outlined" label={`当前显示 ${filtered.length} 条`} />
+        {clearedSeq !== null && (
+          <>
+            <Chip size="small" variant="outlined" label="已清屏（只显示之后的新日志）" />
+            <Button size="small" onClick={() => setClearedSeq(null)}>
+              恢复
+            </Button>
+          </>
+        )}
         {!embedded && (
           <Typography variant="caption" color="text.secondary">
             日志文件：logs/cubedock.log
@@ -319,9 +460,11 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
               const level = eventLevel(event);
               const source = event.source || '系统';
               const echo = source === '控制台' && (event.message || '').startsWith('❯');
+              const line = `${event.time} [${source}] ${event.message}`;
               return (
                 <Box
                   key={event.key || `${event.time}-${index}`}
+                  className="cd-log-line"
                   sx={{ display: 'flex', gap: 1.1, alignItems: 'flex-start' }}
                 >
                   <Box component="span" sx={{ color: 'var(--cd-terminal-time)', flex: '0 0 auto' }}>
@@ -338,9 +481,28 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
                   >
                     [{source}]
                   </Box>
-                  <Box component="span" sx={{ color: echo ? 'var(--cd-terminal-echo)' : color(level) }}>
-                    {event.message}
+                  <Box
+                    component="span"
+                    sx={{ color: echo ? 'var(--cd-terminal-echo)' : color(level), flexGrow: 1, minWidth: 0 }}
+                  >
+                    {highlightText(event.message || '', needle)}
                   </Box>
+                  <Tooltip title="复制此行">
+                    <IconButton
+                      size="small"
+                      aria-label="复制此行"
+                      onClick={() => copyLine(line)}
+                      sx={{
+                        p: 0.25,
+                        flex: '0 0 auto',
+                        color: 'var(--cd-terminal-muted)',
+                        opacity: 0.7,
+                        '&:hover': { opacity: 1, color: 'var(--cd-terminal-text)' },
+                      }}
+                    >
+                      <ContentCopy sx={{ fontSize: 14 }} />
+                    </IconButton>
+                  </Tooltip>
                 </Box>
               );
             })

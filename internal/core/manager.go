@@ -112,6 +112,10 @@ type Status struct {
 	// other's edits.
 	ConfigRevision uint64  `json:"config_revision"`
 	Events         []Event `json:"events"`
+	// EventsSince is the latest event sequence number. It is only set on
+	// /api/status responses requested with ?events_since=<seq>, where Events
+	// then carries just the events newer than the cursor.
+	EventsSince uint64 `json:"events_since,omitempty"`
 }
 
 // ErrConfigChanged is returned by the revision-checked configuration writers.
@@ -354,6 +358,13 @@ var phaseRank = map[string]int{
 	"online": 0, "creating": 1, "authenticating": 2, "checking_upstream": 3,
 	"refreshing": 3, "starting": 3, "stopping": 4, "retrying": 5, "upstream_offline": 6,
 	"stopped": 7,
+}
+
+// EventsSince returns the events recorded after seq plus the latest sequence
+// number. The console polls with the last seq it has received so /api/status
+// only carries new events instead of the whole ring.
+func (m *Manager) EventsSince(seq uint64) ([]Event, uint64) {
+	return m.events.Since(seq)
 }
 
 // Snapshot returns a copy of the current status.

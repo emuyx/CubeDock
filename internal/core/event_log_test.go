@@ -62,3 +62,27 @@ func TestEventLogRedactsTokens(t *testing.T) {
 		t.Fatalf("message was not redacted: %+v", events)
 	}
 }
+
+func TestEventLogSince(t *testing.T) {
+	log := newEventLog(nil, false)
+	log.Record("系统", EventLevelInfo, "one", 0, "", nil)
+	log.Record("系统", EventLevelInfo, "two", 0, "", nil)
+	events, latest := log.Since(0)
+	if latest != 2 || len(events) != 2 || events[0].Seq != 1 || events[1].Seq != 2 {
+		t.Fatalf("Since(0) = %v, %d", events, latest)
+	}
+	events, latest = log.Since(1)
+	if latest != 2 || len(events) != 1 || events[0].Message != "two" {
+		t.Fatalf("Since(1) = %v, %d", events, latest)
+	}
+	events, latest = log.Since(2)
+	if latest != 2 || len(events) != 0 {
+		t.Fatalf("Since(2) = %v, %d", events, latest)
+	}
+	// A cursor ahead of the log (restarted manager) resynchronises with the
+	// full retained history.
+	events, latest = log.Since(99)
+	if latest != 2 || len(events) != 2 || events[0].Seq != 1 {
+		t.Fatalf("Since(99) = %v, %d", events, latest)
+	}
+}

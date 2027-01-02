@@ -13,6 +13,7 @@ import (
 // StateAPI exposes status snapshots and console events.
 type StateAPI interface {
 	Snapshot() core.Status
+	EventsSince(seq uint64) ([]core.Event, uint64)
 	Record(source, message string)
 	RecordLevel(source, level, message string)
 }

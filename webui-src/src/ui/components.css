@@ -2963,3 +2963,11 @@ body.cubedock-app .cd-tab {
 .cd-room-id-copy:active {
   background: var(--cd-selected);
 }
+
+/* Log search highlight (LogsPanel). */
+.cd-log-highlight {
+  background: var(--cd-warning-soft);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}

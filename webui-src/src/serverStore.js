@@ -10,9 +10,11 @@ import { getStored, setStored } from './util.js';
 
 const POLL_INTERVAL = 2000;
 const MAX_BACKOFF = 30000;
+const MAX_EVENTS = 300;
 const STORAGE_KEY = 'cubedock-auto-refresh';
 
 let snapshot = null;
+let eventsCache = [];
 let connection = { ok: true, error: '', failures: 0 };
 let autoRefresh = getStored(STORAGE_KEY, '1') !== '0';
 let sequence = 0;
@@ -84,14 +86,32 @@ function schedule(delay = nextDelay()) {
   timer = setTimeout(tick, delay);
 }
 
+// mergeEvents appends the events the server sent since the last cursor. The
+// server only returns events newer than the requested seq; when the incoming
+// list starts at or before the cached tail (first load, or a restarted server
+// whose sequence started over) it replaces the cache instead.
+function mergeEvents(current, incoming) {
+  if (!Array.isArray(incoming) || incoming.length === 0) return current;
+  if (incoming[0]?.seq === undefined) return incoming.slice(-MAX_EVENTS);
+  const last = current.length ? current[current.length - 1] : null;
+  if (!last || last.seq === undefined || incoming[0].seq <= last.seq) {
+    return incoming.slice(-MAX_EVENTS);
+  }
+  const merged = current.concat(incoming);
+  return merged.length > MAX_EVENTS ? merged.slice(merged.length - MAX_EVENTS) : merged;
+}
+
 async function load() {
   const request = ++sequence;
   try {
-    const next = await getStatus();
+    const lastEvent = eventsCache.length ? eventsCache[eventsCache.length - 1] : null;
+    const since = lastEvent && lastEvent.seq !== undefined ? lastEvent.seq : 0;
+    const next = await getStatus(since);
     // A newer request (manual refresh) started after this one; drop the stale
     // response so it cannot undo fresher data.
     if (request !== sequence) return snapshot;
-    snapshot = next;
+    eventsCache = mergeEvents(eventsCache, next.events);
+    snapshot = { ...next, events: eventsCache };
     emit();
     setConnection({ ok: true, error: '', failures: 0 });
     return next;

@@ -113,7 +113,10 @@ export async function api(path, data, method = 'POST', options = {}) {
   }
 }
 
-export const getStatus = () => api('status', undefined, 'GET');
+// getStatus polls the status snapshot. With eventsSince (the last event seq
+// the store received) the server returns only newer events plus events_since.
+export const getStatus = eventsSince =>
+  api(eventsSince === undefined ? 'status' : `status?events_since=${eventsSince}`, undefined, 'GET');
 export const getConfigSchema = () => api('config/schema', undefined, 'GET');
 export const getDiagnostics = profileId =>
   api(`diagnostics${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`, undefined, 'GET');

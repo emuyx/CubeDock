@@ -24,7 +24,7 @@ const (
 )
 
 var roomErrorHints = map[string]string{
-	ErrorStageLogin:     "到「账号与房间」更新登录；保存了密码时启动和开房会自动尝试更新登录",
+	ErrorStageLogin:     "到「房间」工作台的「概览」更新登录；保存了密码时启动和开房会自动尝试更新登录",
 	ErrorStagePE:        "检查网易服务状态与房间/协议版本配置；稍后会自动重试",
 	ErrorStageDiscovery: "检查本机网络、DNS 或代理能否访问网易服务；稍后会自动重试",
 	ErrorStageNode:      "暂无可用的网易转发节点：稍后会自动重试；可尝试关闭「优先使用在线转发节点」",

@@ -251,7 +251,7 @@ func diagnosticPacks(dataDir string, profiles []config.Profile) DiagnosticCheck 
 func diagnosticAccounts(accounts []AccountStatus) DiagnosticCheck {
 	if len(accounts) == 0 {
 		return diagnostic("accounts", "账号", "网易账号", DiagnosticWarn, "尚未添加账号",
-			"在「账号与房间」登录或导入账号")
+			"在「房间」页登录或导入账号")
 	}
 	expired, profileErrors, missingProfiles := 0, 0, 0
 	now := time.Now()
@@ -282,7 +282,7 @@ func diagnosticAccounts(accounts []AccountStatus) DiagnosticCheck {
 		status = DiagnosticWarn
 		hints := make([]string, 0, 2)
 		if expired > 0 {
-			hints = append(hints, "在「账号与房间」更新过期账号的登录（保存了密码时启动/开房会自动尝试更新）")
+			hints = append(hints, "在「房间」工作台的「概览」更新过期账号的登录（保存了密码时启动/开房会自动尝试更新）")
 		}
 		if profileErrors > 0 || missingProfiles > 0 {
 			hints = append(hints, "为账号重新选择配置方案或重新登录")

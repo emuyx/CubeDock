@@ -83,7 +83,7 @@ test('a late status response cannot undo a newer refresh', async ({ page }) => {
     const original = window.fetch;
     let held = false;
     window.fetch = async (...args) => {
-      if (held || !String(args[0]).endsWith('/status')) return original(...args);
+      if (held || !String(args[0]).includes('/status')) return original(...args);
       held = true;
       const response = await original(...args);
       await new Promise(resolve => {

@@ -48,7 +48,7 @@ test('abnormal rooms are pinned first on the home cards with their error hint', 
     const original = window.fetch;
     window.fetch = async (input, init) => {
       const response = await original(input, init);
-      if (!String(input).endsWith('/api/status')) return response;
+      if (!String(input).includes('/api/status')) return response;
       const data = await response.json();
       if (data.rooms && data.rooms[1]) {
         data.rooms[1] = {

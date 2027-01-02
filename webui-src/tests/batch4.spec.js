@@ -71,7 +71,7 @@ test('a status failure shows the connection banner and manual retry recovers', a
     window.__failStatus = true;
     const original = window.fetch;
     window.fetch = async (input, init) => {
-      if (window.__failStatus && String(input).endsWith('/api/status')) {
+      if (window.__failStatus && String(input).includes('/api/status')) {
         return new Response('服务器错误', { status: 500, headers: { 'Content-Type': 'text/plain' } });
       }
       return original(input, init);
@@ -101,7 +101,7 @@ test('failed polling backs off instead of retrying every two seconds', async ({ 
     window.__statusCalls = 0;
     const original = window.fetch;
     window.fetch = async (input, init) => {
-      if (String(input).endsWith('/api/status')) {
+      if (String(input).includes('/api/status')) {
         window.__statusCalls += 1;
         return new Response('服务器错误', { status: 500, headers: { 'Content-Type': 'text/plain' } });
       }
@@ -112,8 +112,9 @@ test('failed polling backs off instead of retrying every two seconds', async ({ 
   await expect(banner).toBeVisible({ timeout: 6000 });
   const afterFirstFailure = await page.evaluate(() => window.__statusCalls);
   // One failure schedules the next retry 4 seconds later; a fixed 2-second
-  // poll would have fired at least once within this window.
-  await page.waitForTimeout(3500);
+  // poll would have fired at least once within this window. The 1-second
+  // margin below the retry delay keeps the check stable under load.
+  await page.waitForTimeout(3000);
   expect(await page.evaluate(() => window.__statusCalls)).toBe(afterFirstFailure);
   await expect(banner).toBeVisible();
 });

@@ -78,7 +78,7 @@ test('status polling pauses while hidden and resumes when visible', async ({ pag
     window.__statusCalls = 0;
     const original = window.fetch;
     window.fetch = async (...args) => {
-      if (String(args[0]).endsWith('/status')) window.__statusCalls += 1;
+      if (String(args[0]).includes('/status')) window.__statusCalls += 1;
       return original(...args);
     };
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.__hidden === true });
@@ -108,7 +108,7 @@ test('auto refresh off is persisted and still loads the status once', async ({ p
     window.__statusCalls = 0;
     const original = window.fetch;
     window.fetch = async (...args) => {
-      if (String(args[0]).endsWith('/status')) window.__statusCalls += 1;
+      if (String(args[0]).includes('/status')) window.__statusCalls += 1;
       return original(...args);
     };
   });
