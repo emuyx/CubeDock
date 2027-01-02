@@ -842,6 +842,20 @@ export default function ConsoleView() {
         overflow: appMode ? 'hidden' : undefined,
       }}
     >
+      {/* Keyboard shortcut past the top bar and navigation to the page content. */}
+      <a
+        href="#cd-main-content"
+        className="cd-skip-link"
+        onClick={event => {
+          event.preventDefault();
+          const target = document.getElementById('cd-main-content');
+          if (!target) return;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: 'start' });
+        }}
+      >
+        跳到主要内容
+      </a>
       {!connection.ok && (
         <Box className="cd-connection-banner" role="status">
           <span className="cd-connection-banner-text">
@@ -1011,7 +1025,14 @@ export default function ConsoleView() {
           </Box>
         )}
 
-        <Box ref={contentRef} className={appMode ? 'cd-swipe-area' : undefined} sx={{ flexGrow: 1, minWidth: 0 }}>
+        <Box
+          ref={contentRef}
+          component="main"
+          id="cd-main-content"
+          tabIndex={-1}
+          className={cx('cd-main-content', appMode && 'cd-swipe-area')}
+          sx={{ flexGrow: 1, minWidth: 0 }}
+        >
           <Container maxWidth={isSetup ? 'md' : 'xl'} sx={{ py: { xs: 2.5, sm: 4 } }}>
             {isSetup ? (
               <ConfigFormProvider>

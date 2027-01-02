@@ -2971,3 +2971,33 @@ body.cubedock-app .cd-tab {
   border-radius: 3px;
   padding: 0 1px;
 }
+
+/* Skip link: hidden until keyboard focus, jumps to the main content region. */
+.cd-skip-link {
+  position: fixed;
+  top: calc(10px + var(--cd-inset-top, 0px));
+  left: 12px;
+  z-index: 2000;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--cd-primary);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: var(--cd-shadow-brand);
+  transform: translateY(-160%);
+  transition: transform var(--cd-motion-fast) var(--cd-ease);
+}
+
+.cd-skip-link:focus,
+.cd-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--cd-primary);
+  outline-offset: 2px;
+}
+
+/* The main landmark takes programmatic focus from the skip link only. */
+.cd-main-content:focus {
+  outline: none;
+}

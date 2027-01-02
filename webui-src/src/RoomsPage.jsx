@@ -545,6 +545,7 @@ function RoomsPage({
                       selected={index === accountIndex}
                       onClick={() => onOpenAccount?.(index)}
                       aria-label={`打开 ${name} 的仪表盘`}
+                      aria-current={index === accountIndex ? 'true' : undefined}
                       sx={{
                         borderRadius: '14px',
                         border: 1,
