@@ -9,6 +9,12 @@ import (
 	"github.com/emuyx/cubedock/internal/core"
 )
 
+// configSchema exposes the profile editor schema: labels, help text, grouping,
+// input types, bounds, defaults and templates for GET /api/config/schema.
+func (h *consoleHandler) configSchema(w http.ResponseWriter, _ *http.Request) {
+	respond(w, config.ProfileSchema())
+}
+
 func (h *consoleHandler) saveConfig(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Config   config.Config `json:"config"`

@@ -114,6 +114,7 @@ export async function api(path, data, method = 'POST', options = {}) {
 }
 
 export const getStatus = () => api('status', undefined, 'GET');
+export const getConfigSchema = () => api('config/schema', undefined, 'GET');
 export const getDiagnostics = profileId =>
   api(`diagnostics${profileId ? `?profile_id=${encodeURIComponent(profileId)}` : ''}`, undefined, 'GET');
 

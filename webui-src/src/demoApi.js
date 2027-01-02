@@ -650,6 +650,64 @@ export function installDemoApi() {
           }
           return json({ ...state.packs[id], pulled: 1, skipped: 0, removed: [], warnings: [] });
         }
+        case 'GET config/schema':
+          return json({
+            version: 1,
+            groups: [
+              { key: 'connection', label: '连接' },
+              { key: 'room', label: '房间' },
+              { key: 'limbo', label: '提示页面' },
+            ],
+            fields: [
+              { key: 'name', label: '方案名称', group: 'connection', type: 'text', required: true, max_length: 64 },
+              {
+                key: 'connection_mode',
+                label: '连接方式',
+                group: 'connection',
+                type: 'select',
+                options: [
+                  { value: 'proxy', label: '代理模式（推荐）' },
+                  { value: 'transfer', label: '转服模式（先进中转房间）' },
+                ],
+              },
+              { key: 'upstream', label: '服务器地址', group: 'connection', type: 'text', required: true },
+              { key: 'limbo_upstream', label: '中转服务器地址', group: 'limbo', type: 'text' },
+              { key: 'room_name', label: '房间名', group: 'room', type: 'text', required: true, max_length: 40 },
+              {
+                key: 'max_players',
+                label: '房间总人数（含 CubeDock）',
+                group: 'room',
+                type: 'number',
+                min: 2,
+                max: 10,
+              },
+              { key: 'min_level', label: '准入等级', group: 'room', type: 'number', min: 0, max: 1000 },
+            ],
+            templates: [
+              {
+                key: 'local-proxy',
+                label: '本机代理',
+                description: '代理模式，转发到本机 127.0.0.1:19132',
+                values: { connection_mode: 'proxy', upstream: '127.0.0.1:19132' },
+              },
+              {
+                key: 'local-transfer',
+                label: '本机转服',
+                description: '转服模式，中转 127.0.0.1:19133 → 目标 127.0.0.1:19134',
+                values: {
+                  connection_mode: 'transfer',
+                  limbo_upstream: '127.0.0.1:19133',
+                  upstream: '127.0.0.1:19134',
+                },
+              },
+              {
+                key: 'remote-server',
+                label: '远端服务器',
+                description: '代理模式，填写远端服务器地址',
+                values: { connection_mode: 'proxy', upstream: '' },
+              },
+            ],
+          });
         case 'POST config':
           state.config = body.config || state.config;
           append('设置', '设置已保存（演示模式）。');

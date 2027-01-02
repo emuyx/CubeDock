@@ -125,6 +125,7 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.HandleFunc("POST /api/console", h.runConsole)
 	mux.HandleFunc("POST /api/exit", h.exit)
 	mux.HandleFunc("POST /api/config", h.saveConfig)
+	mux.HandleFunc("GET /api/config/schema", h.configSchema)
 	mux.HandleFunc("POST /api/session/import", h.importSession)
 	mux.HandleFunc("POST /api/session/interop-login", h.interopLogin)
 	mux.HandleFunc("POST /api/session/mobile-login", h.mobileLogin)

@@ -50,6 +50,7 @@ import { checkPacks, getPacks, refreshPacks } from './api.js';
 import { roomTagValues } from './util.js';
 import { useConfigForm } from './configForm.jsx';
 import { useConfirm, useToast } from './App.jsx';
+import { loadProfileSchema, validateProfile } from './profileSchema.js';
 import { jsonEqual, useServerStatus } from './serverStore.js';
 import HelpTip, { FieldHint } from './HelpTip.jsx';
 import { BUILT_IN_ROOM_NAME, MAX_ROOM_TAGS, ROOM_NAME_SUGGESTIONS, ROOM_TAGS, randomRoomName } from './roomPresets.js';
@@ -110,6 +111,22 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
   const [packsNotice, setPacksNotice] = useState('');
   const [packCheck, setPackCheck] = useState(null);
   const [packChecking, setPackChecking] = useState(false);
+  const [profileSchema, setProfileSchema] = useState(null);
+
+  // The server owns the field schema (labels, bounds, defaults, templates).
+  useEffect(() => {
+    let active = true;
+    loadProfileSchema()
+      .then(result => {
+        if (active) setProfileSchema(result);
+      })
+      .catch(() => {
+        // The editor still works without the schema; the server validates saves.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!profiles.length) return;
@@ -143,6 +160,28 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
       return assigned === id && !!phase && phase !== 'stopped';
     });
   const profileBusy = profile ? profileRunning(profile.id) : false;
+
+  const applyTemplate = template => {
+    if (!profile) return;
+    for (const [key, value] of Object.entries(template.values || {})) {
+      updateProfile(profile.id, key, value);
+    }
+    notify(`已套用模板「${template.label}」，可继续微调后保存`, 'success');
+  };
+
+  // Validate the draft against the server-provided field schema before saving
+  // so problems show right away instead of coming back from the API.
+  const submit = event => {
+    event?.preventDefault();
+    if (profileSchema && profile) {
+      const errors = validateProfile(profile, profileSchema);
+      if (errors.length) {
+        notify(errors[0], 'error');
+        return;
+      }
+    }
+    return save(event);
+  };
 
   useEffect(() => {
     setPacks(null);
@@ -452,7 +491,12 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
         </Box>
 
         {profile ? (
-          <Card component="form" onSubmit={save} sx={{ display: mobile && !mobileEditing ? 'none' : undefined }}>
+          <Card
+            component="form"
+            onSubmit={submit}
+            noValidate
+            sx={{ display: mobile && !mobileEditing ? 'none' : undefined }}
+          >
             <CardContent
               sx={{
                 p: { xs: 2.2, sm: 2.8 },
@@ -491,6 +535,28 @@ function ProfilesPanel({ active, onOpenComponentCenter }) {
                     {selectedAccounts > 0 ? ` · ${selectedAccounts} 个账号使用` : ' · 暂无账号使用'}
                   </Typography>
                 </Box>
+
+                {profileSchema?.templates?.length > 0 && (
+                  <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Typography variant="caption" color="text.secondary">
+                      模板
+                    </Typography>
+                    {profileSchema.templates.map(template => (
+                      <Tooltip key={template.key} title={template.description || ''}>
+                        <span>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            disabled={profileBusy}
+                            onClick={() => applyTemplate(template)}
+                          >
+                            {template.label}
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    ))}
+                  </Stack>
+                )}
 
                 <Tabs
                   id="profile-tabs"
