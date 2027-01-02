@@ -264,10 +264,13 @@ func (s *Server) acceptLoop(host string, port uint16, packSettle time.Duration, 
 	}
 }
 
-// loadResourcePacks reads every pack in dir. An empty dir searches the limbo
-// executable directory first, then the working directory, so the launcher's
-// bin/packs layout works without extra configuration. The returned path is
-// empty when no packs directory was found.
+// loadResourcePacks reads every pack in dir. When dir is empty it searches the
+// limbo executable directory first, then the working directory, so the
+// launcher's bin/packs layout works without extra configuration. An explicitly
+// configured directory with no packs is allowed and yields an empty pack list:
+// a backend server may simply ship no resource packs, and limbo must still be
+// able to start and show its form. The returned path is empty when no packs
+// directory was found.
 func loadResourcePacks(dir string) ([]*resource.Pack, string, error) {
 	dir = strings.TrimSpace(dir)
 	explicit := dir != ""
@@ -308,9 +311,6 @@ func loadResourcePacks(dir string) ([]*resource.Pack, string, error) {
 			return nil, "", fmt.Errorf("读取资源包 %s 失败: %w", name, err)
 		}
 		packs = append(packs, pack)
-	}
-	if explicit && len(packs) == 0 {
-		return nil, "", fmt.Errorf("资源包目录 %s 中没有资源包", dir)
 	}
 	return packs, dir, nil
 }

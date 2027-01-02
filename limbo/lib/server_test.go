@@ -102,9 +102,20 @@ func TestLoadResourcePacksMissingDir(t *testing.T) {
 	}
 }
 
+// A backend server may have no resource packs at all: an empty configured
+// directory must not block limbo from starting (it serves the form with no
+// packs instead).
 func TestLoadResourcePacksEmptyDir(t *testing.T) {
-	if _, _, err := loadResourcePacks(t.TempDir()); err == nil {
-		t.Fatal("empty pack directory accepted")
+	dir := t.TempDir()
+	packs, resolved, err := loadResourcePacks(dir)
+	if err != nil {
+		t.Fatalf("empty pack directory rejected: %v", err)
+	}
+	if len(packs) != 0 {
+		t.Fatalf("packs = %d, want 0", len(packs))
+	}
+	if resolved != dir {
+		t.Fatalf("resolved = %q, want %q", resolved, dir)
 	}
 }
 
