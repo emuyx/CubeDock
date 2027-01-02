@@ -19,8 +19,15 @@ test('the account dashboard is a tabbed workbench', async ({ page }) => {
   await expect(tabs.filter({ hasText: '玩家与成员' })).toBeVisible();
   await expect(tabs.filter({ hasText: '资源包与诊断' })).toBeVisible();
   await expect(tabs.filter({ hasText: '日志' })).toBeVisible();
-  // 概览 keeps the account controls.
-  await expect(page.getByText('保持账号在线（聊天/Presence）')).toBeVisible();
+  // 概览 keeps the account controls; the keep-online / auto-friend switches
+  // now live in the 房间设置 drawer.
+  await expect(page.getByText('账号与房间开关')).toBeVisible();
+  await page.getByRole('button', { name: '房间设置', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: '房间设置' });
+  await expect(drawer.getByText('保持账号在线（聊天/Presence）')).toBeVisible();
+  await expect(drawer.getByText('自动向房间成员发送好友申请')).toBeVisible();
+  await drawer.getByRole('button', { name: '关闭' }).click();
+  await expect(drawer).toHaveCount(0);
 
   await tabs.filter({ hasText: '玩家与成员' }).click();
   const playersPanel = page.getByRole('tabpanel');
@@ -30,9 +37,9 @@ test('the account dashboard is a tabbed workbench', async ({ page }) => {
   await tabs.filter({ hasText: '资源包与诊断' }).click();
   const diagnosticsPanel = page.getByRole('tabpanel');
   await expect(diagnosticsPanel.getByText('代理模式不使用本地资源包')).toBeVisible();
-  await expect(
-    diagnosticsPanel.getByText('运行诊断').or(diagnosticsPanel.getByRole('button', { name: '运行诊断' })),
-  ).toBeVisible();
+  // The tab reuses the shared DiagnosticsPanel embedded for this profile.
+  await expect(diagnosticsPanel.getByText('运行诊断')).toBeVisible();
+  await expect(diagnosticsPanel.getByRole('button', { name: '开始检测' })).toBeVisible();
 
   await tabs.filter({ hasText: '日志' }).click();
   const logPanel = page.getByRole('tabpanel');

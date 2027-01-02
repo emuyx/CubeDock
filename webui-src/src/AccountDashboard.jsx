@@ -11,6 +11,7 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
+  Drawer,
   FormControlLabel,
   IconButton,
   MenuItem,
@@ -36,19 +37,18 @@ import {
   Edit,
   Group,
   Key,
-  MonitorHeart,
   PersonAdd,
   PlayArrow,
   QrCode2,
   Refresh,
   RestartAlt,
+  Settings as SettingsIcon,
   Stop,
   Tune,
 } from './ui/index.js';
 import {
   acceptFriendRequest,
   assignProfile,
-  getDiagnostics,
   getFriendRequests,
   getPacks,
   refreshPacks,
@@ -72,23 +72,13 @@ import ShareRoomDialog from './ShareRoomDialog.jsx';
 import RoomSettingsDialog from './RoomSettingsDialog.jsx';
 import InviteFriendsDialog from './InviteFriendsDialog.jsx';
 import SocialPanel from './SocialPanel.jsx';
-import PhaseDot, { StatusDot } from './StatusDot.jsx';
+import PhaseDot from './StatusDot.jsx';
 import RoomPlayers from './RoomPlayers.jsx';
 import LogsPanel from './LogsPanel.jsx';
+import DiagnosticsPanel from './DiagnosticsPanel.jsx';
 import roomCover from './assets/background.webp';
 
 const ROOM_TAG_LABELS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '竞技', '休闲'];
-
-const STATUS = {
-  ok: { label: '通过', color: 'success' },
-  warn: { label: '注意', color: 'warning' },
-  fail: { label: '失败', color: 'error' },
-  skip: { label: '跳过', color: 'default' },
-};
-
-function statusMeta(status) {
-  return STATUS[status] || STATUS.skip;
-}
 
 function Metric({ label, value, hint }) {
   return (
@@ -155,9 +145,7 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
   const [removing, setRemoving] = useState(false);
   const [keepOnlineBusy, setKeepOnlineBusy] = useState(false);
   const [autoFriendBusy, setAutoFriendBusy] = useState(false);
-  const [diagnostics, setDiagnostics] = useState(null);
-  const [diagnosticsBusy, setDiagnosticsBusy] = useState(false);
-  const [diagnosticsError, setDiagnosticsError] = useState('');
+  const [flagsOpen, setFlagsOpen] = useState(false);
   const [packs, setPacks] = useState(null);
   const [packsBusy, setPacksBusy] = useState(false);
   const [packsError, setPacksError] = useState('');
@@ -168,7 +156,6 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
   const [friendBusy, setFriendBusy] = useState('');
   const [tab, setTab] = useState(0);
   const packsSeqRef = useRef(0);
-  const diagnosticsSeqRef = useRef(0);
 
   const loadPacks = async () => {
     if (!profile || profile.connection_mode !== 'transfer') return;
@@ -189,11 +176,7 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
 
   useEffect(() => {
     packsSeqRef.current += 1;
-    diagnosticsSeqRef.current += 1;
-    setDiagnosticsBusy(false);
     setPacksBusy(false);
-    setDiagnostics(null);
-    setDiagnosticsError('');
     setPacks(null);
     setPacksError('');
     setPacksNotice('');
@@ -310,23 +293,6 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
     }
   };
 
-  const loadDiagnostics = async () => {
-    if (!profile) return;
-    const seq = ++diagnosticsSeqRef.current;
-    const profileId = profile.id;
-    setDiagnosticsBusy(true);
-    setDiagnosticsError('');
-    try {
-      const result = await getDiagnostics(profileId);
-      if (diagnosticsSeqRef.current !== seq) return;
-      setDiagnostics(result);
-    } catch (failure) {
-      if (diagnosticsSeqRef.current === seq) setDiagnosticsError(failure.message || '运行诊断失败');
-    } finally {
-      if (diagnosticsSeqRef.current === seq) setDiagnosticsBusy(false);
-    }
-  };
-
   const pullPacks = async () => {
     if (!profile) return;
     const seq = ++packsSeqRef.current;
@@ -346,9 +312,6 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
       if (packsSeqRef.current === seq) setPacksBusy(false);
     }
   };
-
-  const summary = diagnostics?.summary;
-  const checks = diagnostics?.checks || [];
 
   return (
     <Stack spacing={2.2}>
@@ -673,69 +636,29 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
         <TabPanel owner="dashboard-tabs" index={0}>
           <Card>
             <CardContent sx={{ p: { xs: 2.2, sm: 3 } }}>
-              <Divider sx={{ my: 2 }} />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={!!account?.keep_online}
-                    disabled={keepOnlineBusy}
-                    onChange={async event => {
-                      const enabled = event.target.checked;
-                      setKeepOnlineBusy(true);
-                      try {
-                        await setAccountKeepOnline(accountIndex, enabled, account);
-                        notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
-                        await refreshServer();
-                      } catch (failure) {
-                        notify(failure.message || '切换在线保活失败', 'error');
-                      } finally {
-                        setKeepOnlineBusy(false);
-                      }
-                    }}
-                  />
-                }
-                label="保持账号在线（聊天/Presence）"
-              />
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
-                通过聊天连接让好友看到账号在线，并用于发送房间邀请卡片；房间运行中也可随时开关。
-              </Typography>
-              <Divider sx={{ my: 2 }} />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={!!room.auto_friend_members}
-                    disabled={autoFriendBusy || phase !== 'online'}
-                    onChange={async event => {
-                      const enabled = event.target.checked;
-                      if (enabled) {
-                        const ok = await confirm({
-                          title: '开启自动好友邀请',
-                          message:
-                            '自动向房间成员发送好友申请可能触发网易风控，存在封号风险。该开关只对当前运行房间生效，停止房间后自动关闭；每个成员最多发送一次。确认开启？',
-                          confirmLabel: '开启',
-                          severity: 'warning',
-                        });
-                        if (!ok) return;
-                      }
-                      setAutoFriendBusy(true);
-                      try {
-                        await setAutoFriendMembers(accountIndex, enabled, account);
-                        notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
-                        await refreshServer();
-                      } catch (failure) {
-                        notify(failure.message || '切换自动好友邀请失败', 'error');
-                      } finally {
-                        setAutoFriendBusy(false);
-                      }
-                    }}
-                  />
-                }
-                label="自动向房间成员发送好友申请"
-              />
-              <Alert severity="warning" sx={{ mt: 1.2 }}>
-                有封号风险：自动发送好友申请可能触发网易风控。仅对当前运行房间生效，停止房间后自动归零；
-                好友判定使用云端好友列表，已是好友的成员会跳过。
-              </Alert>
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                justifyContent="space-between"
+                alignItems={{ xs: 'stretch', sm: 'center' }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="subtitle2">账号与房间开关</Typography>
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    在线保活：{account?.keep_online ? '已开启' : '未开启'} · 自动好友邀请：
+                    {room.auto_friend_members ? '已开启（仅当前运行房间）' : '关闭'}
+                  </Typography>
+                </Box>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<SettingsIcon />}
+                  onClick={() => setFlagsOpen(true)}
+                  sx={{ flexShrink: 0 }}
+                >
+                  房间设置
+                </Button>
+              </Stack>
               <Divider sx={{ my: 2 }} />
               <Stack spacing={1}>
                 <TextField
@@ -960,69 +883,7 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
               <Divider />
 
               <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
-                  <Typography variant="subtitle1" fontWeight={800}>
-                    诊断
-                  </Typography>
-                  <Tooltip title={diagnostics ? '重新检测' : '检测该方案'}>
-                    <span>
-                      <IconButton
-                        size="small"
-                        onClick={loadDiagnostics}
-                        disabled={diagnosticsBusy || !profile}
-                        aria-label="运行诊断"
-                      >
-                        {diagnosticsBusy ? <CircularProgress size={16} /> : <MonitorHeart fontSize="small" />}
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                </Stack>
-                {diagnosticsError && (
-                  <Alert severity="error" sx={{ mt: 1 }}>
-                    {diagnosticsError}
-                  </Alert>
-                )}
-                {summary && (
-                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                    通过 {summary.ok || 0} · 注意 {summary.warn || 0} · 失败 {summary.fail || 0} · 跳过{' '}
-                    {summary.skip || 0}
-                  </Typography>
-                )}
-                {checks.length > 0 && (
-                  <Stack spacing={0.8} sx={{ mt: 1.2, maxHeight: 220, overflowY: 'auto' }}>
-                    {checks.map(check => {
-                      const meta = statusMeta(check.status);
-                      return (
-                        <Box key={check.id} sx={{ py: 0.7, borderBottom: 1, borderColor: 'divider' }}>
-                          <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
-                            <StatusDot color={meta.color} />
-                            <Typography variant="body2" fontWeight={650}>
-                              {check.label}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {meta.label}
-                            </Typography>
-                          </Stack>
-                          {check.detail && (
-                            <Typography
-                              variant="caption"
-                              color="text.secondary"
-                              display="block"
-                              sx={{ wordBreak: 'break-all' }}
-                            >
-                              {check.detail}
-                            </Typography>
-                          )}
-                        </Box>
-                      );
-                    })}
-                  </Stack>
-                )}
-                {!diagnostics && !diagnosticsBusy && !diagnosticsError && (
-                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                    检测配置、服务器、中转房间和资源包，不会登录网易账号。
-                  </Typography>
-                )}
+                <DiagnosticsPanel active embedded profileId={profile?.id || ''} onOpenProfiles={onOpenProfiles} />
               </Box>
             </CardContent>
           </Card>
@@ -1126,6 +987,93 @@ function AccountDashboard({ accountIndex, embedded = false, onBack, onOpenProfil
           )}
         </DialogContent>
       </Dialog>
+
+      <Drawer
+        open={flagsOpen}
+        onClose={() => setFlagsOpen(false)}
+        aria-label="房间设置"
+        slotProps={{ paper: { sx: { width: { xs: '88vw', sm: 380 }, maxWidth: 420 } } }}
+      >
+        <Stack spacing={2} sx={{ p: { xs: 2, sm: 2.4 } }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between">
+            <Typography variant="h6">房间设置</Typography>
+            <IconButton aria-label="关闭" size="small" onClick={() => setFlagsOpen(false)}>
+              <Close />
+            </IconButton>
+          </Stack>
+          <Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={!!account?.keep_online}
+                  disabled={keepOnlineBusy}
+                  onChange={async event => {
+                    const enabled = event.target.checked;
+                    setKeepOnlineBusy(true);
+                    try {
+                      await setAccountKeepOnline(accountIndex, enabled, account);
+                      notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
+                      await refreshServer();
+                    } catch (failure) {
+                      notify(failure.message || '切换在线保活失败', 'error');
+                    } finally {
+                      setKeepOnlineBusy(false);
+                    }
+                  }}
+                />
+              }
+              label="保持账号在线（聊天/Presence）"
+            />
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
+              通过聊天连接让好友看到账号在线，并用于发送房间邀请卡片；房间运行中也可随时开关。
+            </Typography>
+          </Box>
+          <Divider />
+          <Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={!!room.auto_friend_members}
+                  disabled={autoFriendBusy || phase !== 'online'}
+                  onChange={async event => {
+                    const enabled = event.target.checked;
+                    if (enabled) {
+                      const ok = await confirm({
+                        title: '开启自动好友邀请',
+                        message:
+                          '自动向房间成员发送好友申请可能触发网易风控，存在封号风险。该开关只对当前运行房间生效，停止房间后自动关闭；每个成员最多发送一次。确认开启？',
+                        confirmLabel: '开启',
+                        severity: 'warning',
+                      });
+                      if (!ok) return;
+                    }
+                    setAutoFriendBusy(true);
+                    try {
+                      await setAutoFriendMembers(accountIndex, enabled, account);
+                      notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
+                      await refreshServer();
+                    } catch (failure) {
+                      notify(failure.message || '切换自动好友邀请失败', 'error');
+                    } finally {
+                      setAutoFriendBusy(false);
+                    }
+                  }}
+                />
+              }
+              label="自动向房间成员发送好友申请"
+            />
+            <Alert severity="warning" sx={{ mt: 1.2 }}>
+              有封号风险：自动发送好友申请可能触发网易风控。仅对当前运行房间生效，停止房间后自动归零；
+              好友判定使用云端好友列表，已是好友的成员会跳过。
+            </Alert>
+            {phase !== 'online' && (
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.8 }}>
+                自动好友邀请只在房间在线时可开启。
+              </Typography>
+            )}
+          </Box>
+        </Stack>
+      </Drawer>
 
       <Dialog open={socialOpen} onClose={() => setSocialOpen(false)} fullWidth maxWidth="lg" fullScreen={fullScreen}>
         <DialogTitle

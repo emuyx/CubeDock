@@ -1131,6 +1131,14 @@ export function installDemoApi() {
           append('账号', `房间 ${Number(body.index) + 1} 已切换配置方案：${profileOf(account)?.name}`);
           return json({ ok: true, index: Number(body.index), profile_id: body.profile_id });
         }
+        case 'POST account/keep-online': {
+          const index = Number(body.index);
+          const account = state.accounts[index];
+          if (!account) return failure('账号序号无效');
+          account.keep_online = !!body.enabled;
+          append('账号', `房间 ${index + 1} 的在线保活已${account.keep_online ? '开启' : '关闭'}`);
+          return json({ ok: true });
+        }
         case 'POST account/profile': {
           const account = state.accounts[Number(body.index)];
           if (!account) return failure('账号序号无效');
