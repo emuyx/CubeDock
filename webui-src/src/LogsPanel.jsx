@@ -33,8 +33,14 @@ function clockNow() {
 
 const EMPTY_EVENTS = [];
 
-function LogsPanel() {
+function LogsPanel({ roomFilter = null, embedded = false }) {
   const events = useServerStatus(status => status?.events || EMPTY_EVENTS, eventsEqual);
+  // Room dashboards reuse this panel with roomFilter (1-based room number):
+  // system events and that room's events only.
+  const scopedEvents = useMemo(
+    () => (roomFilter ? events.filter(event => !event.room || event.room === roomFilter) : events),
+    [events, roomFilter],
+  );
   const debugEnabled = useServerStatus(status => !!status?.config?.debug);
   const appMode = isAppMode();
   const theme = useTheme();
@@ -54,14 +60,14 @@ function LogsPanel() {
   const lineSeq = useRef(0);
 
   const merged = useMemo(() => {
-    const server = events.map((event, index) => ({
+    const server = scopedEvents.map((event, index) => ({
       ...event,
       key: `server-${event.time}-${index}`,
       time: event.time || '',
     }));
     const local = transcript.map(line => ({ ...line, key: line.id }));
     return [...server, ...local].sort((left, right) => left.time.localeCompare(right.time));
-  }, [events, transcript]);
+  }, [scopedEvents, transcript]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -234,22 +240,24 @@ function LogsPanel() {
           sx={{
             display: 'grid',
             gap: { xs: 0.8, sm: 1.5 },
-            gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, auto)' },
+            gridTemplateColumns: { xs: '1fr 1fr', sm: embedded ? 'repeat(3, auto)' : 'repeat(4, auto)' },
             alignItems: 'center',
             justifyItems: 'start',
           }}
         >
-          <FormControlLabel
-            sx={controlLabelSx}
-            control={
-              <Switch
-                checked={debugEnabled}
-                disabled={debugBusy}
-                onChange={event => toggleDebug(event.target.checked)}
-              />
-            }
-            label="Debug 详细日志"
-          />
+          {!embedded && (
+            <FormControlLabel
+              sx={controlLabelSx}
+              control={
+                <Switch
+                  checked={debugEnabled}
+                  disabled={debugBusy}
+                  onChange={event => toggleDebug(event.target.checked)}
+                />
+              }
+              label="Debug 详细日志"
+            />
+          )}
           <FormControlLabel
             sx={controlLabelSx}
             control={<Switch checked={showDebug} onChange={event => setShowDebug(event.target.checked)} />}
@@ -269,9 +277,11 @@ function LogsPanel() {
       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
         <Chip size="small" label={`最近 ${merged.length} 条`} />
         <Chip size="small" variant="outlined" label={`当前显示 ${filtered.length} 条`} />
-        <Typography variant="caption" color="text.secondary">
-          日志文件：logs/cubedock.log
-        </Typography>
+        {!embedded && (
+          <Typography variant="caption" color="text.secondary">
+            日志文件：logs/cubedock.log
+          </Typography>
+        )}
       </Stack>
       {!appMode && (
         <Typography variant="caption" color="text.secondary">
@@ -338,47 +348,51 @@ function LogsPanel() {
             })
           )}
         </Box>
-        <Box
-          sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 1,
-            px: 1.4,
-            py: 1,
-            borderTop: '1px solid',
-            borderColor: 'divider',
-          }}
-        >
-          <Box component="span" sx={{ color: '#ffc2d6', fontFamily: 'monospace', fontWeight: 800 }}>
-            ❯
-          </Box>
-          <TextField
-            size="small"
-            fullWidth
-            value={command}
-            onChange={changeCommand}
-            onKeyDown={keyDown}
-            disabled={busy}
-            placeholder="输入命令，help 查看帮助"
-            autoComplete="off"
-            variant="standard"
-            slotProps={{
-              htmlInput: { ref: input },
-              input: {
-                disableUnderline: true,
-                sx: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 13 },
-              },
+        {!embedded && (
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1,
+              px: 1.4,
+              py: 1,
+              borderTop: '1px solid',
+              borderColor: 'divider',
             }}
-          />
-          {busy && <CircularProgress size={16} />}
-          <IconButton color="primary" onClick={submit} disabled={busy || !command.trim()} size="small">
-            <Send fontSize="small" />
-          </IconButton>
-        </Box>
+          >
+            <Box component="span" sx={{ color: '#ffc2d6', fontFamily: 'monospace', fontWeight: 800 }}>
+              ❯
+            </Box>
+            <TextField
+              size="small"
+              fullWidth
+              value={command}
+              onChange={changeCommand}
+              onKeyDown={keyDown}
+              disabled={busy}
+              placeholder="输入命令，help 查看帮助"
+              autoComplete="off"
+              variant="standard"
+              slotProps={{
+                htmlInput: { ref: input },
+                input: {
+                  disableUnderline: true,
+                  sx: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: 13 },
+                },
+              }}
+            />
+            {busy && <CircularProgress size={16} />}
+            <IconButton color="primary" onClick={submit} disabled={busy || !command.trim()} size="small">
+              <Send fontSize="small" />
+            </IconButton>
+          </Box>
+        )}
       </Box>
-      <Typography variant="caption" color="text.secondary">
-        输入 help 查看命令 · ↑/↓ 历史 · Enter 执行。命令输出仅保留在当前页面会话中。
-      </Typography>
+      {!embedded && (
+        <Typography variant="caption" color="text.secondary">
+          输入 help 查看命令 · ↑/↓ 历史 · Enter 执行。命令输出仅保留在当前页面会话中。
+        </Typography>
+      )}
     </Stack>
   );
 }

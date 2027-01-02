@@ -19,7 +19,7 @@ import { copyText } from './util.js';
 import { useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import PhaseDot from './StatusDot.jsx';
-import PlayersDialog from './PlayersDialog.jsx';
+import RoomPlayers from './RoomPlayers.jsx';
 import { PAGE_LABELS } from './pages.js';
 import { jsonEqual, useServerStatus } from './serverStore.js';
 
@@ -189,7 +189,7 @@ function SidebarNav({ page, onSelect, onOpenAccount }) {
         </Button>
       )}
 
-      <PlayersDialog open={playersRoom !== null} roomIndex={playersRoom} onClose={() => setPlayersRoom(null)} />
+      <RoomPlayers open={playersRoom !== null} roomIndex={playersRoom} onClose={() => setPlayersRoom(null)} />
     </Box>
   );
 }

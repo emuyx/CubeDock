@@ -13,9 +13,11 @@ import {
   Divider,
   FormControlLabel,
   IconButton,
-  InputAdornment,
   MenuItem,
   Switch,
+  Tab,
+  TabPanel,
+  Tabs,
   TextField,
   Tooltip,
   useMediaQuery,
@@ -30,7 +32,6 @@ import {
   Close,
   CloudDownload,
   ContentCopy,
-  Download,
   Edit,
   Group,
   MonitorHeart,
@@ -39,7 +40,6 @@ import {
   QrCode2,
   Refresh,
   RestartAlt,
-  Search,
   Stop,
   Tune,
 } from './ui/index.js';
@@ -57,7 +57,7 @@ import {
   startRoom,
   stopRoom,
 } from './api.js';
-import { copyText, downloadText, errorStageLabel, roomTagValues, timestamp } from './util.js';
+import { copyText, errorStageLabel, roomTagValues } from './util.js';
 import { jsonEqual, refreshServer, useServerStatus } from './serverStore.js';
 import { useConfirm, useToast } from './App.jsx';
 import LiveDuration from './LiveDuration.jsx';
@@ -68,7 +68,8 @@ import RoomSettingsDialog from './RoomSettingsDialog.jsx';
 import InviteFriendsDialog from './InviteFriendsDialog.jsx';
 import SocialPanel from './SocialPanel.jsx';
 import PhaseDot, { StatusDot } from './StatusDot.jsx';
-import RoomPlayersPanel from './RoomPlayersPanel.jsx';
+import RoomPlayers from './RoomPlayers.jsx';
+import LogsPanel from './LogsPanel.jsx';
 import roomCover from './assets/background.webp';
 
 const ROOM_TAG_LABELS = ['生存', '创造', '冒险', '模拟', '动作', '建筑', '竞技', '休闲'];
@@ -108,7 +109,6 @@ function selectDashboardView(status, accountIndex) {
     account: status.accounts?.[accountIndex] || null,
     room: status.rooms?.[accountIndex] || { phase: 'stopped' },
     profiles: status.config?.profiles || [],
-    events: (status.events || []).filter(event => !event.room || event.room === accountIndex + 1),
     running: !!status.running,
   };
 }
@@ -158,7 +158,7 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
   const [friendsLoading, setFriendsLoading] = useState(false);
   const [friendsError, setFriendsError] = useState('');
   const [friendBusy, setFriendBusy] = useState('');
-  const [query, setQuery] = useState('');
+  const [tab, setTab] = useState(0);
   const packsSeqRef = useRef(0);
   const diagnosticsSeqRef = useRef(0);
 
@@ -318,22 +318,6 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
     }
   };
 
-  const events = view?.events || [];
-  const needle = query.trim().toLowerCase();
-  const visibleEvents = needle
-    ? events.filter(event => `${event.time} ${event.source} ${event.message}`.toLowerCase().includes(needle))
-    : events;
-
-  const exportLogs = () => {
-    if (!visibleEvents.length) {
-      notify('当前没有日志可导出', 'warning');
-      return;
-    }
-    const text = visibleEvents.map(event => `${event.time} [${event.source || '系统'}] ${event.message}`).join('\n');
-    downloadText(`cubedock-room-${accountIndex + 1}-${timestamp()}.txt`, text);
-    notify('日志已导出', 'success');
-  };
-
   const summary = diagnostics?.summary;
   const checks = diagnostics?.checks || [];
 
@@ -425,621 +409,570 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
         </Alert>
       )}
 
-      <Box
-        sx={{
-          display: 'grid',
-          gap: 2,
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.2fr) minmax(300px, .8fr)' },
-        }}
-      >
-        <Card sx={{ overflow: 'hidden' }}>
-          <Box
-            sx={{
-              px: { xs: 2.2, sm: 3 },
-              py: 2,
-              color: appMode ? 'text.primary' : '#fff',
-              bgcolor: appMode ? 'action.hover' : undefined,
-              backgroundImage: appMode
-                ? 'none'
-                : `linear-gradient(120deg, rgba(20,22,37,.35), rgba(20,22,37,.82)), url(${roomCover})`,
-              backgroundSize: appMode ? undefined : 'cover',
-              backgroundPosition: appMode ? undefined : 'center 35%',
-            }}
-          >
-            <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
-              <Stack direction="row" spacing={1.3} alignItems="center" sx={{ minWidth: 0 }}>
-                <AccountAvatar account={account} size={44} />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography fontWeight={800} noWrap>
-                    {account?.name || '未命名账号'}
-                  </Typography>
-                  <Typography
-                    variant="caption"
-                    sx={{ color: appMode ? 'text.secondary' : 'rgba(255,255,255,.74)' }}
-                    noWrap
-                  >
-                    {account?.level ? `Lv.${account.level} · ` : ''}
-                    {profile?.name || '默认配置'}
-                  </Typography>
-                </Box>
-              </Stack>
-              <PhaseDot
-                phase={phase}
-                sx={{
-                  flexShrink: 0,
-                  px: 1,
-                  py: 0.35,
-                  borderRadius: 999,
-                  bgcolor: appMode ? 'background.paper' : 'rgba(8,8,24,.38)',
-                  backdropFilter: appMode ? 'none' : 'blur(6px)',
-                  '& .cd-type': {
-                    color: appMode ? 'text.secondary' : 'rgba(255,255,255,.82)',
-                  },
-                }}
-              />
-            </Stack>
-          </Box>
-          <CardContent sx={{ p: { xs: 2.2, sm: 3 } }}>
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={2}
-              justifyContent="space-between"
-              alignItems={{ xs: 'stretch', sm: 'flex-start' }}
-            >
+      <Card sx={{ overflow: 'hidden' }}>
+        <Box
+          sx={{
+            px: { xs: 2.2, sm: 3 },
+            py: 2,
+            color: appMode ? 'text.primary' : '#fff',
+            bgcolor: appMode ? 'action.hover' : undefined,
+            backgroundImage: appMode
+              ? 'none'
+              : `linear-gradient(120deg, rgba(20,22,37,.35), rgba(20,22,37,.82)), url(${roomCover})`,
+            backgroundSize: appMode ? undefined : 'cover',
+            backgroundPosition: appMode ? undefined : 'center 35%',
+          }}
+        >
+          <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
+            <Stack direction="row" spacing={1.3} alignItems="center" sx={{ minWidth: 0 }}>
+              <AccountAvatar account={account} size={44} />
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="overline" color="text.secondary" fontWeight={800}>
-                  本地联机房间
+                <Typography fontWeight={800} noWrap>
+                  {account?.name || '未命名账号'}
                 </Typography>
-                {shareableId(room) ? (
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.4 }}>
-                    <Typography variant="h3" fontFamily="ui-monospace, monospace" sx={{ wordBreak: 'break-all' }}>
-                      {room.room_id}
-                    </Typography>
-                    <Tooltip title="复制房间号">
-                      <span>
-                        <IconButton size="small" aria-label="复制房间号" onClick={() => copy(room.room_id)}>
-                          <ContentCopy />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip title="分享房间二维码">
-                      <span>
-                        <IconButton size="small" aria-label="分享房间二维码" onClick={() => setShareOpen(true)}>
-                          <QrCode2 />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip title={phase === 'online' ? '在线修改房间设置' : '房间在线后可修改设置'}>
-                      <span>
-                        <IconButton
-                          size="small"
-                          aria-label="在线修改房间设置"
-                          disabled={phase !== 'online'}
-                          onClick={() => setRoomSettingsOpen(true)}
-                        >
-                          <Tune />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                    <Tooltip title={phase === 'online' ? '邀请好友进房' : '房间在线后可邀请好友'}>
-                      <span>
-                        <IconButton
-                          size="small"
-                          aria-label="邀请好友进房"
-                          disabled={phase !== 'online'}
-                          onClick={() => setInviteOpen(true)}
-                        >
-                          <PersonAdd />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                  </Stack>
-                ) : (
-                  <Typography variant="h5" color="text.disabled" sx={{ mt: 1 }}>
-                    房间未启动
+                <Typography
+                  variant="caption"
+                  sx={{ color: appMode ? 'text.secondary' : 'rgba(255,255,255,.74)' }}
+                  noWrap
+                >
+                  {account?.level ? `Lv.${account.level} · ` : ''}
+                  {profile?.name || '默认配置'}
+                </Typography>
+              </Box>
+            </Stack>
+            <PhaseDot
+              phase={phase}
+              sx={{
+                flexShrink: 0,
+                px: 1,
+                py: 0.35,
+                borderRadius: 999,
+                bgcolor: appMode ? 'background.paper' : 'rgba(8,8,24,.38)',
+                backdropFilter: appMode ? 'none' : 'blur(6px)',
+                '& .cd-type': {
+                  color: appMode ? 'text.secondary' : 'rgba(255,255,255,.82)',
+                },
+              }}
+            />
+          </Stack>
+        </Box>
+        <CardContent sx={{ p: { xs: 2.2, sm: 3 } }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', sm: 'flex-start' }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="overline" color="text.secondary" fontWeight={800}>
+                本地联机房间
+              </Typography>
+              {shareableId(room) ? (
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.4 }}>
+                  <Typography variant="h3" fontFamily="ui-monospace, monospace" sx={{ wordBreak: 'break-all' }}>
+                    {room.room_id}
+                  </Typography>
+                  <Tooltip title="复制房间号">
+                    <span>
+                      <IconButton size="small" aria-label="复制房间号" onClick={() => copy(room.room_id)}>
+                        <ContentCopy />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Tooltip title="分享房间二维码">
+                    <span>
+                      <IconButton size="small" aria-label="分享房间二维码" onClick={() => setShareOpen(true)}>
+                        <QrCode2 />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Tooltip title={phase === 'online' ? '在线修改房间设置' : '房间在线后可修改设置'}>
+                    <span>
+                      <IconButton
+                        size="small"
+                        aria-label="在线修改房间设置"
+                        disabled={phase !== 'online'}
+                        onClick={() => setRoomSettingsOpen(true)}
+                      >
+                        <Tune />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                  <Tooltip title={phase === 'online' ? '邀请好友进房' : '房间在线后可邀请好友'}>
+                    <span>
+                      <IconButton
+                        size="small"
+                        aria-label="邀请好友进房"
+                        disabled={phase !== 'online'}
+                        onClick={() => setInviteOpen(true)}
+                      >
+                        <PersonAdd />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </Stack>
+              ) : (
+                <Typography variant="h5" color="text.disabled" sx={{ mt: 1 }}>
+                  房间未启动
+                </Typography>
+              )}
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
+                {effectiveRoom?.room_name || '未设置房间名'}
+              </Typography>
+              <Stack direction="row" spacing={1.2} flexWrap="wrap" useFlexGap sx={{ mt: 0.4 }}>
+                <Typography variant="caption" color="text.secondary">
+                  {roomPrivacyLabel}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {proxy ? `${room.players ?? 0} / ${effectiveRoom?.max_players ?? 10} 人` : '转服模式'}
+                </Typography>
+                {roomTagText && (
+                  <Typography variant="caption" color="text.secondary">
+                    {roomTagText}
                   </Typography>
                 )}
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
-                  {effectiveRoom?.room_name || '未设置房间名'}
-                </Typography>
-                <Stack direction="row" spacing={1.2} flexWrap="wrap" useFlexGap sx={{ mt: 0.4 }}>
-                  <Typography variant="caption" color="text.secondary">
-                    {roomPrivacyLabel}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {proxy ? `${room.players ?? 0} / ${effectiveRoom?.max_players ?? 10} 人` : '转服模式'}
-                  </Typography>
-                  {roomTagText && (
-                    <Typography variant="caption" color="text.secondary">
-                      {roomTagText}
-                    </Typography>
-                  )}
-                </Stack>
-              </Box>
-              <Box
-                sx={{
-                  display: 'grid',
-                  gap: 1,
-                  width: { xs: '100%', sm: 336 },
-                  gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' },
-                  '& > :first-of-type': { gridColumn: { xs: '1 / -1', sm: 'auto' } },
-                  flexShrink: 0,
-                  alignSelf: 'flex-start',
-                }}
-              >
-                <Button
-                  variant="contained"
-                  startIcon={<PlayArrow />}
-                  disabled={!!busy || busyPhase || phase !== 'stopped'}
-                  onClick={() => act('start', startRoom, '房间正在启动')}
-                >
-                  {busy === 'start' ? '启动中…' : '启动'}
-                </Button>
-                <Button
-                  variant="outlined"
-                  color="inherit"
-                  startIcon={<Stop />}
-                  disabled={!!busy || busyPhase || phase === 'stopped'}
-                  onClick={() => act('stop', stopRoom, '正在停止房间')}
-                >
-                  {busy === 'stop' ? '停止中…' : '停止'}
-                </Button>
-                <Button
-                  variant="outlined"
-                  color="warning"
-                  startIcon={<RestartAlt />}
-                  disabled={!!busy || busyPhase || phase === 'stopped'}
-                  onClick={() => act('restart', restartRoom, '正在重连房间')}
-                >
-                  {busy === 'restart' ? '重连中…' : '重连'}
-                </Button>
-              </Box>
-            </Stack>
-            <Divider sx={{ my: 2 }} />
+              </Stack>
+            </Box>
             <Box
               sx={{
                 display: 'grid',
-                gap: { xs: 1.5, sm: 2 },
-                gridTemplateColumns: {
-                  xs: 'repeat(2, minmax(0, 1fr))',
-                  sm: 'repeat(auto-fit, minmax(120px, max-content))',
-                },
+                gap: 1,
+                width: { xs: '100%', sm: 336 },
+                gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' },
+                '& > :first-of-type': { gridColumn: { xs: '1 / -1', sm: 'auto' } },
+                flexShrink: 0,
+                alignSelf: 'flex-start',
               }}
             >
-              <Metric
-                label={proxy ? '已进入服务器' : '已进入房间'}
-                value={proxy ? (room.players ?? 0) : (room.room_members ?? 0)}
-                hint={proxy ? '大厅内等待的玩家见下方' : '详情见下方房间成员'}
-              />
-              <Metric
-                label="在线时间"
-                value={<LiveDuration since={room.connected_at} />}
-                hint={room.retry_at ? '等待重连' : undefined}
-              />
-              <Metric label="连接方式" value={transfer ? '转服' : '代理'} />
-              <Metric
-                label="服务器"
-                value={room.upstream_online ? '已连接' : phase === 'stopped' ? '—' : '未连接'}
-                hint={room.upstream_version || profile?.upstream || undefined}
-              />
-              {room.room_refresh_seconds > 0 && (
-                <Metric
-                  label="定时刷新"
-                  value={`每 ${Math.round(room.room_refresh_seconds / 60)} 分钟`}
-                  hint={
-                    room.next_room_refresh_at
-                      ? `下次 ${new Date(room.next_room_refresh_at).toLocaleTimeString('zh-CN', { hour12: false })}`
-                      : undefined
-                  }
-                />
-              )}
-            </Box>
-            {room.retry_at && (
-              <Alert severity="warning" sx={{ mt: 1.6 }}>
-                房间正在等待重连（{new Date(room.retry_at).toLocaleTimeString('zh-CN', { hour12: false })}）。
-              </Alert>
-            )}
-            {room.last_error && (
-              <Alert severity="error" sx={{ mt: 1.6 }}>
-                <Stack spacing={0.5}>
-                  <Typography variant="body2">{room.last_error}</Typography>
-                  {room.error_hint && (
-                    <Typography variant="caption" color="text.secondary" display="block">
-                      {room.error_stage ? `${errorStageLabel(room.error_stage)} · ` : ''}建议：{room.error_hint}
-                    </Typography>
-                  )}
-                </Stack>
-              </Alert>
-            )}
-            <Divider sx={{ my: 2 }} />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={!!account?.keep_online}
-                  disabled={keepOnlineBusy}
-                  onChange={async event => {
-                    const enabled = event.target.checked;
-                    setKeepOnlineBusy(true);
-                    try {
-                      await setAccountKeepOnline(accountIndex, enabled, account);
-                      notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
-                      await refreshServer();
-                    } catch (failure) {
-                      notify(failure.message || '切换在线保活失败', 'error');
-                    } finally {
-                      setKeepOnlineBusy(false);
-                    }
-                  }}
-                />
-              }
-              label="保持账号在线（聊天/Presence）"
-            />
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
-              通过聊天连接让好友看到账号在线，并用于发送房间邀请卡片；房间运行中也可随时开关。
-            </Typography>
-            <Divider sx={{ my: 2 }} />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={!!room.auto_friend_members}
-                  disabled={autoFriendBusy || phase !== 'online'}
-                  onChange={async event => {
-                    const enabled = event.target.checked;
-                    if (enabled) {
-                      const ok = await confirm({
-                        title: '开启自动好友邀请',
-                        message:
-                          '自动向房间成员发送好友申请可能触发网易风控，存在封号风险。该开关只对当前运行房间生效，停止房间后自动关闭；每个成员最多发送一次。确认开启？',
-                        confirmLabel: '开启',
-                        severity: 'warning',
-                      });
-                      if (!ok) return;
-                    }
-                    setAutoFriendBusy(true);
-                    try {
-                      await setAutoFriendMembers(accountIndex, enabled, account);
-                      notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
-                      await refreshServer();
-                    } catch (failure) {
-                      notify(failure.message || '切换自动好友邀请失败', 'error');
-                    } finally {
-                      setAutoFriendBusy(false);
-                    }
-                  }}
-                />
-              }
-              label="自动向房间成员发送好友申请"
-            />
-            <Alert severity="warning" sx={{ mt: 1.2 }}>
-              有封号风险：自动发送好友申请可能触发网易风控。仅对当前运行房间生效，停止房间后自动归零；
-              好友判定使用云端好友列表，已是好友的成员会跳过。
-            </Alert>
-            <Divider sx={{ my: 2 }} />
-            <Stack spacing={1}>
-              <TextField
-                select
-                size="small"
-                label="该账号使用的配置方案"
-                value={account?.profile_id || profile?.id || ''}
-                onChange={changeProfile}
-                disabled={!!view?.running || assigning || profiles.length === 0}
-                sx={{ maxWidth: 360 }}
+              <Button
+                variant="contained"
+                startIcon={<PlayArrow />}
+                disabled={!!busy || busyPhase || phase !== 'stopped'}
+                onClick={() => act('start', startRoom, '房间正在启动')}
               >
-                {profiles.map(item => (
-                  <MenuItem key={item.id} value={item.id}>
-                    {item.name}（{item.connection_mode === 'transfer' ? '转服' : '代理'} · {item.upstream}）
-                  </MenuItem>
-                ))}
-              </TextField>
-              <Typography variant="caption" color="text.secondary">
-                {profile?.name || '—'}
-                {transfer
-                  ? ` · 中转 ${profile?.limbo_upstream || '—'} → ${profile?.upstream || '—'}`
-                  : ` · 服务器 ${profile?.upstream || '—'}`}
-              </Typography>
-              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-                <Button size="small" startIcon={<Tune />} onClick={onOpenProfiles}>
-                  编辑配置方案
-                </Button>
-                <Button
-                  size="small"
-                  startIcon={<Edit />}
-                  disabled={phase !== 'stopped'}
-                  onClick={() => setNameOpen(true)}
-                >
-                  {account?.name ? '修改游戏名' : '设置游戏名'}
-                </Button>
-                <Button
-                  size="small"
-                  startIcon={<Refresh />}
-                  disabled={!!view?.running || !!busy}
-                  onClick={() => act('profile', refreshProfile, '账号资料已刷新')}
-                >
-                  {busy === 'profile' ? '刷新中…' : '刷新资料'}
-                </Button>
-              </Stack>
-            </Stack>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
-            <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
-              <Typography variant="subtitle1" fontWeight={800}>
-                资源包
-              </Typography>
-              {transfer ? (
-                <>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8, wordBreak: 'break-all' }}>
-                    {packs?.dir || profile?.limbo_packs_dir || '保存方案后自动创建目录'}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {packs ? `${packs.packs?.length || 0} 个资源包` : '尚未读取'}
-                  </Typography>
-                  {packsError && (
-                    <Alert severity="error" sx={{ mt: 1 }}>
-                      {packsError}
-                    </Alert>
-                  )}
-                  {packsNotice && (
-                    <Alert severity="success" sx={{ mt: 1 }}>
-                      {packsNotice}
-                    </Alert>
-                  )}
-                  <Stack direction="row" spacing={1} sx={{ mt: 1.2 }} alignItems="center">
-                    <Button
-                      size="small"
-                      variant="contained"
-                      startIcon={<CloudDownload />}
-                      onClick={pullPacks}
-                      disabled={packsBusy}
-                    >
-                      {packsBusy ? '处理中…' : '从服务器拉取'}
-                    </Button>
-                    <Tooltip title="刷新列表">
-                      <span>
-                        <IconButton size="small" onClick={loadPacks} disabled={packsBusy} aria-label="刷新资源包列表">
-                          <Refresh fontSize="small" />
-                        </IconButton>
-                      </span>
-                    </Tooltip>
-                  </Stack>
-                </>
-              ) : (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
-                  代理模式不使用本地资源包；资源包由服务器直接下发。
-                </Typography>
-              )}
-            </Box>
-
-            <Divider />
-
-            <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle1" fontWeight={800}>
-                  好友申请
-                </Typography>
-                <Tooltip title="刷新好友申请">
-                  <span>
-                    <IconButton
-                      size="small"
-                      onClick={loadFriends}
-                      disabled={friendsLoading || phase === 'stopped'}
-                      aria-label="刷新好友申请"
-                    >
-                      {friendsLoading ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </Stack>
-              {phase === 'stopped' || phase === 'starting' || phase === 'authenticating' || phase === 'creating' ? (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
-                  房间运行后可以在这里读取并手动同意好友申请。
-                </Typography>
-              ) : (
-                <>
-                  {friendsError && (
-                    <Alert severity="error" sx={{ mt: 1 }}>
-                      {friendsError}
-                    </Alert>
-                  )}
-                  {friendRequests.length === 0 && !friendsError && (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
-                      {friendsLoading ? '读取中…' : '没有待处理的好友申请。'}
-                    </Typography>
-                  )}
-                  {friendRequests.length > 0 && (
-                    <Stack spacing={0.8} sx={{ mt: 1 }}>
-                      {friendRequests.map(request => (
-                        <Stack
-                          key={request.uid}
-                          direction="row"
-                          spacing={1}
-                          alignItems="center"
-                          justifyContent="space-between"
-                          sx={{ p: 0.9, borderRadius: 1.5, bgcolor: 'action.hover' }}
-                        >
-                          <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
-                            <PersonAdd fontSize="small" color="primary" />
-                            <Box sx={{ minWidth: 0 }}>
-                              <Typography variant="body2" fontWeight={700} noWrap>
-                                {request.name || '未知玩家'}
-                              </Typography>
-                              {request.apply_time && (
-                                <Typography variant="caption" color="text.secondary" noWrap display="block">
-                                  申请时间 {String(request.apply_time)}
-                                </Typography>
-                              )}
-                            </Box>
-                          </Stack>
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            startIcon={<Check />}
-                            onClick={() => acceptFriend(request)}
-                            disabled={friendBusy === request.uid}
-                          >
-                            同意
-                          </Button>
-                        </Stack>
-                      ))}
-                    </Stack>
-                  )}
-                </>
-              )}
-            </Box>
-
-            <Divider />
-
-            <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle1" fontWeight={800}>
-                  诊断
-                </Typography>
-                <Tooltip title={diagnostics ? '重新检测' : '检测该方案'}>
-                  <span>
-                    <IconButton
-                      size="small"
-                      onClick={loadDiagnostics}
-                      disabled={diagnosticsBusy || !profile}
-                      aria-label="运行诊断"
-                    >
-                      {diagnosticsBusy ? <CircularProgress size={16} /> : <MonitorHeart fontSize="small" />}
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              </Stack>
-              {diagnosticsError && (
-                <Alert severity="error" sx={{ mt: 1 }}>
-                  {diagnosticsError}
-                </Alert>
-              )}
-              {summary && (
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                  通过 {summary.ok || 0} · 注意 {summary.warn || 0} · 失败 {summary.fail || 0} · 跳过{' '}
-                  {summary.skip || 0}
-                </Typography>
-              )}
-              {checks.length > 0 && (
-                <Stack spacing={0.8} sx={{ mt: 1.2, maxHeight: 220, overflowY: 'auto' }}>
-                  {checks.map(check => {
-                    const meta = statusMeta(check.status);
-                    return (
-                      <Box key={check.id} sx={{ py: 0.7, borderBottom: 1, borderColor: 'divider' }}>
-                        <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
-                          <StatusDot color={meta.color} />
-                          <Typography variant="body2" fontWeight={650}>
-                            {check.label}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {meta.label}
-                          </Typography>
-                        </Stack>
-                        {check.detail && (
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            display="block"
-                            sx={{ wordBreak: 'break-all' }}
-                          >
-                            {check.detail}
-                          </Typography>
-                        )}
-                      </Box>
-                    );
-                  })}
-                </Stack>
-              )}
-              {!diagnostics && !diagnosticsBusy && !diagnosticsError && (
-                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
-                  检测配置、服务器、中转房间和资源包，不会登录网易账号。
-                </Typography>
-              )}
-            </Box>
-          </CardContent>
-        </Card>
-      </Box>
-
-      <RoomPlayersPanel
-        roomIndex={accountIndex}
-        proxy={proxy}
-        phase={phase}
-        autoRefresh={autoRefresh}
-        account={account}
-      />
-
-      <Card>
-        <CardContent>
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            spacing={1.5}
-            justifyContent="space-between"
-            alignItems={{ xs: 'stretch', sm: 'center' }}
-          >
-            <Box>
-              <Typography variant="h6">房间日志</Typography>
-              <Typography variant="caption" color="text.secondary">
-                只显示该房间和系统级事件；完整日志在「控制台」页。
-              </Typography>
-            </Box>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-              <TextField
-                size="small"
-                placeholder="搜索日志"
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-                slotProps={{
-                  input: {
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <Search fontSize="small" />
-                      </InputAdornment>
-                    ),
-                  },
-                }}
-                sx={{ minWidth: 220 }}
-              />
-              <Button variant="outlined" startIcon={<Download />} onClick={exportLogs}>
-                导出日志
+                {busy === 'start' ? '启动中…' : '启动'}
               </Button>
-            </Stack>
+              <Button
+                variant="outlined"
+                color="inherit"
+                startIcon={<Stop />}
+                disabled={!!busy || busyPhase || phase === 'stopped'}
+                onClick={() => act('stop', stopRoom, '正在停止房间')}
+              >
+                {busy === 'stop' ? '停止中…' : '停止'}
+              </Button>
+              <Button
+                variant="outlined"
+                color="warning"
+                startIcon={<RestartAlt />}
+                disabled={!!busy || busyPhase || phase === 'stopped'}
+                onClick={() => act('restart', restartRoom, '正在重连房间')}
+              >
+                {busy === 'restart' ? '重连中…' : '重连'}
+              </Button>
+            </Box>
           </Stack>
+          <Divider sx={{ my: 2 }} />
           <Box
             sx={{
-              mt: 1.6,
-              p: 1.4,
-              minHeight: 180,
-              maxHeight: 360,
-              overflowY: 'auto',
-              borderRadius: 2,
-              bgcolor: 'action.hover',
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-              fontSize: 12.5,
-              lineHeight: 1.7,
+              display: 'grid',
+              gap: { xs: 1.5, sm: 2 },
+              gridTemplateColumns: {
+                xs: 'repeat(2, minmax(0, 1fr))',
+                sm: 'repeat(auto-fit, minmax(120px, max-content))',
+              },
             }}
           >
-            {visibleEvents.length === 0 ? (
-              <Typography color="text.secondary" sx={{ py: 4, textAlign: 'center' }}>
-                暂无该房间的日志
-              </Typography>
-            ) : (
-              visibleEvents.map((event, index) => (
-                <Box key={`${event.time}-${index}`} sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
-                  <Box component="span" sx={{ color: 'text.disabled', flexShrink: 0 }}>
-                    {event.time}
-                  </Box>
-                  <Box component="span" sx={{ color: 'secondary.main', flexShrink: 0, minWidth: 64, fontWeight: 700 }}>
-                    [{event.source || '系统'}]
-                  </Box>
-                  <Box component="span" sx={{ wordBreak: 'break-word' }}>
-                    {event.message}
-                  </Box>
-                </Box>
-              ))
+            <Metric
+              label={proxy ? '已进入服务器' : '已进入房间'}
+              value={proxy ? (room.players ?? 0) : (room.room_members ?? 0)}
+              hint={proxy ? '大厅内等待的玩家见下方' : '详情见下方房间成员'}
+            />
+            <Metric
+              label="在线时间"
+              value={<LiveDuration since={room.connected_at} />}
+              hint={room.retry_at ? '等待重连' : undefined}
+            />
+            <Metric label="连接方式" value={transfer ? '转服' : '代理'} />
+            <Metric
+              label="服务器"
+              value={room.upstream_online ? '已连接' : phase === 'stopped' ? '—' : '未连接'}
+              hint={room.upstream_version || profile?.upstream || undefined}
+            />
+            {room.room_refresh_seconds > 0 && (
+              <Metric
+                label="定时刷新"
+                value={`每 ${Math.round(room.room_refresh_seconds / 60)} 分钟`}
+                hint={
+                  room.next_room_refresh_at
+                    ? `下次 ${new Date(room.next_room_refresh_at).toLocaleTimeString('zh-CN', { hour12: false })}`
+                    : undefined
+                }
+              />
             )}
           </Box>
+          {room.retry_at && (
+            <Alert severity="warning" sx={{ mt: 1.6 }}>
+              房间正在等待重连（{new Date(room.retry_at).toLocaleTimeString('zh-CN', { hour12: false })}）。
+            </Alert>
+          )}
+          {room.last_error && (
+            <Alert severity="error" sx={{ mt: 1.6 }}>
+              <Stack spacing={0.5}>
+                <Typography variant="body2">{room.last_error}</Typography>
+                {room.error_hint && (
+                  <Typography variant="caption" color="text.secondary" display="block">
+                    {room.error_stage ? `${errorStageLabel(room.error_stage)} · ` : ''}建议：{room.error_hint}
+                  </Typography>
+                )}
+              </Stack>
+            </Alert>
+          )}
         </CardContent>
       </Card>
+
+      <Tabs
+        id="dashboard-tabs"
+        value={tab}
+        onChange={(_, value) => setTab(value)}
+        variant="scrollable"
+        allowScrollButtonsMobile
+      >
+        <Tab label="概览" />
+        <Tab label="玩家与成员" />
+        <Tab label="资源包与诊断" />
+        <Tab label="日志" />
+      </Tabs>
+
+      {tab === 0 && (
+        <TabPanel owner="dashboard-tabs" index={0}>
+          <Card>
+            <CardContent sx={{ p: { xs: 2.2, sm: 3 } }}>
+              <Divider sx={{ my: 2 }} />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={!!account?.keep_online}
+                    disabled={keepOnlineBusy}
+                    onChange={async event => {
+                      const enabled = event.target.checked;
+                      setKeepOnlineBusy(true);
+                      try {
+                        await setAccountKeepOnline(accountIndex, enabled, account);
+                        notify(enabled ? '已开启账号在线保活' : '已关闭账号在线保活', 'success');
+                        await refreshServer();
+                      } catch (failure) {
+                        notify(failure.message || '切换在线保活失败', 'error');
+                      } finally {
+                        setKeepOnlineBusy(false);
+                      }
+                    }}
+                  />
+                }
+                label="保持账号在线（聊天/Presence）"
+              />
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ ml: 6 }}>
+                通过聊天连接让好友看到账号在线，并用于发送房间邀请卡片；房间运行中也可随时开关。
+              </Typography>
+              <Divider sx={{ my: 2 }} />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={!!room.auto_friend_members}
+                    disabled={autoFriendBusy || phase !== 'online'}
+                    onChange={async event => {
+                      const enabled = event.target.checked;
+                      if (enabled) {
+                        const ok = await confirm({
+                          title: '开启自动好友邀请',
+                          message:
+                            '自动向房间成员发送好友申请可能触发网易风控，存在封号风险。该开关只对当前运行房间生效，停止房间后自动关闭；每个成员最多发送一次。确认开启？',
+                          confirmLabel: '开启',
+                          severity: 'warning',
+                        });
+                        if (!ok) return;
+                      }
+                      setAutoFriendBusy(true);
+                      try {
+                        await setAutoFriendMembers(accountIndex, enabled, account);
+                        notify(enabled ? '已开启自动好友邀请（有封号风险）' : '已关闭自动好友邀请', 'success');
+                        await refreshServer();
+                      } catch (failure) {
+                        notify(failure.message || '切换自动好友邀请失败', 'error');
+                      } finally {
+                        setAutoFriendBusy(false);
+                      }
+                    }}
+                  />
+                }
+                label="自动向房间成员发送好友申请"
+              />
+              <Alert severity="warning" sx={{ mt: 1.2 }}>
+                有封号风险：自动发送好友申请可能触发网易风控。仅对当前运行房间生效，停止房间后自动归零；
+                好友判定使用云端好友列表，已是好友的成员会跳过。
+              </Alert>
+              <Divider sx={{ my: 2 }} />
+              <Stack spacing={1}>
+                <TextField
+                  select
+                  size="small"
+                  label="该账号使用的配置方案"
+                  value={account?.profile_id || profile?.id || ''}
+                  onChange={changeProfile}
+                  disabled={!!view?.running || assigning || profiles.length === 0}
+                  sx={{ maxWidth: 360 }}
+                >
+                  {profiles.map(item => (
+                    <MenuItem key={item.id} value={item.id}>
+                      {item.name}（{item.connection_mode === 'transfer' ? '转服' : '代理'} · {item.upstream}）
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <Typography variant="caption" color="text.secondary">
+                  {profile?.name || '—'}
+                  {transfer
+                    ? ` · 中转 ${profile?.limbo_upstream || '—'} → ${profile?.upstream || '—'}`
+                    : ` · 服务器 ${profile?.upstream || '—'}`}
+                </Typography>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Button size="small" startIcon={<Tune />} onClick={onOpenProfiles}>
+                    编辑配置方案
+                  </Button>
+                  <Button
+                    size="small"
+                    startIcon={<Edit />}
+                    disabled={phase !== 'stopped'}
+                    onClick={() => setNameOpen(true)}
+                  >
+                    {account?.name ? '修改游戏名' : '设置游戏名'}
+                  </Button>
+                  <Button
+                    size="small"
+                    startIcon={<Refresh />}
+                    disabled={!!view?.running || !!busy}
+                    onClick={() => act('profile', refreshProfile, '账号资料已刷新')}
+                  >
+                    {busy === 'profile' ? '刷新中…' : '刷新资料'}
+                  </Button>
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+        </TabPanel>
+      )}
+
+      {tab === 1 && (
+        <TabPanel owner="dashboard-tabs" index={1}>
+          <RoomPlayers variant="panel" roomIndex={accountIndex} phase={phase} proxy={proxy} autoRefresh={autoRefresh} />
+        </TabPanel>
+      )}
+
+      {tab === 2 && (
+        <TabPanel owner="dashboard-tabs" index={2}>
+          <Card>
+            <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+              <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
+                <Typography variant="subtitle1" fontWeight={800}>
+                  资源包
+                </Typography>
+                {transfer ? (
+                  <>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8, wordBreak: 'break-all' }}>
+                      {packs?.dir || profile?.limbo_packs_dir || '保存方案后自动创建目录'}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {packs ? `${packs.packs?.length || 0} 个资源包` : '尚未读取'}
+                    </Typography>
+                    {packsError && (
+                      <Alert severity="error" sx={{ mt: 1 }}>
+                        {packsError}
+                      </Alert>
+                    )}
+                    {packsNotice && (
+                      <Alert severity="success" sx={{ mt: 1 }}>
+                        {packsNotice}
+                      </Alert>
+                    )}
+                    <Stack direction="row" spacing={1} sx={{ mt: 1.2 }} alignItems="center">
+                      <Button
+                        size="small"
+                        variant="contained"
+                        startIcon={<CloudDownload />}
+                        onClick={pullPacks}
+                        disabled={packsBusy}
+                      >
+                        {packsBusy ? '处理中…' : '从服务器拉取'}
+                      </Button>
+                      <Tooltip title="刷新列表">
+                        <span>
+                          <IconButton size="small" onClick={loadPacks} disabled={packsBusy} aria-label="刷新资源包列表">
+                            <Refresh fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    </Stack>
+                  </>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
+                    代理模式不使用本地资源包；资源包由服务器直接下发。
+                  </Typography>
+                )}
+              </Box>
+
+              <Divider />
+
+              <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Typography variant="subtitle1" fontWeight={800}>
+                    好友申请
+                  </Typography>
+                  <Tooltip title="刷新好友申请">
+                    <span>
+                      <IconButton
+                        size="small"
+                        onClick={loadFriends}
+                        disabled={friendsLoading || phase === 'stopped'}
+                        aria-label="刷新好友申请"
+                      >
+                        {friendsLoading ? <CircularProgress size={16} /> : <Refresh fontSize="small" />}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </Stack>
+                {phase === 'stopped' || phase === 'starting' || phase === 'authenticating' || phase === 'creating' ? (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
+                    房间运行后可以在这里读取并手动同意好友申请。
+                  </Typography>
+                ) : (
+                  <>
+                    {friendsError && (
+                      <Alert severity="error" sx={{ mt: 1 }}>
+                        {friendsError}
+                      </Alert>
+                    )}
+                    {friendRequests.length === 0 && !friendsError && (
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.8 }}>
+                        {friendsLoading ? '读取中…' : '没有待处理的好友申请。'}
+                      </Typography>
+                    )}
+                    {friendRequests.length > 0 && (
+                      <Stack spacing={0.8} sx={{ mt: 1 }}>
+                        {friendRequests.map(request => (
+                          <Stack
+                            key={request.uid}
+                            direction="row"
+                            spacing={1}
+                            alignItems="center"
+                            justifyContent="space-between"
+                            sx={{ p: 0.9, borderRadius: 1.5, bgcolor: 'action.hover' }}
+                          >
+                            <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                              <PersonAdd fontSize="small" color="primary" />
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="body2" fontWeight={700} noWrap>
+                                  {request.name || '未知玩家'}
+                                </Typography>
+                                {request.apply_time && (
+                                  <Typography variant="caption" color="text.secondary" noWrap display="block">
+                                    申请时间 {String(request.apply_time)}
+                                  </Typography>
+                                )}
+                              </Box>
+                            </Stack>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              startIcon={<Check />}
+                              onClick={() => acceptFriend(request)}
+                              disabled={friendBusy === request.uid}
+                            >
+                              同意
+                            </Button>
+                          </Stack>
+                        ))}
+                      </Stack>
+                    )}
+                  </>
+                )}
+              </Box>
+
+              <Divider />
+
+              <Box sx={{ p: { xs: 2, sm: 2.4 } }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Typography variant="subtitle1" fontWeight={800}>
+                    诊断
+                  </Typography>
+                  <Tooltip title={diagnostics ? '重新检测' : '检测该方案'}>
+                    <span>
+                      <IconButton
+                        size="small"
+                        onClick={loadDiagnostics}
+                        disabled={diagnosticsBusy || !profile}
+                        aria-label="运行诊断"
+                      >
+                        {diagnosticsBusy ? <CircularProgress size={16} /> : <MonitorHeart fontSize="small" />}
+                      </IconButton>
+                    </span>
+                  </Tooltip>
+                </Stack>
+                {diagnosticsError && (
+                  <Alert severity="error" sx={{ mt: 1 }}>
+                    {diagnosticsError}
+                  </Alert>
+                )}
+                {summary && (
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+                    通过 {summary.ok || 0} · 注意 {summary.warn || 0} · 失败 {summary.fail || 0} · 跳过{' '}
+                    {summary.skip || 0}
+                  </Typography>
+                )}
+                {checks.length > 0 && (
+                  <Stack spacing={0.8} sx={{ mt: 1.2, maxHeight: 220, overflowY: 'auto' }}>
+                    {checks.map(check => {
+                      const meta = statusMeta(check.status);
+                      return (
+                        <Box key={check.id} sx={{ py: 0.7, borderBottom: 1, borderColor: 'divider' }}>
+                          <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
+                            <StatusDot color={meta.color} />
+                            <Typography variant="body2" fontWeight={650}>
+                              {check.label}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {meta.label}
+                            </Typography>
+                          </Stack>
+                          {check.detail && (
+                            <Typography
+                              variant="caption"
+                              color="text.secondary"
+                              display="block"
+                              sx={{ wordBreak: 'break-all' }}
+                            >
+                              {check.detail}
+                            </Typography>
+                          )}
+                        </Box>
+                      );
+                    })}
+                  </Stack>
+                )}
+                {!diagnostics && !diagnosticsBusy && !diagnosticsError && (
+                  <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+                    检测配置、服务器、中转房间和资源包，不会登录网易账号。
+                  </Typography>
+                )}
+              </Box>
+            </CardContent>
+          </Card>
+        </TabPanel>
+      )}
+
+      {tab === 3 && (
+        <TabPanel owner="dashboard-tabs" index={3}>
+          <LogsPanel roomFilter={accountIndex + 1} embedded />
+        </TabPanel>
+      )}
 
       <NameAccountDialog
         open={nameOpen}

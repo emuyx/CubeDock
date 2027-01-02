@@ -58,7 +58,7 @@ import PhaseDot from './StatusDot.jsx';
 import AccountLogin from './AccountLogin.jsx';
 import BulkImportDialog from './BulkImportDialog.jsx';
 import NameAccountDialog from './NameAccountDialog.jsx';
-import PlayersDialog from './PlayersDialog.jsx';
+import RoomPlayers from './RoomPlayers.jsx';
 
 const FILTER_OPTIONS = [
   ['all', '全部'],
@@ -832,7 +832,7 @@ function AccountsPanel({ onOpenDashboard, active = false }) {
         }}
       />
 
-      <PlayersDialog open={playersRoom !== null} roomIndex={playersRoom} onClose={() => setPlayersRoom(null)} />
+      <RoomPlayers open={playersRoom !== null} roomIndex={playersRoom} onClose={() => setPlayersRoom(null)} />
 
       <Dialog
         open={reloginIndex !== null}
