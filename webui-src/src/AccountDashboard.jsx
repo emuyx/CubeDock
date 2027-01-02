@@ -416,9 +416,7 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
             py: 2,
             color: appMode ? 'text.primary' : '#fff',
             bgcolor: appMode ? 'action.hover' : undefined,
-            backgroundImage: appMode
-              ? 'none'
-              : `linear-gradient(120deg, rgba(20,22,37,.35), rgba(20,22,37,.82)), url(${roomCover})`,
+            backgroundImage: appMode ? 'none' : `var(--cd-cover-overlay), url(${roomCover})`,
             backgroundSize: appMode ? undefined : 'cover',
             backgroundPosition: appMode ? undefined : 'center 35%',
           }}
@@ -432,7 +430,7 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
                 </Typography>
                 <Typography
                   variant="caption"
-                  sx={{ color: appMode ? 'text.secondary' : 'rgba(255,255,255,.74)' }}
+                  sx={{ color: appMode ? 'text.secondary' : 'var(--cd-cover-text)' }}
                   noWrap
                 >
                   {account?.level ? `Lv.${account.level} · ` : ''}
@@ -447,10 +445,10 @@ function AccountDashboard({ accountIndex, autoRefresh = true, onAutoRefreshChang
                 px: 1,
                 py: 0.35,
                 borderRadius: 999,
-                bgcolor: appMode ? 'background.paper' : 'rgba(8,8,24,.38)',
+                bgcolor: appMode ? 'background.paper' : 'var(--cd-cover-chip-bg)',
                 backdropFilter: appMode ? 'none' : 'blur(6px)',
                 '& .cd-type': {
-                  color: appMode ? 'text.secondary' : 'rgba(255,255,255,.82)',
+                  color: appMode ? 'text.secondary' : 'var(--cd-cover-chip-text)',
                 },
               }}
             />

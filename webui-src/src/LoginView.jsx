@@ -215,7 +215,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
           width: '100%',
           maxWidth: 470,
           borderRadius: appMode ? 2 : undefined,
-          boxShadow: appMode ? 'none' : '0 24px 70px rgba(120, 80, 140, .18)',
+          boxShadow: appMode ? 'none' : 'var(--cd-shadow-panel)',
           my: appMode ? 'auto' : 0,
         }}
       >
@@ -232,7 +232,7 @@ export default function LoginView({ mode, toggleMode, background, toggleBackgrou
                   height: appMode ? 36 : 46,
                   borderRadius: 3,
                   flexShrink: 0,
-                  boxShadow: appMode ? 'none' : '0 10px 30px rgba(198,180,255,.35)',
+                  boxShadow: appMode ? 'none' : 'var(--cd-shadow-brand)',
                 }}
               />
               <Box>

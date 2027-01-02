@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Box, Button, ThemeProvider, createAppTheme } from './ui/index.js';
-import { AppearanceContext } from './appearance.js';
+import { AppearanceContext, GLASS_MODES, resolveGlassPreference } from './appearance.js';
 import { copyText, getStored, setStored } from './util.js';
 import LoginView from './LoginView.jsx';
 import ConsoleView from './ConsoleView.jsx';
@@ -15,7 +15,6 @@ const ConfirmContext = createContext(async () => false);
 export const useConfirm = () => useContext(ConfirmContext);
 
 const THEME_MODES = ['dark', 'light', 'system'];
-const GLASS_MODES = ['frosted', 'liquid', 'off'];
 const SYSTEM_LIGHT_QUERY = '(prefers-color-scheme: light)';
 const MAX_TOASTS = 4;
 const TOAST_AUTO_HIDE_MS = 4500;
@@ -97,9 +96,10 @@ export default function App() {
     return 'system';
   });
   const [glass, setGlass] = useState(() => {
-    const stored = getStored('cubedock-glass', 'frosted');
-    return GLASS_MODES.includes(stored) ? stored : 'frosted';
+    const stored = getStored('cubedock-glass', 'auto');
+    return GLASS_MODES.includes(stored) ? stored : 'auto';
   });
+  const resolvedGlass = useMemo(() => resolveGlassPreference(glass), [glass]);
   const [animations, setAnimations] = useState(() => getStored('cubedock-animations', '1') !== '0');
   const [background, setBackground] = useState(() => getStored('cubedock-background', '1') !== '0');
   const [toasts, setToasts] = useState([]);
@@ -203,6 +203,7 @@ export default function App() {
     systemMode,
     animations,
     glass,
+    resolvedGlass,
     background,
     setThemePref,
     setAnimations,
@@ -214,7 +215,13 @@ export default function App() {
 
   return (
     <AppearanceContext.Provider value={appearance}>
-      <ThemeProvider mode={mode} background={background} appMode={appMode} glass={glass} animations={animations}>
+      <ThemeProvider
+        mode={mode}
+        background={background}
+        appMode={appMode}
+        glass={resolvedGlass}
+        animations={animations}
+      >
         <ToastContext.Provider value={notify}>
           <ConfirmContext.Provider value={confirm}>
             <ErrorBoundary>
@@ -226,12 +233,7 @@ export default function App() {
                   toggleBackground={toggleBackground}
                 />
               ) : (
-                <ConsoleView
-                  mode={mode}
-                  toggleMode={toggleMode}
-                  background={background}
-                  toggleBackground={toggleBackground}
-                />
+                <ConsoleView />
               )}
             </ErrorBoundary>
             {toasts.length > 0 && (

@@ -37,6 +37,28 @@
   --cd-inset-bottom: env(safe-area-inset-bottom, 0px);
   --cd-inset-left: env(safe-area-inset-left, 0px);
   --cd-inset-right: env(safe-area-inset-right, 0px);
+
+  /* Dark terminal/log surface (always dark, independent of the UI theme). */
+  --cd-terminal-bg: #141627;
+  --cd-terminal-text: #f4f1fb;
+  --cd-terminal-muted: #9db5a8;
+  --cd-terminal-time: #7b8f84;
+  --cd-terminal-error: #ff9aae;
+  --cd-terminal-warning: #ffd79a;
+  --cd-terminal-debug: #b8b3c9;
+  --cd-terminal-echo: #ffc2d6;
+  --cd-terminal-source-console: #8fe3d2;
+  --cd-terminal-source-account: #a8c8ff;
+  --cd-terminal-source-default: #f6d7a7;
+
+  /* Cover overlay for the room header card image. */
+  --cd-cover-overlay: linear-gradient(120deg, rgba(20, 22, 37, 0.35), rgba(20, 22, 37, 0.82));
+  --cd-cover-text: rgba(255, 255, 255, 0.74);
+  --cd-cover-chip-bg: rgba(8, 8, 24, 0.38);
+  --cd-cover-chip-text: rgba(255, 255, 255, 0.82);
+
+  --cd-shadow-brand: 0 8px 24px rgba(198, 180, 255, 0.35);
+  --cd-shadow-panel: 0 24px 70px rgba(120, 80, 140, 0.18);
 }
 
 html[data-theme='light'] {

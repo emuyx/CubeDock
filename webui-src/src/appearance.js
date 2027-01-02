@@ -1,11 +1,32 @@
 import { createContext, useContext } from 'react';
 
+export const GLASS_MODES = ['auto', 'frosted', 'liquid', 'off'];
+
+// resolveGlassPreference maps the stored preference to the effective glass
+// style. 'auto' uses device heuristics (memory / CPU cores) and the system
+// reduced-transparency preference: low-end devices get opaque surfaces
+// instead of backdrop blur. Manual choices are always kept as-is.
+export function resolveGlassPreference(preference, env = {}) {
+  if (preference !== 'auto') {
+    return preference === 'liquid' || preference === 'off' ? preference : 'frosted';
+  }
+  const win = env.window !== undefined ? env.window : typeof window !== 'undefined' ? window : undefined;
+  const nav = env.navigator !== undefined ? env.navigator : typeof navigator !== 'undefined' ? navigator : undefined;
+  const reduced = Boolean(win?.matchMedia?.('(prefers-reduced-transparency: reduce)')?.matches);
+  if (reduced) return 'off';
+  const memory = Number(nav?.deviceMemory) || 0;
+  const cores = Number(nav?.hardwareConcurrency) || 0;
+  if ((memory > 0 && memory <= 2) || (cores > 0 && cores <= 2)) return 'off';
+  return 'frosted';
+}
+
 const DEFAULT_APPEARANCE = {
   themePref: 'dark',
   mode: 'dark',
   systemMode: 'dark',
   animations: true,
-  glass: 'frosted',
+  glass: 'auto',
+  resolvedGlass: 'frosted',
   background: true,
   setThemePref: () => {},
   setAnimations: () => {},

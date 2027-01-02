@@ -20,21 +20,7 @@ import {
 import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { useTheme } from './ui/index.js';
-import {
-  AccountCircle,
-  ArrowBack,
-  DarkMode,
-  HideImage,
-  Key,
-  LightMode,
-  Logout,
-  MenuIcon,
-  MoreVert,
-  Refresh,
-  Tune,
-  Wallpaper,
-  WarningAmber,
-} from './ui/index.js';
+import { AccountCircle, ArrowBack, Key, Logout, MenuIcon, MoreVert, Refresh, Tune, WarningAmber } from './ui/index.js';
 import { logout } from './api.js';
 import { useAutoRefresh, useServerConnection, useServerStatus, jsonEqual, refreshServer } from './serverStore.js';
 import { getStored, setStored } from './util.js';
@@ -129,7 +115,7 @@ function Brand() {
           height: 36,
           borderRadius: 2.5,
           flexShrink: 0,
-          boxShadow: '0 8px 24px rgba(198,180,255,.35)',
+          boxShadow: 'var(--cd-shadow-brand)',
         }}
       />
       <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
@@ -144,7 +130,7 @@ function Brand() {
   );
 }
 
-export default function ConsoleView({ mode, toggleMode, background, toggleBackground }) {
+export default function ConsoleView() {
   const notify = useToast();
   const ready = useServerStatus(value => value !== null);
   const shell = useServerStatus(selectShell, jsonEqual);
@@ -891,14 +877,6 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                 >
                   外观设置
                 </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setAppMenuAnchor(null);
-                    toggleMode();
-                  }}
-                >
-                  {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
-                </MenuItem>
               </Menu>
             </>
           ) : (
@@ -931,66 +909,17 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                   <Refresh />
                 </IconButton>
               </Tooltip>
-              {wideApp && (
-                <>
-                  {' '}
-                  <Tooltip title="外观设置">
-                    <IconButton aria-label="外观设置" onClick={() => setAppearanceOpen(true)}>
-                      <Tune />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title={background ? '隐藏星空背景' : '显示星空背景'}>
-                    <IconButton
-                      onClick={toggleBackground}
-                      color={background ? 'primary' : 'default'}
-                      aria-label={background ? '隐藏星空背景' : '显示星空背景'}
-                    >
-                      {background ? <Wallpaper /> : <HideImage />}
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-                    <IconButton onClick={toggleMode} aria-label={mode === 'dark' ? '切换浅色主题' : '切换深色主题'}>
-                      {mode === 'dark' ? <LightMode /> : <DarkMode />}
-                    </IconButton>
-                  </Tooltip>
-                </>
-              )}{' '}
+              <Tooltip title="外观设置">
+                <IconButton aria-label="外观设置" onClick={() => setAppearanceOpen(true)}>
+                  <Tune />
+                </IconButton>
+              </Tooltip>
               <Tooltip title="管理员">
                 <IconButton aria-label="管理员菜单" onClick={event => setMenuAnchor(event.currentTarget)}>
                   <AccountCircle />
                 </IconButton>
               </Tooltip>
               <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-                {!wideApp && (
-                  <MenuItem
-                    onClick={() => {
-                      setMenuAnchor(null);
-                      setAppearanceOpen(true);
-                    }}
-                  >
-                    外观设置
-                  </MenuItem>
-                )}
-                {!wideApp && (
-                  <MenuItem
-                    onClick={() => {
-                      setMenuAnchor(null);
-                      toggleBackground();
-                    }}
-                  >
-                    {background ? '隐藏星空背景' : '显示星空背景'}
-                  </MenuItem>
-                )}
-                {!wideApp && (
-                  <MenuItem
-                    onClick={() => {
-                      setMenuAnchor(null);
-                      toggleMode();
-                    }}
-                  >
-                    {mode === 'dark' ? '切换浅色主题' : '切换深色主题'}
-                  </MenuItem>
-                )}
                 <MenuItem
                   onClick={() => {
                     setMenuAnchor(null);

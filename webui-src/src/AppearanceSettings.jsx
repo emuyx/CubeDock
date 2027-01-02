@@ -56,16 +56,19 @@ export function AppearanceSettings() {
           onChange={(_, next) => next && setGlass(next)}
           aria-label="玻璃效果"
         >
+          <ToggleButton value="auto">自动</ToggleButton>
           <ToggleButton value="frosted">毛玻璃</ToggleButton>
           <ToggleButton value="liquid">液体玻璃</ToggleButton>
           <ToggleButton value="off">关闭</ToggleButton>
         </ToggleButtonGroup>
         <Typography variant="caption" color="text.secondary">
-          {glass === 'frosted'
-            ? '毛玻璃（默认）：磨砂模糊与柔和描边，性能均衡。'
-            : glass === 'liquid'
-              ? '液体玻璃：更通透的高光、随指针移动的反光与胶囊式圆角控件。'
-              : '关闭：使用不透明纯色表面，不进行背景模糊。'}
+          {glass === 'auto'
+            ? '自动（默认）：根据设备内存、CPU 核心数与系统「减少透明」偏好选择；低端设备自动改用不透明表面。'
+            : glass === 'frosted'
+              ? '毛玻璃：磨砂模糊与柔和描边，性能均衡。'
+              : glass === 'liquid'
+                ? '液体玻璃：更通透的高光、随指针移动的反光与胶囊式圆角控件。'
+                : '关闭：使用不透明纯色表面，不进行背景模糊。'}
         </Typography>
       </Stack>
 

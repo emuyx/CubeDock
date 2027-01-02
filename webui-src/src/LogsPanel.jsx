@@ -14,7 +14,6 @@ import Typography from './Typography.jsx';
 import Stack from './Stack.jsx';
 import { isAppMode } from './appMode.js';
 import { Download, Search, Send } from './ui/index.js';
-import { useTheme } from './ui/index.js';
 import { downloadText, eventLevel, timestamp } from './util.js';
 import { api, runConsole } from './api.js';
 import { useToast } from './App.jsx';
@@ -43,7 +42,6 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
   );
   const debugEnabled = useServerStatus(status => !!status?.config?.debug);
   const appMode = isAppMode();
-  const theme = useTheme();
   const notify = useToast();
   const [query, setQuery] = useState('');
   const [showDebug, setShowDebug] = useState(debugEnabled);
@@ -201,20 +199,20 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
   };
 
   const color = level => {
-    if (level === 'error') return '#ff9aae';
-    if (level === 'debug') return '#b8b3c9';
-    if (level === 'warning') return '#ffd79a';
-    return '#f4f1fb';
+    if (level === 'error') return 'var(--cd-terminal-error)';
+    if (level === 'debug') return 'var(--cd-terminal-debug)';
+    if (level === 'warning') return 'var(--cd-terminal-warning)';
+    return 'var(--cd-terminal-text)';
   };
 
   const sourceColor = source => {
-    if (source === '控制台') return '#8fe3d2';
-    if (source?.startsWith('房间')) return '#ffd79a';
-    if (source === '网易登录') return '#8fe3d2';
-    if (source === '账号') return '#a8c8ff';
-    if (source === '游戏') return '#ffd79a';
-    if (source === '管理员') return '#ff9aae';
-    return '#f6d7a7';
+    if (source === '控制台') return 'var(--cd-terminal-source-console)';
+    if (source?.startsWith('房间')) return 'var(--cd-terminal-warning)';
+    if (source === '网易登录') return 'var(--cd-terminal-source-console)';
+    if (source === '账号') return 'var(--cd-terminal-source-account)';
+    if (source === '游戏') return 'var(--cd-terminal-warning)';
+    if (source === '管理员') return 'var(--cd-terminal-error)';
+    return 'var(--cd-terminal-source-default)';
   };
 
   return (
@@ -291,8 +289,8 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
 
       <Box
         sx={{
-          bgcolor: theme.palette.mode === 'dark' ? '#141627' : '#1b1a2c',
-          color: '#f4f1fb',
+          bgcolor: 'var(--cd-terminal-bg)',
+          color: 'var(--cd-terminal-text)',
           borderRadius: appMode ? 0 : 3,
           border: appMode ? 0 : '1px solid',
           borderColor: 'divider',
@@ -315,7 +313,7 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
           }}
         >
           {filtered.length === 0 ? (
-            <Box sx={{ py: 8, textAlign: 'center', color: '#9db5a8' }}>暂无匹配日志</Box>
+            <Box sx={{ py: 8, textAlign: 'center', color: 'var(--cd-terminal-muted)' }}>暂无匹配日志</Box>
           ) : (
             filtered.map((event, index) => {
               const level = eventLevel(event);
@@ -326,7 +324,7 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
                   key={event.key || `${event.time}-${index}`}
                   sx={{ display: 'flex', gap: 1.1, alignItems: 'flex-start' }}
                 >
-                  <Box component="span" sx={{ color: '#7b8f84', flex: '0 0 auto' }}>
+                  <Box component="span" sx={{ color: 'var(--cd-terminal-time)', flex: '0 0 auto' }}>
                     {event.time}
                   </Box>
                   <Box
@@ -340,7 +338,7 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
                   >
                     [{source}]
                   </Box>
-                  <Box component="span" sx={{ color: echo ? '#ffc2d6' : color(level) }}>
+                  <Box component="span" sx={{ color: echo ? 'var(--cd-terminal-echo)' : color(level) }}>
                     {event.message}
                   </Box>
                 </Box>
@@ -360,7 +358,7 @@ function LogsPanel({ roomFilter = null, embedded = false }) {
               borderColor: 'divider',
             }}
           >
-            <Box component="span" sx={{ color: '#ffc2d6', fontFamily: 'monospace', fontWeight: 800 }}>
+            <Box component="span" sx={{ color: 'var(--cd-terminal-echo)', fontFamily: 'monospace', fontWeight: 800 }}>
               ❯
             </Box>
             <TextField
