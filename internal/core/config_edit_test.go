@@ -77,3 +77,55 @@ func TestConfigureOnlyLocksRunningProfile(t *testing.T) {
 	manager.Stop()
 	waitForStop(t, manager)
 }
+
+// Saving a config only drops the pack precheck cache for profiles whose
+// definition changed; unrelated profiles keep their probe comparison cache.
+func TestConfigureKeepsPackCacheForUnchangedProfiles(t *testing.T) {
+	manager := newTestManager(t)
+	cfg := config.Defaults()
+	alt := config.DefaultProfile()
+	alt.ID = "alt"
+	alt.Name = "备用方案"
+	alt.LimboUpstream = "127.0.0.1:19134"
+	cfg.Profiles = append(cfg.Profiles, alt)
+	if err := manager.Configure(cfg); err != nil {
+		t.Fatal(err)
+	}
+	checked := time.Now()
+	manager.mu.Lock()
+	manager.preparedPacks["default"] = true
+	manager.packCheckedAt["default"] = checked
+	manager.preparedPacks["alt"] = true
+	manager.packCheckedAt["alt"] = checked
+	manager.mu.Unlock()
+
+	next := manager.Config()
+	next.Profiles[1].RoomName = "改过的备用房间"
+	if err := manager.Configure(next); err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	defaultKept := manager.preparedPacks["default"] && manager.packCheckedAt["default"].Equal(checked)
+	altCleared := !manager.preparedPacks["alt"] && manager.packCheckedAt["alt"].IsZero()
+	manager.mu.Unlock()
+	if !defaultKept {
+		t.Fatal("unchanged profile lost its pack cache")
+	}
+	if !altCleared {
+		t.Fatal("changed profile kept its stale pack cache")
+	}
+
+	// A save that leaves every profile untouched keeps all caches.
+	manager.mu.Lock()
+	manager.preparedPacks["default"] = true
+	manager.packCheckedAt["default"] = checked
+	manager.mu.Unlock()
+	if err := manager.Configure(manager.Config()); err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if !manager.preparedPacks["default"] || !manager.packCheckedAt["default"].Equal(checked) {
+		t.Fatal("no-op save dropped the default profile cache")
+	}
+}

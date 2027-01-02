@@ -56,6 +56,7 @@ import SidebarNav from './SidebarNav.jsx';
 import MobileAppShell from './MobileAppShell.jsx';
 import MorePanel from './MorePanel.jsx';
 import { isAppMode } from './appMode.js';
+import { PAGE_LABELS } from './pages.js';
 import { ConfigFormProvider } from './configForm.jsx';
 import { useAppearance } from './appearance.js';
 import AppearanceDialog from './AppearanceSettings.jsx';
@@ -101,18 +102,6 @@ function accountIndexFromPlaneKey(key) {
   return Number.isInteger(parsed) ? parsed : null;
 }
 
-const APP_TITLES = {
-  home: '主页',
-  accounts: '账号',
-  profiles: '配置方案',
-  components: '组件中心',
-  console: '日志',
-  diagnostics: '诊断',
-  settings: '全局设置',
-  faq: '常见问题',
-  more: '更多',
-};
-
 function Brand() {
   const theme = useTheme();
   return (
@@ -152,7 +141,12 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [setupActive, setSetupActive] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  // Auto refresh is a global (all pages) preference persisted in localStorage.
+  const [autoRefresh, setAutoRefreshState] = useState(() => getStored('cubedock-auto-refresh', '1') !== '0');
+  const setAutoRefresh = useCallback(value => {
+    setAutoRefreshState(!!value);
+    setStored('cubedock-auto-refresh', value ? '1' : '0');
+  }, []);
   const [appMenuAnchor, setAppMenuAnchor] = useState(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [slide, setSlide] = useState(null);
@@ -540,28 +534,38 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
       setError('');
     } catch (failure) {
       if (request !== loadSequence.current) return;
-      if (failure.message !== '登录已过期，请重新登录') setError(failure.message || '读取状态失败');
+      if (failure.code !== 'unauthorized') setError(failure.message || '读取状态失败');
     }
   }, []);
 
   useEffect(() => {
-    if (!autoRefresh) return undefined;
     let active = true;
     let timer;
-    const tick = async () => {
+    const isHidden = () => typeof document !== 'undefined' && document.hidden;
+    function schedule() {
+      clearTimeout(timer);
+      if (active && autoRefresh && !isHidden()) timer = setTimeout(tick, 2000);
+    }
+    async function tick() {
+      if (!active || isHidden()) return;
       await load();
-      if (active) timer = setTimeout(tick, 2000);
+      schedule();
+    }
+    // The first load always runs (even when auto refresh is persisted off).
+    // While auto refresh is on, poll every 2 seconds, pause while the
+    // tab/WebView is hidden and fetch once as soon as it becomes visible.
+    const onVisibility = () => {
+      if (isHidden()) clearTimeout(timer);
+      else if (autoRefresh) tick();
     };
+    document.addEventListener('visibilitychange', onVisibility);
     tick();
     return () => {
       active = false;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [load, autoRefresh]);
-
-  useEffect(() => {
-    if (accountIndex === null) setAutoRefresh(true);
-  }, [accountIndex]);
 
   useEffect(() => {
     if (!status) return;
@@ -695,7 +699,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
     ? '初始设置'
     : accountIndex !== null
       ? account?.name || account?.label || `房间 ${accountIndex + 1}`
-      : APP_TITLES[page] || 'CubeDock';
+      : PAGE_LABELS[page] || 'CubeDock';
 
   return (
     <Box
@@ -952,6 +956,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                         onChanged={refresh}
                         onOpenSetup={openSetup}
                         onOpenAccount={openAccount}
+                        onOpenLogs={() => goPage('console')}
                       />
                     ) : (
                       <Overview
@@ -959,6 +964,7 @@ export default function ConsoleView({ mode, toggleMode, background, toggleBackgr
                         onChanged={refresh}
                         onOpenSetup={openSetup}
                         onOpenAccount={openAccount}
+                        onOpenLogs={() => goPage('console')}
                       />
                     ),
                   )}

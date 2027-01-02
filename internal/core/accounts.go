@@ -2,10 +2,67 @@ package core
 
 import (
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/emuyx/cubedock/internal/config"
+	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/platform"
 )
+
+// Session states exposed on AccountStatus.SessionState. They let the console
+// show the credential health without re-implementing the expiry rule.
+const (
+	SessionStateOK        = "ok"
+	SessionStateExpired   = "expired"
+	SessionStateUnchecked = "unchecked"
+)
+
+// SessionExpired reports whether the account's stored session is known to be
+// invalid: a live health check failed, or the recorded expiry passed without a
+// later successful check. It is the single server-side copy of the rule.
+func SessionExpired(account AccountStatus, now time.Time) bool {
+	if account.SessionError != "" {
+		return true
+	}
+	if account.ExpiresAt == "" {
+		return false
+	}
+	expiry, err := time.Parse(time.RFC3339, account.ExpiresAt)
+	if err != nil || !now.After(expiry) {
+		return false
+	}
+	if account.SessionCheckedAt != "" {
+		if checked, checkErr := time.Parse(time.RFC3339, account.SessionCheckedAt); checkErr == nil && !checked.Before(expiry) {
+			return false
+		}
+	}
+	return true
+}
+
+// accountSessionState maps the expiry rule to a structured value: "expired",
+// "ok" (recorded expiry still in the future or a successful live check) or
+// "unchecked" (no expiry and no successful check on record).
+func accountSessionState(account AccountStatus, now time.Time) string {
+	if SessionExpired(account, now) {
+		return SessionStateExpired
+	}
+	if account.SessionCheckedAt != "" {
+		return SessionStateOK
+	}
+	if account.ExpiresAt != "" {
+		if expiry, err := time.Parse(time.RFC3339, account.ExpiresAt); err == nil && now.Before(expiry) {
+			return SessionStateOK
+		}
+	}
+	return SessionStateUnchecked
+}
+
+// accountNeedsName reports whether the account has no game name yet because the
+// profile lookup returned the "missing game name" sentinel.
+func accountNeedsName(record accountRecord) bool {
+	return strings.TrimSpace(record.Name) == "" && strings.Contains(record.ProfileError, netease.ErrProfileNameMissing.Error())
+}
 
 // AccountStatus is the non-secret account metadata exposed to the console.
 // The session token itself lives in the protected room-token file.
@@ -32,6 +89,11 @@ type AccountStatus struct {
 	ProfileName    string `json:"profile_name,omitempty"`
 	ConnectionMode string `json:"connection_mode,omitempty"`
 	KeepOnline     bool   `json:"keep_online"`
+	// NeedName is true while the account exists but has not chosen its game
+	// name yet; the console offers the naming flow without parsing messages.
+	NeedName bool `json:"need_name,omitempty"`
+	// SessionState is "ok", "expired" or "unchecked" (see SessionExpired).
+	SessionState string `json:"session_state,omitempty"`
 }
 
 type accountRecord struct {
@@ -71,6 +133,7 @@ type AccountMeta struct {
 func (m *Manager) accountStatusesLocked() []AccountStatus {
 	cfg := m.config.Config()
 	keepOnlineDefault := cfg.KeepOnlineEnabled()
+	now := time.Now()
 	out := make([]AccountStatus, len(m.accounts))
 	for index, record := range m.accounts {
 		status := AccountStatus{
@@ -83,7 +146,9 @@ func (m *Manager) accountStatusesLocked() []AccountStatus {
 			SessionCheckedAt: record.SessionCheckedAt, SessionError: record.SessionError,
 			ProfileID:  record.ProfileID,
 			KeepOnline: m.accountKeepOnlineWithDefaultLocked(index, keepOnlineDefault),
+			NeedName:   accountNeedsName(record),
 		}
+		status.SessionState = accountSessionState(status, now)
 		if status.ProfileID == "" {
 			status.ProfileID = cfg.DefaultProfileID()
 		}

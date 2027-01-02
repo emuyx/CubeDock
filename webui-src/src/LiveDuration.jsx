@@ -8,8 +8,15 @@ export default function LiveDuration({ since, fallback = '—' }) {
 
   useEffect(() => {
     if (!since) return undefined;
-    const timer = setInterval(() => setTick(value => value + 1), 1000);
-    return () => clearInterval(timer);
+    const tick = () => {
+      if (!document.hidden) setTick(value => value + 1);
+    };
+    const timer = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
   }, [since]);
 
   return <>{since ? formatDuration(since) : fallback}</>;

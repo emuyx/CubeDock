@@ -72,8 +72,14 @@ export function formatDuration(iso) {
   return `${seconds} 秒`;
 }
 
-export function eventLevel(message) {
-  if (message.startsWith('[DEBUG]')) return 'debug';
+// eventLevel resolves the visual level of a console event. The server's
+// structured event.level ("debug" | "info" | "warn" | "error") wins; the legacy
+// message-keyword heuristic stays as a fallback for older events and the demo.
+export function eventLevel(event) {
+  const message = (typeof event === 'string' ? event : event?.message) || '';
+  if (message.startsWith('[DEBUG]') || event?.level === 'debug') return 'debug';
+  if (event?.level === 'error') return 'error';
+  if (event?.level === 'warn' || event?.level === 'warning') return 'warning';
   if (/失败|错误|断开|离线|超时|异常/.test(message)) return 'warning';
   return 'info';
 }

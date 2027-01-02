@@ -6,7 +6,7 @@ import Stack from './Stack.jsx';
 import { ChevronRight, ContentCopy, PlayArrow, QrCode2, Stop } from './ui/index.js';
 import { api } from './api.js';
 import { copyText, errorStageLabel } from './util.js';
-import { useToast } from './App.jsx';
+import { useConfirm, useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import LiveDuration from './LiveDuration.jsx';
 import ShareRoomDialog from './ShareRoomDialog.jsx';
@@ -30,18 +30,34 @@ function Metric({ label, value, hint }) {
   );
 }
 
-export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount }) {
+export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount, onOpenLogs }) {
   const notify = useToast();
+  const confirm = useConfirm();
   const [busyAction, setBusyAction] = useState('');
+  const [actionError, setActionError] = useState('');
   const [share, setShare] = useState(null);
-  const { accounts, activeRooms, stopped, online, allStarted, allOnline } = roomView(status);
+  const { accounts, activeRooms, stopped, online, offline, allStarted, allOnline } = roomView(status);
   const call = async path => {
+    if (path === 'stop') {
+      const players = activeRooms.reduce((sum, row) => sum + (row.room.players || 0), 0);
+      const ok = await confirm({
+        title: '停止全部房间',
+        message: `将停止 ${activeRooms.length} 个运行中的房间${players > 0 ? `并断开 ${players} 名在线玩家` : ''}，确定继续？`,
+        confirmLabel: '停止全部房间',
+        severity: 'warning',
+      });
+      if (!ok) return;
+    }
     setBusyAction(path);
+    setActionError('');
     try {
       await api(path, {});
       await onChanged?.();
     } catch (failure) {
-      notify(failure.message || '操作失败', 'error');
+      const message = failure.message || '操作失败';
+      const detail = path === 'start' ? `${message}（已回滚本次启动的房间，详情见控制台日志）` : message;
+      setActionError(detail);
+      notify(detail, 'error');
     } finally {
       setBusyAction('');
     }
@@ -68,6 +84,22 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
               </Typography>
             )}
           </Stack>
+        </Alert>
+      )}
+
+      {actionError && (
+        <Alert
+          severity="error"
+          onClose={() => setActionError('')}
+          action={
+            onOpenLogs ? (
+              <Button color="inherit" size="small" onClick={onOpenLogs}>
+                查看日志
+              </Button>
+            ) : null
+          }
+        >
+          {actionError}
         </Alert>
       )}
 
@@ -114,6 +146,11 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                   ? '暂无可分享的房间号，请查看下方房间状态。'
                   : '启动房间后，可在下方复制房间号。'}
             </Typography>
+            {offline > 0 && (
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.6 }}>
+                {offline} 个房间检测到后端服务器离线，正在等待恢复，暂不可加入。
+              </Typography>
+            )}
           </Box>
 
           <Stack
@@ -173,7 +210,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
             </Typography>
           </Stack>
           <Box>
-            {activeRooms.map(({ room, index, roomId, profile, profileName }) => (
+            {activeRooms.map(({ room, index, roomId, profileName, roomName, roomPassword }) => (
               <Box key={index} sx={{ py: 1.4, borderTop: 1, borderColor: 'divider' }}>
                 <Stack
                   direction={{ xs: 'column', sm: 'row' }}
@@ -236,7 +273,8 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
                             setShare({
                               roomId,
                               ownerUid: accounts[index]?.uid,
-                              roomName: profile?.room_name,
+                              roomName,
+                              password: roomPassword,
                             })
                           }
                         >
@@ -305,6 +343,7 @@ export default function Overview({ status, onChanged, onOpenSetup, onOpenAccount
         roomId={share?.roomId}
         ownerUid={share?.ownerUid}
         roomName={share?.roomName}
+        password={share?.password}
       />
     </Stack>
   );

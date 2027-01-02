@@ -87,7 +87,7 @@ func (h *consoleHandler) saveSession(token, platform, authMethod, expiresAt, ema
 // game name is not a fatal error: it is returned with a profileErr so the
 // session can be saved and the naming flow offered.
 func (h *consoleHandler) lookupSessionProfile(ctx context.Context, method netease.AuthMethod, token, email string) (auth.Profile, string, string) {
-	profile, err := auth.LookupProfileFor(ctx, method, token)
+	profile, err := lookupProfileFor(ctx, method, token)
 	if err == nil {
 		return profile, "", ""
 	}
@@ -98,7 +98,7 @@ func (h *consoleHandler) lookupSessionProfile(ctx context.Context, method neteas
 	if email != "" {
 		message = redact.Sanitize(message, email)
 	}
-	h.state.Record("账号", netease.AuthMethodLabel(method)+"会话验证失败："+message)
+	h.state.RecordLevel("账号", core.EventLevelWarn, netease.AuthMethodLabel(method)+"会话验证失败："+message)
 	return profile, "", message
 }
 
@@ -208,7 +208,7 @@ func (h *consoleHandler) interopLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		message := redact.Sanitize(err.Error(), body.Password)
-		h.state.Record("账号", "互通版直登失败："+message)
+		h.state.RecordLevel("账号", core.EventLevelWarn, "互通版直登失败："+message)
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
@@ -275,7 +275,7 @@ func (h *consoleHandler) mobileLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		message := redact.Sanitize(err.Error(), body.Password)
 		message = redact.Sanitize(message, email)
-		h.state.Record("账号", "手游直登失败："+message)
+		h.state.RecordLevel("账号", core.EventLevelWarn, "手游直登失败："+message)
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
@@ -357,7 +357,13 @@ func (h *consoleHandler) login4399(w http.ResponseWriter, r *http.Request) {
 		}
 		message := redact.Sanitize(err.Error(), body.Password)
 		message = redact.Sanitize(message, username)
-		h.state.Record("账号", "4399 直登失败："+message)
+		var captchaFailure *m4399login.CaptchaFailure
+		if errors.As(err, &captchaFailure) {
+			// Structured marker so the console keeps the captcha panel visible
+			// without matching Chinese message text.
+			w.Header().Set("X-Error-Code", "captcha")
+		}
+		h.state.RecordLevel("账号", core.EventLevelWarn, "4399 直登失败："+message)
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}

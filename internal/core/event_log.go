@@ -11,6 +11,26 @@ import (
 // maxEvents bounds the in-memory console history returned by /api/status.
 const maxEvents = 300
 
+// Event levels returned in Event.Level. "debug" lines are only kept while
+// debug logging is enabled; "warn" and "error" mark problems so the console
+// (and future alerting) does not have to guess from the message text.
+const (
+	EventLevelDebug = "debug"
+	EventLevelInfo  = "info"
+	EventLevelWarn  = "warn"
+	EventLevelError = "error"
+)
+
+// NormalizeEventLevel maps unknown or empty levels to "info".
+func NormalizeEventLevel(level string) string {
+	switch level {
+	case EventLevelDebug, EventLevelWarn, EventLevelError:
+		return level
+	default:
+		return EventLevelInfo
+	}
+}
+
 // eventLog owns the in-memory console event ring and its sequence counter.
 type eventLog struct {
 	mu     sync.Mutex
@@ -34,18 +54,17 @@ func (l *eventLog) SetDebug(enabled bool) {
 	l.mu.Unlock()
 }
 
-func (l *eventLog) Record(source, message string, debug bool, room int, profile string, tokens []string) {
+func (l *eventLog) Record(source, level, message string, room int, profile string, tokens []string) {
 	l.mu.Lock()
-	if debug && !l.debug {
+	level = NormalizeEventLevel(level)
+	if level == EventLevelDebug && !l.debug {
 		l.mu.Unlock()
 		return
 	}
 	if source == "" {
 		source = "系统"
 	}
-	level := "info"
-	if debug {
-		level = "debug"
+	if level == EventLevelDebug {
 		message = "[DEBUG] " + message
 	}
 	for _, token := range tokens {

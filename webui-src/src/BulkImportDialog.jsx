@@ -27,6 +27,7 @@ export default function BulkImportDialog({ open, onClose, onChanged, running, pr
   const [profileId, setProfileId] = useState(defaultProfileId || profiles[0]?.id || '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [results, setResults] = useState([]);
   const abort = useRef(false);
   const controller = useRef(null);
@@ -37,6 +38,7 @@ export default function BulkImportDialog({ open, onClose, onChanged, running, pr
     setLabel('');
     setProfileId(defaultProfileId || profiles[0]?.id || '');
     setError('');
+    setNotice('');
     setResults([]);
   };
 
@@ -64,19 +66,27 @@ export default function BulkImportDialog({ open, onClose, onChanged, running, pr
       return;
     }
     setError('');
+    setNotice('');
     abort.current = false;
     setBusy(true);
-    const next = lines.map((_, index) => ({ index, status: 'pending', message: '' }));
-    setResults(next);
+    const rows = lines.map((line, index) => ({ index, line, status: 'pending', message: '' }));
+    const update = (index, patch) => {
+      rows[index] = { ...rows[index], ...patch };
+      setResults([...rows]);
+    };
+    setResults([...rows]);
     let ok = 0;
     let failed = 0;
     let needNames = 0;
     for (let index = 0; index < lines.length; index += 1) {
       if (abort.current) {
-        setResults(current => current.map(row => (row.status === 'pending' ? { ...row, status: 'skipped' } : row)));
+        rows.forEach((row, position) => {
+          if (row.status === 'pending') rows[position] = { ...row, status: 'skipped' };
+        });
+        setResults([...rows]);
         break;
       }
-      setResults(current => current.map(row => (row.index === index ? { ...row, status: 'running' } : row)));
+      update(index, { status: 'running' });
       const request = new AbortController();
       controller.current = request;
       try {
@@ -92,36 +102,35 @@ export default function BulkImportDialog({ open, onClose, onChanged, running, pr
         );
         ok += 1;
         if (result.status === 'need_name') needNames += 1;
-        setResults(current =>
-          current.map(row =>
-            row.index === index
-              ? {
-                  ...row,
-                  status: 'ok',
-                  message:
-                    result.status === 'need_name'
-                      ? `房间 ${(result.index ?? 0) + 1} · 需要设置游戏名`
-                      : `房间 ${(result.index ?? 0) + 1} · ${result.name || '已添加'}`,
-                }
-              : row,
-          ),
-        );
+        update(index, {
+          status: 'ok',
+          message:
+            result.status === 'need_name'
+              ? `房间 ${(result.index ?? 0) + 1} · 需要设置游戏名`
+              : `房间 ${(result.index ?? 0) + 1} · ${result.name || '已添加'}`,
+        });
       } catch (failure) {
         if (abort.current || failure.name === 'AbortError') {
-          setResults(current =>
-            current.map(row => (row.index === index ? { ...row, status: 'skipped', message: '已停止' } : row)),
-          );
+          update(index, { status: 'skipped', message: '已停止' });
           break;
         }
         failed += 1;
-        setResults(current =>
-          current.map(row =>
-            row.index === index ? { ...row, status: 'error', message: failure.message || '导入失败' } : row,
-          ),
-        );
+        update(index, { status: 'error', message: failure.message || '导入失败' });
       } finally {
         if (controller.current === request) controller.current = null;
       }
+    }
+    // Converge the textarea to the unsuccessful lines so clicking "开始导入"
+    // again only retries what failed (or was skipped after stopping) instead
+    // of re-submitting accounts that were already added.
+    const remaining = rows.filter(row => row.status !== 'ok').map(row => row.line);
+    if (remaining.length < rows.length) setText(remaining.join('\n'));
+    if (remaining.length > 0 && remaining.length < rows.length) {
+      setNotice(
+        `已移除 ${rows.length - remaining.length} 条成功记录；再次点击「开始导入」只会重试剩余的 ${remaining.length} 条。`,
+      );
+    } else if (remaining.length === rows.length) {
+      setNotice('全部未成功；原内容已保留，可直接再次点击「开始导入」重试。');
     }
     setBusy(false);
     onChanged?.();
@@ -182,6 +191,7 @@ export default function BulkImportDialog({ open, onClose, onChanged, running, pr
             helperText="例如填写 alts，会给每条会话标记为 alts-1、alts-2"
           />
           {error && <Alert severity="error">{error}</Alert>}
+          {notice && <Alert severity="info">{notice}</Alert>}
           {busy && <LinearProgress variant="determinate" value={progress} />}
           {results.length > 0 && (
             <Box sx={{ maxHeight: 220, overflowY: 'auto', border: 1, borderColor: 'divider', borderRadius: 2, p: 1 }}>

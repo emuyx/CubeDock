@@ -145,11 +145,11 @@ func NewHandler(manager Manager, admin *Admin, runtime RuntimeInfo) http.Handler
 	mux.Handle("GET /", http.FileServer(http.FS(webui.Root())))
 
 	port := h.state.Snapshot().Config.WebPort
-	allowedHosts := console.Hosts(port, console.IPv4Addresses())
+	hosts := console.NewHostValidator(port)
 	protected := admin.Protect(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !allowedHosts[r.Host] {
-			http.Error(w, "控制台访问地址无效，请使用本机或终端显示的 IP 地址", http.StatusForbidden)
+		if !hosts.Allowed(r.Host) {
+			http.Error(w, "控制台访问地址无效，请使用本机或本机当前的局域网 IP 地址访问", http.StatusForbidden)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")

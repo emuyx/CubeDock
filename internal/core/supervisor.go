@@ -381,32 +381,32 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 			cancel()
 			if probeErr != nil {
 				if ctx.Err() == nil {
-					s.manager.record("资源包", fmt.Sprintf("配置方案「%s」探测后端资源包失败：%s",
-						profile.Name, probeErr.Error()), false, 0, profile.Name)
+					s.manager.record(EventLevelWarn, "资源包", fmt.Sprintf("配置方案「%s」探测后端资源包失败：%s",
+						profile.Name, probeErr.Error()), 0, profile.Name)
 				}
 				return nil
 			}
 			missing, extra, warnings := compareResourcePacks(local.Packs, upstream)
-			s.manager.record("资源包", fmt.Sprintf("配置方案「%s」资源包预检：本地 %d / 上游 %d / 缺失 %d / 额外 %d",
-				profile.Name, len(local.Packs), len(upstream), len(missing), len(extra)), true, 0, profile.Name)
+			s.manager.record(EventLevelDebug, "资源包", fmt.Sprintf("配置方案「%s」资源包预检：本地 %d / 上游 %d / 缺失 %d / 额外 %d",
+				profile.Name, len(local.Packs), len(upstream), len(missing), len(extra)), 0, profile.Name)
 			if len(missing) == 0 {
 				// Keep a running limbo in sync with manual changes to the
 				// pack directory as well as with upstream updates.
 				if err := s.reloadLimboPacks(profile.ID, dir); err != nil {
-					s.manager.record("资源包", fmt.Sprintf("配置方案「%s」limbo 热重载失败：%s；请重启房间",
-						profile.Name, err.Error()), false, 0, profile.Name)
+					s.manager.record(EventLevelWarn, "资源包", fmt.Sprintf("配置方案「%s」limbo 热重载失败：%s；请重启房间",
+						profile.Name, err.Error()), 0, profile.Name)
 				}
 				s.markPacksChecked(profile.ID)
 				if len(extra) > 0 {
 					for _, warning := range warnings {
-						s.manager.record("资源包", warning, false, 0, profile.Name)
+						s.manager.record(EventLevelWarn, "资源包", warning, 0, profile.Name)
 					}
 				}
 				return nil
 			}
 			needPull = true
-			s.manager.record("资源包", fmt.Sprintf("配置方案「%s」检测到后端资源包变化：本地缺少 %d 个，准备重新拉取",
-				profile.Name, len(missing)), false, 0, profile.Name)
+			s.manager.record(EventLevelInfo, "资源包", fmt.Sprintf("配置方案「%s」检测到后端资源包变化：本地缺少 %d 个，准备重新拉取",
+				profile.Name, len(missing)), 0, profile.Name)
 		} else {
 			needPull = true
 		}
@@ -417,8 +417,8 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 	output, pullErr := s.manager.pullPacks(ctx, profile, name, uid)
 	if pullErr != nil {
 		if ctx.Err() == nil {
-			s.manager.record("资源包", fmt.Sprintf("配置方案「%s」自动拉取后端资源包失败：%s", profile.Name, pullErr.Error()),
-				false, 0, profile.Name)
+			s.manager.record(EventLevelError, "资源包", fmt.Sprintf("配置方案「%s」自动拉取后端资源包失败：%s", profile.Name, pullErr.Error()),
+				0, profile.Name)
 		}
 		return nil
 	}
@@ -426,22 +426,22 @@ func (s *roomSupervisor) prepareProfile(ctx context.Context, profile config.Prof
 		s.manager.logger.Printf("[packs][%s] %s", profile.Name, output)
 	}
 	if removed, warnings, dedupeErr := dedupeResourcePacks(dir); dedupeErr != nil {
-		s.manager.record("资源包", fmt.Sprintf("配置方案「%s」清理重复资源包失败：%s", profile.Name, dedupeErr.Error()),
-			false, 0, profile.Name)
+		s.manager.record(EventLevelWarn, "资源包", fmt.Sprintf("配置方案「%s」清理重复资源包失败：%s", profile.Name, dedupeErr.Error()),
+			0, profile.Name)
 	} else if len(removed) > 0 {
-		s.manager.record("资源包", fmt.Sprintf("配置方案「%s」已删除 %d 个重复资源包：%s",
-			profile.Name, len(removed), strings.Join(removed, ", ")), false, 0, profile.Name)
+		s.manager.record(EventLevelInfo, "资源包", fmt.Sprintf("配置方案「%s」已删除 %d 个重复资源包：%s",
+			profile.Name, len(removed), strings.Join(removed, ", ")), 0, profile.Name)
 	} else {
 		for _, warning := range warnings {
-			s.manager.record("资源包", warning, false, 0, profile.Name)
+			s.manager.record(EventLevelWarn, "资源包", warning, 0, profile.Name)
 		}
 	}
 	if err := s.reloadLimboPacks(profile.ID, dir); err != nil {
-		s.manager.record("资源包", fmt.Sprintf("配置方案「%s」资源包已更新，但 limbo 热重载失败：%s；请重启房间",
-			profile.Name, err.Error()), false, 0, profile.Name)
+		s.manager.record(EventLevelWarn, "资源包", fmt.Sprintf("配置方案「%s」资源包已更新，但 limbo 热重载失败：%s；请重启房间",
+			profile.Name, err.Error()), 0, profile.Name)
 	}
 	s.markPacksChecked(profile.ID)
-	s.manager.record("资源包", fmt.Sprintf("配置方案「%s」已从后端服拉取资源包", profile.Name), false, 0, profile.Name)
+	s.manager.record(EventLevelInfo, "资源包", fmt.Sprintf("配置方案「%s」已从后端服拉取资源包", profile.Name), 0, profile.Name)
 	return nil
 }
 
@@ -652,7 +652,7 @@ func (s *roomSupervisor) finishRuntime(runtime *roomRuntime) {
 		}
 		close(runtime.done)
 		s.manager.persist()
-		s.manager.record("系统", fmt.Sprintf("房间 %d 已停止", runtime.index+1), false,
+		s.manager.record(EventLevelInfo, "系统", fmt.Sprintf("房间 %d 已停止", runtime.index+1),
 			runtime.index+1, runtime.profile.Name)
 		if idle != nil {
 			close(idle)
@@ -901,7 +901,7 @@ func (s *roomSupervisor) run(ctx context.Context, index int, profile config.Prof
 			status.RetryAt = time.Now().Add(delay).Format(time.RFC3339)
 			status.UpstreamOnline = false
 		})
-		rl.event(fmt.Sprintf("%s；%.0f 秒后重试（建议：%s）", message, delay.Seconds(), errorHint))
+		rl.warn(fmt.Sprintf("%s；%.0f 秒后重试（建议：%s）", message, delay.Seconds(), errorHint))
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -926,6 +926,10 @@ var readyBroadcastSummaryInterval = 5 * time.Minute
 // performanceReportLogInterval bounds how often the room performance reports
 // are summarized in the debug log (reports are sent every minute).
 var performanceReportLogInterval = 5 * time.Minute
+
+// upstreamPingInterval is how often an online room checks that its backend
+// Minecraft server is still reachable.
+var upstreamPingInterval = 15 * time.Second
 
 // errRoomRefresh tells run that the room was deliberately closed to obtain a
 // new TanLobby room ID. It must not count as a failed attempt or enter backoff.
@@ -954,13 +958,13 @@ func (s *roomSupervisor) keepSessionFresh(ctx context.Context, creds netease.Cre
 				failures = 0
 				rl.debug("网易登录会话已刷新")
 			case errors.Is(err, netease.ErrSessionExpired):
-				rl.event("网易登录会话已过期，请重新登录；好友申请和邀请会暂停")
+				rl.warn("网易登录会话已过期，请重新登录；好友申请和邀请会暂停")
 				return
 			default:
 				failures++
 				rl.debug("网易登录会话刷新失败：" + err.Error())
 				if failures == 3 {
-					rl.event("网易登录会话连续刷新失败，社交/好友功能可能不可用；请重新登录")
+					rl.warn("网易登录会话连续刷新失败，社交/好友功能可能不可用；请重新登录")
 				}
 			}
 		}
@@ -1128,7 +1132,7 @@ func (s *roomSupervisor) autoFriendPass(ctx context.Context, index int, info aut
 		// session. A failed pass backs off for a minute like API failures.
 		if err := s.manager.AddFriendToRoomMember(ctx, index, playerID); err != nil {
 			failed = true
-			rl.event(fmt.Sprintf("自动好友邀请：向房间玩家 %d 发送失败：%s",
+			rl.warn(fmt.Sprintf("自动好友邀请：向房间玩家 %d 发送失败：%s",
 				playerID, redact.Sanitize(err.Error(), "")))
 		} else {
 			s.markAutoFriendSent(index, playerID)
@@ -1358,7 +1362,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 					chatCancelFunc()
 					nextAttempt = time.Now().Add(30 * time.Second)
 					if sessionCtx.Err() == nil {
-						rl.event("聊天/在线状态连接失败：" + err.Error() + "；30 秒后重试")
+						rl.warn("聊天/在线状态连接失败：" + err.Error() + "；30 秒后重试")
 					}
 				} else {
 					chat = client
@@ -1417,7 +1421,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 			})
 			if full {
 				conn.Close()
-				rl.event(fmt.Sprintf("房间已满（最多 %d 位玩家），拒绝了一个新连接", profile.MaxPlayers-1))
+				rl.warn(fmt.Sprintf("房间已满（最多 %d 位玩家），拒绝了一个新连接", profile.MaxPlayers-1))
 				continue
 			}
 			client, ok := conn.(*nethernet.Conn)
@@ -1428,7 +1432,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 						status.Players--
 					}
 				})
-				rl.event("收到非预期的连接类型，已关闭")
+				rl.warn("收到非预期的连接类型，已关闭")
 				continue
 			}
 			bridges.Add(1)
@@ -1455,7 +1459,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 						// Fall back to a normal headerless connection. Dropping
 						// the player here would be worse than losing the real
 						// IP, especially for TURN-relayed connections.
-						rl.event("无法确定玩家真实 IP，已回退为不透传：" + note)
+						rl.warn("无法确定玩家真实 IP，已回退为不透传：" + note)
 					} else {
 						playerEndpoint = &endpoint
 						rl.debug(fmt.Sprintf("玩家连接 %s 已启用真实 IP 透传（候选=%s）", guest.id, endpoint.Kind))
@@ -1471,7 +1475,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 					rl.debug(fmt.Sprintf("玩家连接 %s 本地服务器连接失败（耗时 %dms）：%s",
 						guest.id, time.Since(startedAt).Milliseconds(), redact.Sanitize(err.Error(), "")))
 					if playerCtx.Err() == nil {
-						rl.event("有玩家尝试进入，但本地服务器连接失败")
+						rl.warn("有玩家尝试进入，但本地服务器连接失败")
 					}
 					return
 				}
@@ -1482,7 +1486,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				if err != nil {
 					rl.debug(fmt.Sprintf("玩家连接 %s 生成后端连接密钥失败：%s",
 						guest.id, redact.Sanitize(err.Error(), "")))
-					rl.event("无法生成后端连接密钥")
+					rl.error("无法生成后端连接密钥")
 					return
 				}
 				encrypted.SetPlayerHooks(
@@ -1504,7 +1508,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 								playerLabel(info.Name), s.manager.roomOccupancy(index, profile.MaxPlayers)))
 							return
 						}
-						rl.event(fmt.Sprintf("玩家 %s 登录失败：%s",
+						rl.warn(fmt.Sprintf("玩家 %s 登录失败：%s",
 							playerLabel(info.Name), bridge.PlayStatusName(status)))
 					},
 				)
@@ -1534,7 +1538,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				}
 				if err != nil && sessionCtx.Err() == nil &&
 					!errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) && !errors.Is(err, context.Canceled) {
-					rl.event(fmt.Sprintf("玩家连接异常：%v", err))
+					rl.warn(fmt.Sprintf("玩家连接异常：%v", err))
 				}
 			}(client)
 		}
@@ -1546,7 +1550,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 	var perfLastLevel uint8
 	perfLastErr := ""
 	perfLogSince := time.Now()
-	ticker := time.NewTicker(15 * time.Second)
+	ticker := time.NewTicker(upstreamPingInterval)
 	defer ticker.Stop()
 	var refreshC <-chan time.Time
 	if refreshEvery > 0 {
@@ -1597,7 +1601,7 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				if online {
 					rl.event("上游服务器已恢复，房间继续在线")
 				} else {
-					rl.event("上游服务器不可达，等待恢复")
+					rl.warn("上游服务器不可达，等待恢复")
 				}
 				upstreamOnline = online
 			}
@@ -1606,9 +1610,19 @@ func (s *roomSupervisor) serveRoom(ctx context.Context, index int, profile confi
 				if online {
 					status.UpstreamVersion = version
 					status.Phase = "online"
+					// Clear the offline guidance only when it came from this
+					// upstream_offline phase; other errors keep their stage.
+					if status.ErrorStage == ErrorStageUpstream {
+						status.LastError = ""
+						status.ErrorStage = ""
+						status.ErrorHint = ""
+					}
 				} else {
 					status.UpstreamVersion = ""
 					status.Phase = "upstream_offline"
+					status.LastError = "上游服务器不可达，等待恢复"
+					status.ErrorStage = ErrorStageUpstream
+					status.ErrorHint = roomErrorHints[ErrorStageUpstream]
 				}
 			})
 			if stats != nil && time.Since(lastPerformance) >= performanceReportInterval {

@@ -13,7 +13,7 @@ test('error toast stays until dismissed and offers a copy button', async ({ page
   });
   await page.getByRole('button', { name: '启动全部房间' }).click();
 
-  const alert = page.getByRole('alert').filter({ hasText: '演示失败：无法启动' });
+  const alert = page.locator('.cd-toast-stack').getByRole('alert').filter({ hasText: '演示失败：无法启动' });
   await expect(alert).toBeVisible();
   await expect(alert.getByRole('button', { name: '复制' })).toBeVisible();
 

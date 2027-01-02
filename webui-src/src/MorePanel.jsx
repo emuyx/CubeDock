@@ -5,33 +5,46 @@ import Stack from './Stack.jsx';
 import { ChevronRight, Extension, HelpOutlined, Settings, Tune, Troubleshoot, Wallpaper } from './ui/index.js';
 import AppearanceDialog from './AppearanceSettings.jsx';
 import { useAppearance } from './appearance.js';
+import { PAGE_LABELS } from './pages.js';
 
 export const MORE_ITEMS = [
-  { key: 'profiles', label: '配置方案', icon: <Tune /> },
-  { key: 'components', label: '组件中心', icon: <Extension /> },
-  { key: 'diagnostics', label: '诊断', icon: <Troubleshoot /> },
-  { key: 'settings', label: '全局设置', icon: <Settings /> },
-  { key: 'faq', label: '常见问题', icon: <HelpOutlined /> },
+  { key: 'profiles', label: PAGE_LABELS.profiles, icon: <Tune /> },
+  { key: 'components', label: PAGE_LABELS.components, icon: <Extension /> },
+  { key: 'diagnostics', label: PAGE_LABELS.diagnostics, icon: <Troubleshoot /> },
+  { key: 'settings', label: PAGE_LABELS.settings, icon: <Settings /> },
+  { key: 'faq', label: PAGE_LABELS.faq, icon: <HelpOutlined /> },
 ];
 
 const SECTIONS = [
   {
     title: '房间',
     items: [
-      { key: 'profiles', label: '配置方案', description: '服务器、房间与资源包', icon: <Tune /> },
-      { key: 'components', label: '组件中心', description: '浏览与领取大厅展示组件', icon: <Extension /> },
+      { key: 'profiles', label: PAGE_LABELS.profiles, description: '服务器、房间与资源包', icon: <Tune /> },
+      {
+        key: 'components',
+        label: PAGE_LABELS.components,
+        description: '按账号浏览组件并加入配置方案',
+        icon: <Extension />,
+      },
     ],
   },
   {
     title: '工具',
-    items: [{ key: 'diagnostics', label: '诊断', description: '检查服务器、本地环境与资源包', icon: <Troubleshoot /> }],
+    items: [
+      {
+        key: 'diagnostics',
+        label: PAGE_LABELS.diagnostics,
+        description: '检查服务器、本地环境与资源包',
+        icon: <Troubleshoot />,
+      },
+    ],
   },
   {
     title: '应用',
     items: [
-      { key: 'settings', label: '全局设置', description: '启动、保活与配置备份', icon: <Settings /> },
+      { key: 'settings', label: PAGE_LABELS.settings, description: '启动、保活与配置备份', icon: <Settings /> },
       { key: 'appearance', label: '外观设置', description: '主题、玻璃效果与动画', icon: <Wallpaper /> },
-      { key: 'faq', label: '常见问题', description: '开房、进服与常见报错', icon: <HelpOutlined /> },
+      { key: 'faq', label: PAGE_LABELS.faq, description: '开房、进服与常见报错', icon: <HelpOutlined /> },
     ],
   },
 ];

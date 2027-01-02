@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Avatar,
@@ -24,40 +24,51 @@ export default function InviteFriendsDialog({ open, index, account, invitedOnly,
   const [friends, setFriends] = useState([]);
   const [selected, setSelected] = useState(() => new Set());
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [inviting, setInviting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const loadSeq = useRef(0);
+
+  const loadFriends = async () => {
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const result = await getFriendList(index);
+      if (loadSeq.current !== seq) return;
+      // Friend.UID is serialized as a string (uint64); normalize for the
+      // checkbox set and numeric invite payload.
+      setFriends(
+        (result.friends || []).map(friend => ({
+          ...friend,
+          uid: peUID(friend.pe_uid ?? friend.uid),
+          online: !!friend.online,
+          avatar_url: friend.avatar_url || '',
+        })),
+      );
+    } catch (failure) {
+      if (loadSeq.current !== seq) return;
+      setFriends([]);
+      setLoadError(failure.message || '读取好友列表失败');
+    } finally {
+      if (loadSeq.current === seq) setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (!open) return;
-    let active = true;
+    if (!open) return undefined;
+    loadSeq.current += 1;
     setSelected(new Set());
     setError('');
     setNotice('');
-    setLoading(true);
-    getFriendList(index)
-      .then(result => {
-        if (!active) return;
-        // Friend.UID is serialized as a string (uint64); normalize for the
-        // checkbox set and numeric invite payload.
-        setFriends(
-          (result.friends || []).map(friend => ({
-            ...friend,
-            uid: peUID(friend.pe_uid ?? friend.uid),
-            online: !!friend.online,
-            avatar_url: friend.avatar_url || '',
-          })),
-        );
-      })
-      .catch(failure => {
-        if (active) setError(failure.message || '读取好友列表失败');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    setFriends([]);
+    loadFriends();
     return () => {
-      active = false;
+      // Invalidate an in-flight list request when the dialog closes.
+      loadSeq.current += 1;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, index]);
 
   const allSelected = friends.length > 0 && selected.size === friends.length;
@@ -113,6 +124,17 @@ export default function InviteFriendsDialog({ open, index, account, invitedOnly,
             <Stack alignItems="center" sx={{ py: 4 }}>
               <CircularProgress size={28} />
             </Stack>
+          ) : loadError ? (
+            <Alert
+              severity="error"
+              action={
+                <Button color="inherit" size="small" onClick={loadFriends}>
+                  重试
+                </Button>
+              }
+            >
+              {loadError}
+            </Alert>
           ) : friends.length === 0 ? (
             <Alert severity="warning">没有读取到好友，或该账号暂未添加好友。</Alert>
           ) : (

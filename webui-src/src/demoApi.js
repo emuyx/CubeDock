@@ -1029,6 +1029,9 @@ export function installDemoApi() {
         case 'POST social/profile/visible':
           append('社交', '演示：资料修改已提交');
           return json({ ok: true });
+        case 'GET friends/list': {
+          return json({ index: Number(parsed.searchParams.get('index')), friends: state.socialFriends });
+        }
         case 'GET friends': {
           const index = Number(parsed.searchParams.get('index'));
           if (!Number.isInteger(index)) return failure('账号序号无效');

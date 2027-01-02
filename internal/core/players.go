@@ -490,7 +490,7 @@ func (m *Manager) addFriendToTanPlayer(ctx context.Context, index int, tanPlayer
 		err = social.AddFriend(ctx, raw, comment)
 	}
 	if err != nil {
-		m.emit("社交", fmt.Sprintf("房间 %d 向 %s 发送好友申请失败：%s", index+1, label, err.Error()))
+		m.warn("社交", fmt.Sprintf("房间 %d 向 %s 发送好友申请失败：%s", index+1, label, err.Error()))
 		return err
 	}
 	m.emit("社交", fmt.Sprintf("房间 %d 已向 %s（UID %d）发送好友申请", index+1, label, tanPlayerID))

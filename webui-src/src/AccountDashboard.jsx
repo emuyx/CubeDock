@@ -132,7 +132,8 @@ export default function AccountDashboard({
     .join(' · ');
   const phase = room.phase || 'stopped';
   const busyPhase = phase === 'starting' || phase === 'stopping';
-  const needsName = !account?.name && (account?.profile_error || '').includes('缺少游戏名');
+  const needsName =
+    account?.need_name === true || (!account?.name && (account?.profile_error || '').includes('缺少游戏名'));
   const [busy, setBusy] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [nameOpen, setNameOpen] = useState(false);
@@ -376,21 +377,23 @@ export default function AccountDashboard({
           </Stack>
           <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
             {onAutoRefreshChange && (
-              <FormControlLabel
-                control={
-                  <Switch
-                    size="small"
-                    checked={autoRefresh}
-                    onChange={event => onAutoRefreshChange(event.target.checked)}
-                  />
-                }
-                label={
-                  <Typography variant="caption" color="text.secondary">
-                    自动刷新
-                  </Typography>
-                }
-                sx={{ m: 0 }}
-              />
+              <Tooltip title="对所有页面生效（每 2 秒刷新状态），刷新页面后保留此设置">
+                <FormControlLabel
+                  control={
+                    <Switch
+                      size="small"
+                      checked={autoRefresh}
+                      onChange={event => onAutoRefreshChange(event.target.checked)}
+                    />
+                  }
+                  label={
+                    <Typography variant="caption" color="text.secondary">
+                      自动刷新（全局）
+                    </Typography>
+                  }
+                  sx={{ m: 0 }}
+                />
+              </Tooltip>
             )}
             <Button size="small" variant="outlined" startIcon={<Group />} onClick={() => setSocialOpen(true)}>
               账号社交
@@ -1052,6 +1055,7 @@ export default function AccountDashboard({
         roomId={shareableId(room)}
         ownerUid={account?.uid}
         roomName={effectiveRoom?.room_name}
+        password={effectiveRoom?.room_password}
       />
 
       <RoomSettingsDialog

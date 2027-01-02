@@ -70,6 +70,15 @@ func (e *CaptchaRequired) Error() string {
 	return "需要输入图形验证码"
 }
 
+// CaptchaFailure is returned when the login demanded a captcha but the
+// challenge could not be prepared (ID or image fetch failed). It keeps the
+// underlying message and lets callers keep the captcha form without matching
+// message text.
+type CaptchaFailure struct{ Err error }
+
+func (e *CaptchaFailure) Error() string { return e.Err.Error() }
+func (e *CaptchaFailure) Unwrap() error { return e.Err }
+
 // Service performs the 4399 mobile OAuth login. Fields are optional; New fills
 // the production endpoints.
 type Service struct {
@@ -317,11 +326,11 @@ func (s *Service) submitLogin(ctx context.Context, client *http.Client, authURL 
 func (s *Service) captchaError(ctx context.Context, client *http.Client) error {
 	id, err := randomLowerHex(96)
 	if err != nil {
-		return fmt.Errorf("生成 4399 验证码 ID 失败")
+		return &CaptchaFailure{Err: fmt.Errorf("生成 4399 验证码 ID 失败")}
 	}
 	image, contentType, err := s.getWithType(ctx, client, s.captchaURL()+url.QueryEscape(id), nil)
 	if err != nil {
-		return fmt.Errorf("获取 4399 验证码图片失败: %w", err)
+		return &CaptchaFailure{Err: fmt.Errorf("获取 4399 验证码图片失败: %w", err)}
 	}
 	s.rememberCaptchaClient(id, client)
 	return &CaptchaRequired{CaptchaID: id, Image: image, ImageType: contentType}

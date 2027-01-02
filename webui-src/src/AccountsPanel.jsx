@@ -79,7 +79,6 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
   const belowMd = useMediaQuery(theme.breakpoints.down('md'));
   const belowLg = useMediaQuery(theme.breakpoints.down('lg'));
   const mobile = appMode ? belowLg : belowMd;
-  const phone = useMediaQuery(theme.breakpoints.down('sm'));
   const [addOpen, setAddOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [playersRoom, setPlayersRoom] = useState(null);
@@ -112,9 +111,12 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         : '互通版会话';
 
   const phaseOf = account => rooms[account.index]?.phase || 'stopped';
-  // A session counts as expired when a live health check proved it invalid, or
-  // when the recorded expiry time has passed without a later successful check.
+  // The server marks expired sessions with session_state; the legacy
+  // timestamp rule stays as a fallback for older consoles/demo data:
+  // expired when a live check failed, or the recorded expiry passed without a
+  // later successful check.
   const isSessionExpired = account => {
+    if (account.session_state) return account.session_state === 'expired';
     if (account.session_error) return true;
     if (!account.expires_at) return false;
     const expires = new Date(account.expires_at);
@@ -122,7 +124,8 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
     if (account.session_checked_at && new Date(account.session_checked_at) >= expires) return false;
     return true;
   };
-  const needsName = account => !account.name && (account.profile_error || '').includes('缺少游戏名');
+  const needsName = account =>
+    account.need_name === true || (!account.name && (account.profile_error || '').includes('缺少游戏名'));
   // Open the naming dialog automatically for a new account, but only once per
   // account and only when the accounts page is visible and no other dialog is
   // in the way. Manual editing and the "起名" button remain available.
@@ -829,40 +832,23 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         fullWidth
         maxWidth="sm"
         scroll="paper"
-        slotProps={{
-          paper: {
-            sx: phone
-              ? {
-                  position: 'fixed',
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  m: 0,
-                  width: '100%',
-                  maxHeight: '92dvh',
-                  borderRadius: '28px 28px 0 0',
-                  pb: 'var(--cd-inset-bottom)',
-                }
-              : { maxWidth: 560 },
-          },
-        }}
+        presentation="sheet"
+        slotProps={{ paper: { sx: { maxWidth: 560 } } }}
       >
         <DialogTitle
           sx={{
             display: 'flex',
-            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             gap: 1,
             borderBottom: 1,
             borderColor: 'divider',
           }}
         >
-          {phone && <Box sx={{ width: 32, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto' }} />}
-          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ width: '100%' }}>
-            <span>更新房间 {reloginIndex !== null ? reloginIndex + 1 : ''} 的登录</span>
-            <IconButton aria-label="关闭" onClick={() => setReloginIndex(null)} size="small">
-              <Close />
-            </IconButton>
-          </Stack>
+          <span>更新房间 {reloginIndex !== null ? reloginIndex + 1 : ''} 的登录</span>
+          <IconButton aria-label="关闭" onClick={() => setReloginIndex(null)} size="small">
+            <Close />
+          </IconButton>
         </DialogTitle>
         <DialogContent>
           {reloginIndex !== null && (
@@ -892,40 +878,23 @@ export default function AccountsPanel({ status, onChanged, onOpenDashboard, acti
         fullWidth
         maxWidth="sm"
         scroll="paper"
-        slotProps={{
-          paper: {
-            sx: phone
-              ? {
-                  position: 'fixed',
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  m: 0,
-                  width: '100%',
-                  maxHeight: '92dvh',
-                  borderRadius: '28px 28px 0 0',
-                  pb: 'var(--cd-inset-bottom)',
-                }
-              : { maxWidth: 560 },
-          },
-        }}
+        presentation="sheet"
+        slotProps={{ paper: { sx: { maxWidth: 560 } } }}
       >
         <DialogTitle
           sx={{
             display: 'flex',
-            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             gap: 1,
             borderBottom: 1,
             borderColor: 'divider',
           }}
         >
-          {phone && <Box sx={{ width: 32, height: 4, borderRadius: 2, bgcolor: 'divider', mx: 'auto' }} />}
-          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ width: '100%' }}>
-            <span>登录网易账号</span>
-            <IconButton aria-label="关闭" onClick={() => setAddOpen(false)} size="small">
-              <Close />
-            </IconButton>
-          </Stack>
+          <span>登录网易账号</span>
+          <IconButton aria-label="关闭" onClick={() => setAddOpen(false)} size="small">
+            <Close />
+          </IconButton>
         </DialogTitle>
         <DialogContent>
           <Box sx={{ pt: 1 }}>

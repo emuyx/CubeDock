@@ -89,7 +89,7 @@ func (m *Manager) SocialFriends(ctx context.Context, index int) ([]netease.Frien
 	}
 	friends, err := admin.FriendsDetailed(ctx)
 	if err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 读取好友列表失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 读取好友列表失败：%s", index+1, err.Error()))
 		return nil, err
 	}
 	uids := make([]uint64, 0, len(friends))
@@ -134,7 +134,7 @@ func (m *Manager) SocialAddFriend(ctx context.Context, index int, uid uint64, co
 		comment = "CubeDock"
 	}
 	if err := admin.AddFriend(ctx, uid, comment); err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 发送好友申请失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 发送好友申请失败：%s", index+1, err.Error()))
 		return err
 	}
 	m.emit("社交", fmt.Sprintf("账号 %d 已发送好友申请（UID %d）", index+1, uid))
@@ -148,7 +148,7 @@ func (m *Manager) SocialDeleteFriend(ctx context.Context, index int, uid uint64)
 		return err
 	}
 	if err := admin.DeleteFriend(ctx, uid); err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 删除好友失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 删除好友失败：%s", index+1, err.Error()))
 		return err
 	}
 	m.emit("社交", fmt.Sprintf("账号 %d 已删除好友（UID %d）", index+1, uid))
@@ -162,7 +162,7 @@ func (m *Manager) SocialMarkFriend(ctx context.Context, index int, uid uint64, m
 		return err
 	}
 	if err := admin.MarkFriend(ctx, uid, mark); err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 设置好友备注失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 设置好友备注失败：%s", index+1, err.Error()))
 		return err
 	}
 	return nil
@@ -211,7 +211,7 @@ func (m *Manager) SocialSetSignature(ctx context.Context, index int, signature s
 		return err
 	}
 	if err := admin.SetSignature(ctx, signature); err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 更新签名失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 更新签名失败：%s", index+1, err.Error()))
 		return err
 	}
 	return nil
@@ -224,7 +224,7 @@ func (m *Manager) SocialSetAvatar(ctx context.Context, index int, headImage stri
 		return err
 	}
 	if err := admin.SetAvatar(ctx, headImage); err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 更新头像失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 更新头像失败：%s", index+1, err.Error()))
 		return err
 	}
 	return nil
@@ -237,7 +237,7 @@ func (m *Manager) SocialSetHeadFrame(ctx context.Context, index int, frameID str
 		return err
 	}
 	if err := admin.SetHeadFrame(ctx, frameID); err != nil {
-		m.emit("社交", fmt.Sprintf("账号 %d 更新头像框失败：%s", index+1, err.Error()))
+		m.warn("社交", fmt.Sprintf("账号 %d 更新头像框失败：%s", index+1, err.Error()))
 		return err
 	}
 	return nil

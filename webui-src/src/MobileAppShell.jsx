@@ -4,12 +4,13 @@ import { useTheme } from './ui/index.js';
 import { Article, Home, MoreHoriz, People } from './ui/index.js';
 import Typography from './Typography.jsx';
 import { MORE_ITEMS } from './MorePanel.jsx';
+import { PAGE_LABELS } from './pages.js';
 
 const NAV_ITEMS = [
-  { key: 'home', label: '首页', icon: Home },
-  { key: 'accounts', label: '账号', icon: People },
-  { key: 'console', label: '日志', icon: Article },
-  { key: 'more', label: '更多', icon: MoreHoriz },
+  { key: 'home', label: PAGE_LABELS.home, icon: Home },
+  { key: 'accounts', label: PAGE_LABELS.accounts, icon: People },
+  { key: 'console', label: PAGE_LABELS.console, icon: Article },
+  { key: 'more', label: PAGE_LABELS.more, icon: MoreHoriz },
 ];
 
 function NavButton({ item, active, wide, onClick }) {

@@ -20,16 +20,17 @@ import { useToast } from './App.jsx';
 import AccountAvatar from './AccountAvatar.jsx';
 import PhaseDot from './StatusDot.jsx';
 import PlayersDialog from './PlayersDialog.jsx';
+import { PAGE_LABELS } from './pages.js';
 
 export const PAGES = [
-  { key: 'home', label: '主页', icon: Home },
-  { key: 'accounts', label: '账号与房间', icon: RoomPreferences },
-  { key: 'profiles', label: '配置方案', icon: Tune },
-  { key: 'components', label: '组件中心', icon: Extension },
-  { key: 'console', label: '控制台', icon: Terminal },
-  { key: 'diagnostics', label: '诊断', icon: MonitorHeart },
-  { key: 'settings', label: '全局设置', icon: SettingsIcon },
-  { key: 'faq', label: '常见问题', icon: Help },
+  { key: 'home', label: PAGE_LABELS.home, icon: Home },
+  { key: 'accounts', label: PAGE_LABELS.accounts, icon: RoomPreferences },
+  { key: 'profiles', label: PAGE_LABELS.profiles, icon: Tune },
+  { key: 'components', label: PAGE_LABELS.components, icon: Extension },
+  { key: 'console', label: PAGE_LABELS.console, icon: Terminal },
+  { key: 'diagnostics', label: PAGE_LABELS.diagnostics, icon: MonitorHeart },
+  { key: 'settings', label: PAGE_LABELS.settings, icon: SettingsIcon },
+  { key: 'faq', label: PAGE_LABELS.faq, icon: Help },
 ];
 
 export function accountMode(status, account) {

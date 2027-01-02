@@ -129,8 +129,8 @@ func (m *Manager) applyAutoRenewedToken(index int, oldToken, newToken, expiresAt
 // renewAccountWithSavedPassword performs the password login with the saved
 // password and persists the new token when it still matches expectedToken.
 // It is shared by the room retry loop, startup refresh, idle keepalive and the
-// console "refresh profile" action.
-func (m *Manager) renewAccountWithSavedPassword(ctx context.Context, index int, expectedToken string, authMethod netease.AuthMethod, emit func(string)) (string, bool) {
+// console "refresh profile" action. emit receives an event level and message.
+func (m *Manager) renewAccountWithSavedPassword(ctx context.Context, index int, expectedToken string, authMethod netease.AuthMethod, emit func(level, message string)) (string, bool) {
 	m.mu.Lock()
 	if index < 0 || index >= len(m.accounts) || index >= len(m.tokens) || m.tokens[index] != expectedToken {
 		m.mu.Unlock()
@@ -150,7 +150,7 @@ func (m *Manager) renewAccountWithSavedPassword(ctx context.Context, index int, 
 		return "", false
 	}
 	if emit != nil {
-		emit("网易登录凭据已过期，正在使用本机保存的密码自动更新登录")
+		emit(EventLevelWarn, "网易登录凭据已过期，正在使用本机保存的密码自动更新登录")
 	}
 	m.renewMu.Lock()
 	renewCtx, cancel := context.WithTimeout(ctx, 100*time.Second)
@@ -165,22 +165,22 @@ func (m *Manager) renewAccountWithSavedPassword(ctx context.Context, index int, 
 		message = redact.Sanitize(message, account)
 		if emit != nil {
 			if errors.Is(err, ErrAutoRenewManual) {
-				emit(message)
+				emit(EventLevelWarn, message)
 			} else {
-				emit("自动更新登录失败：" + message)
+				emit(EventLevelError, "自动更新登录失败："+message)
 			}
 		}
 		return "", false
 	}
 	if err := m.applyAutoRenewedToken(index, expectedToken, newToken, expiresAt); err != nil {
 		if emit != nil {
-			emit("自动更新登录失败：" + redact.Sanitize(err.Error(), password))
+			emit(EventLevelError, "自动更新登录失败："+redact.Sanitize(err.Error(), password))
 		}
 		return "", false
 	}
 	m.dropSocialClient(index)
 	if emit != nil {
-		emit("已使用保存的密码自动更新登录凭据")
+		emit(EventLevelInfo, "已使用保存的密码自动更新登录凭据")
 	}
 	return newToken, true
 }
@@ -189,13 +189,16 @@ func (m *Manager) renewAccountWithSavedPassword(ctx context.Context, index int, 
 // account's locally saved password from the room retry loop. ok reports
 // whether a new session was persisted; the caller then retries with it.
 func (s *roomSupervisor) tryAutoRenewCredentials(ctx context.Context, index int, oldToken string, authMethod netease.AuthMethod, rl roomLog) (string, bool) {
-	return s.manager.renewAccountWithSavedPassword(ctx, index, oldToken, authMethod, rl.event)
+	return s.manager.renewAccountWithSavedPassword(ctx, index, oldToken, authMethod, func(level, message string) {
+		rl.record(level, message)
+	})
 }
 
 // AutoRenewAccount replaces the stored session with a fresh password login
 // using the saved password when available. It is used by the console refresh
-// action and refuses while the account has a room runtime.
-func (m *Manager) AutoRenewAccount(ctx context.Context, index int, emit func(string)) bool {
+// action and refuses while the account has a room runtime. emit receives an
+// event level and message.
+func (m *Manager) AutoRenewAccount(ctx context.Context, index int, emit func(level, message string)) bool {
 	m.mu.Lock()
 	if index < 0 || index >= len(m.tokens) || index >= len(m.accounts) {
 		m.mu.Unlock()
@@ -384,8 +387,8 @@ func (m *Manager) checkIdleAccounts(parent context.Context) {
 			// refresh it with the saved password to get a fresh expiry time.
 			if target.expiresPast {
 				if _, saved, passErr := m.AccountPassword(target.index); passErr == nil && saved {
-					if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(message string) {
-						m.Record("账号", message)
+					if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(level, message string) {
+						m.RecordLevel("账号", level, message)
 					}); ok {
 						renewed++
 					}
@@ -395,8 +398,8 @@ func (m *Manager) checkIdleAccounts(parent context.Context) {
 			_, saved, passErr := m.AccountPassword(target.index)
 			renewedOK := false
 			if passErr == nil && saved {
-				if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(message string) {
-					m.Record("账号", message)
+				if _, ok := m.renewAccountWithSavedPassword(ctx, target.index, target.token, target.method, func(level, message string) {
+					m.RecordLevel("账号", level, message)
 				}); ok {
 					renewed++
 					renewedOK = true
@@ -404,7 +407,7 @@ func (m *Manager) checkIdleAccounts(parent context.Context) {
 			}
 			if !renewedOK {
 				if markErr := m.SetAccountSessionError(target.index, target.token, "登录已过期，请更新登录"); markErr == nil && !target.hadError {
-					m.Record("账号", fmt.Sprintf("账号 %d 登录凭据已过期，请更新登录", target.index+1))
+					m.RecordLevel("账号", EventLevelWarn, fmt.Sprintf("账号 %d 登录凭据已过期，请更新登录", target.index+1))
 				}
 				failed++
 			}

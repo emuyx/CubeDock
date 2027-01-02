@@ -303,7 +303,7 @@ export default function LogsPanel({ events = [], debugEnabled = false, onDebugCh
             <Box sx={{ py: 8, textAlign: 'center', color: '#9db5a8' }}>暂无匹配日志</Box>
           ) : (
             filtered.map((event, index) => {
-              const level = event.level === 'error' ? 'error' : eventLevel(event.message);
+              const level = eventLevel(event);
               const source = event.source || '系统';
               const echo = source === '控制台' && (event.message || '').startsWith('❯');
               return (

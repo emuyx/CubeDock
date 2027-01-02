@@ -256,23 +256,7 @@ func diagnosticAccounts(accounts []AccountStatus) DiagnosticCheck {
 	expired, profileErrors, missingProfiles := 0, 0, 0
 	now := time.Now()
 	for _, account := range accounts {
-		sessionExpired := account.SessionError != ""
-		if !sessionExpired && account.ExpiresAt != "" {
-			if expiry, err := time.Parse(time.RFC3339, account.ExpiresAt); err == nil && now.After(expiry) {
-				// A successful live check after the recorded expiry means the
-				// session is still accepted by NetEase.
-				verifiedAfterExpiry := false
-				if account.SessionCheckedAt != "" {
-					if checked, checkErr := time.Parse(time.RFC3339, account.SessionCheckedAt); checkErr == nil && !checked.Before(expiry) {
-						verifiedAfterExpiry = true
-					}
-				}
-				if !verifiedAfterExpiry {
-					sessionExpired = true
-				}
-			}
-		}
-		if sessionExpired {
+		if SessionExpired(account, now) {
 			expired++
 		}
 		if account.ProfileError != "" {

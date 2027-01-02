@@ -11,7 +11,7 @@ const PATH_TIMEOUTS = {
   'session/mobile-login': 200000,
   'session/4399-login': 200000,
   'account/profile': 150000,
-  'account/set-name': 100000,
+  'account/set-name': 150000,
   'packs/refresh': 150000,
   diagnostics: 20000,
   'diagnostics/bundle': 30000,
@@ -78,6 +78,16 @@ function redirectToLogin() {
   window.location.replace(`/login${suffix}`);
 }
 
+// responseError builds an Error carrying the HTTP status and the structured
+// error code (X-Error-Code header, e.g. "unauthorized" or "captcha") so callers
+// never have to match localized message text.
+function responseError(response, message) {
+  const error = new Error(message || `HTTP ${response.status}`);
+  error.status = response.status;
+  error.code = response.headers?.get?.('X-Error-Code') || (response.status === 401 ? 'unauthorized' : '');
+  return error;
+}
+
 export async function api(path, data, method = 'POST', options = {}) {
   const init = { method, credentials: 'same-origin', headers: {} };
   if (data !== undefined) {
@@ -89,11 +99,11 @@ export async function api(path, data, method = 'POST', options = {}) {
   const response = await fetchWithTimeout(`/api/${path}`, init, timeout, options.signal);
   if (response.status === 401) {
     redirectToLogin();
-    throw new Error('登录已过期，请重新登录');
+    throw responseError(response, '登录已过期，请重新登录');
   }
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(text || `HTTP ${response.status}`);
+    throw responseError(response, text);
   }
   if (!text) return {};
   try {
@@ -115,10 +125,10 @@ export async function getDiagnosticsBundle() {
   );
   if (response.status === 401) {
     redirectToLogin();
-    throw new Error('登录已过期，请重新登录');
+    throw responseError(response, '登录已过期，请重新登录');
   }
   if (!response.ok) {
-    throw new Error((await response.text()) || `HTTP ${response.status}`);
+    throw responseError(response, await response.text());
   }
   return response.blob();
 }

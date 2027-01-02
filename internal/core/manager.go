@@ -27,7 +27,8 @@ const (
 )
 
 // Event is one console/log line. Room is 1-based and zero for system-wide
-// events; Profile names the room's configuration profile when known.
+// events; Profile names the room's configuration profile when known. Level is
+// one of "debug", "info", "warn" or "error".
 type Event struct {
 	Seq     uint64 `json:"seq,omitempty"`
 	Time    string `json:"time"`
@@ -484,18 +485,26 @@ func (m *Manager) syncRoomsLocked() {
 	}
 }
 
-func (m *Manager) emit(source, message string)  { m.record(source, message, false, 0, "") }
-func (m *Manager) trace(source, message string) { m.record(source, message, true, 0, "") }
+func (m *Manager) emit(source, message string)  { m.record(EventLevelInfo, source, message, 0, "") }
+func (m *Manager) warn(source, message string)  { m.record(EventLevelWarn, source, message, 0, "") }
+func (m *Manager) error(source, message string) { m.record(EventLevelError, source, message, 0, "") }
+func (m *Manager) trace(source, message string) { m.record(EventLevelDebug, source, message, 0, "") }
 
-// Record writes a console event from outside the manager (for example an
-// account-login adapter) using the same redaction and log file.
+// Record writes an informational console event from outside the manager (for
+// example an account-login adapter) using the same redaction and log file.
 func (m *Manager) Record(source, message string) { m.emit(source, message) }
 
-func (m *Manager) record(source, message string, debug bool, room int, profile string) {
+// RecordLevel writes a console event with an explicit level ("info", "warn" or
+// "error") from outside the manager.
+func (m *Manager) RecordLevel(source, level, message string) {
+	m.record(level, source, message, 0, "")
+}
+
+func (m *Manager) record(level, source, message string, room int, profile string) {
 	m.mu.Lock()
 	tokens := append([]string(nil), m.tokens...)
 	m.mu.Unlock()
-	m.events.Record(source, message, debug, room, profile, tokens)
+	m.events.Record(source, level, message, room, profile, tokens)
 }
 
 func (m *Manager) updateStatus(change func(*Status)) {
@@ -561,8 +570,9 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 	if globalConfigChanged(cfg, next) && m.anyRunningLocked() {
 		return fmt.Errorf("请先停止所有房间，再修改全局设置")
 	}
+	changedProfiles := changedProfileIDs(cfg, next)
 	runningProfiles := m.rooms.runningProfileIDsLocked()
-	for id := range changedProfileIDs(cfg, next) {
+	for id := range changedProfiles {
 		if runningProfiles[id] {
 			return fmt.Errorf("配置方案「%s」有房间正在运行，请先停止该房间再修改", profileDisplayName(next, id))
 		}
@@ -577,8 +587,12 @@ func (m *Manager) configure(next config.Config, expected *uint64) error {
 		return err
 	}
 	m.events.SetDebug(next.Debug)
-	m.preparedPacks = make(map[string]bool)
-	m.packCheckedAt = make(map[string]time.Time)
+	// Only the profiles whose definition changed lose their pack precheck
+	// cache; unrelated saves keep the probe comparison for other profiles.
+	for id := range changedProfiles {
+		delete(m.preparedPacks, id)
+		delete(m.packCheckedAt, id)
+	}
 	m.syncRoomsLocked()
 	return nil
 }
@@ -671,8 +685,10 @@ func (m *Manager) configureForRestore(next config.Config, expected *uint64) ([]s
 		return nil, err
 	}
 	m.accounts = nextAccounts
-	m.preparedPacks = make(map[string]bool)
-	m.packCheckedAt = make(map[string]time.Time)
+	for id := range changedProfileIDs(cfg, next) {
+		delete(m.preparedPacks, id)
+		delete(m.packCheckedAt, id)
+	}
 	m.syncRoomsLocked()
 	return warnings, nil
 }

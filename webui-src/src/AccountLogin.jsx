@@ -224,7 +224,7 @@ export default function AccountLogin({
       if (onAdded) onAdded(result);
     } catch (failure) {
       const text = failure.message || `${platformLabel}直登失败`;
-      if (is4399 && text.includes('验证码')) {
+      if (is4399 && failure.code === 'captcha') {
         // Keep the captcha panel visible so the operator can retry without
         // restarting the whole login flow. A new challenge replaces it.
         setCaptchaMessage(text);

@@ -14,6 +14,7 @@ import (
 type StateAPI interface {
 	Snapshot() core.Status
 	Record(source, message string)
+	RecordLevel(source, level, message string)
 }
 
 // AccountAPI manages accounts and their locally saved credentials.
@@ -37,7 +38,7 @@ type AccountAPI interface {
 	ClaimComponent(ctx context.Context, index int, itemID string) (netease.ComponentClaim, error)
 	AccountPassword(index int) (string, bool, error)
 	SaveAccountPassword(index int, password string) error
-	AutoRenewAccount(ctx context.Context, index int, emit func(string)) bool
+	AutoRenewAccount(ctx context.Context, index int, emit func(level, message string)) bool
 }
 
 // RoomAPI starts, stops and restarts rooms and runs console commands.

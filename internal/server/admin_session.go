@@ -62,6 +62,9 @@ func (a *Admin) Protect(next http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(path, "/api/") {
+			// Stable error code so clients can react to an expired console
+			// session without matching the localized message text.
+			w.Header().Set("X-Error-Code", "unauthorized")
 			http.Error(w, "请先登录管理页面", http.StatusUnauthorized)
 			return
 		}

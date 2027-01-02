@@ -139,10 +139,14 @@ type roomLog struct {
 	profile string
 }
 
-func (l roomLog) event(message string) {
-	l.manager.record(fmt.Sprintf("房间 %d", l.index+1), message, false, l.index+1, l.profile)
+func (l roomLog) record(level, message string) {
+	l.manager.record(level, fmt.Sprintf("房间 %d", l.index+1), message, l.index+1, l.profile)
 }
 
-func (l roomLog) debug(message string) {
-	l.manager.record(fmt.Sprintf("房间 %d", l.index+1), message, true, l.index+1, l.profile)
-}
+func (l roomLog) event(message string) { l.record(EventLevelInfo, message) }
+
+func (l roomLog) warn(message string) { l.record(EventLevelWarn, message) }
+
+func (l roomLog) error(message string) { l.record(EventLevelError, message) }
+
+func (l roomLog) debug(message string) { l.record(EventLevelDebug, message) }

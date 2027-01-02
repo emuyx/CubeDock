@@ -26,6 +26,7 @@ export const Dialog = forwardRef(function Dialog(
     fullWidth = false,
     maxWidth = 'sm',
     fullScreen = false,
+    presentation = 'auto',
     PaperProps,
     slotProps,
     scroll: _scroll,
@@ -49,20 +50,36 @@ export const Dialog = forwardRef(function Dialog(
   useEscape(event => onClose?.(event, 'escape'), open);
 
   if (!mounted) return null;
+  // presentation:
+  //   'auto'       centered dialog; in Android app mode on phones the CSS turns
+  //                every non-fullscreen dialog into a bottom sheet.
+  //   'sheet'      bottom sheet on phone widths (app or browser), centered
+  //                dialog on wider screens.
+  //   'fullScreen' full-screen dialog (same as the fullScreen prop).
+  const full = fullScreen || presentation === 'fullScreen';
+  const sheet = presentation === 'sheet';
   const paperSx = { ...(PaperProps?.sx || {}), ...(slotProps?.paper?.sx || {}), ...(sx || {}) };
   const paperClass = cx(
     'cd-dialog-paper',
-    !fullScreen && 'cd-glass',
+    !full && 'cd-glass',
     fullWidth && 'cd-dialog-paper-fullwidth',
     maxWidth && maxWidth !== false && `cd-dialog-max-${maxWidth}`,
-    fullScreen && 'cd-dialog-paper-fullscreen',
+    full && 'cd-dialog-paper-fullscreen',
+    sheet && 'cd-dialog-paper-sheet',
     PaperProps?.className,
     slotProps?.paper?.className,
     className,
     sxClass(paperSx),
   );
   return createPortal(
-    <div className={cx('cd-modal-root', fullScreen && 'cd-modal-root-fullscreen', closing && 'cd-modal-root-closing')}>
+    <div
+      className={cx(
+        'cd-modal-root',
+        full && 'cd-modal-root-fullscreen',
+        sheet && 'cd-modal-root-sheet',
+        closing && 'cd-modal-root-closing',
+      )}
+    >
       <div
         className="cd-modal-backdrop"
         onClick={

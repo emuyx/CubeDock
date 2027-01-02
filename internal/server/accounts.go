@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/emuyx/cubedock/internal/auth"
+	"github.com/emuyx/cubedock/internal/core"
 	"github.com/emuyx/cubedock/internal/netease"
 	"github.com/emuyx/cubedock/internal/redact"
 )
@@ -18,6 +19,13 @@ import (
 // errAccountChanged protects index-based account actions when another UI
 // removed or reordered accounts between the snapshot and the click.
 var errAccountChanged = errors.New("账号列表已变化，请刷新页面后重试")
+
+// Seams over the auth package so handler tests can simulate NetEase
+// responses without network access.
+var (
+	lookupProfileFor = auth.LookupProfileFor
+	setPlayerName    = auth.SetPlayerName
+)
 
 func (h *consoleHandler) validateAccount(index int, uid, email string) error {
 	if uid == "" && email == "" {
@@ -160,16 +168,16 @@ func (h *consoleHandler) refreshProfile(w http.ResponseWriter, r *http.Request) 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
-	profile, fetchErr := auth.LookupProfileFor(ctx, method, token)
+	profile, fetchErr := lookupProfileFor(ctx, method, token)
 	if fetchErr != nil && netease.IsCredentialError(fetchErr) {
 		// A saved password lets an expired session be renewed automatically;
 		// retry the profile lookup with the fresh token.
-		if h.accounts.AutoRenewAccount(ctx, body.Index, func(message string) {
-			h.state.Record("账号", message)
+		if h.accounts.AutoRenewAccount(ctx, body.Index, func(level, message string) {
+			h.state.RecordLevel("账号", level, message)
 		}) {
 			if renewed, tokenErr := h.accounts.Token(body.Index); tokenErr == nil && renewed != "" {
 				token = renewed
-				profile, fetchErr = auth.LookupProfileFor(ctx, method, token)
+				profile, fetchErr = lookupProfileFor(ctx, method, token)
 			}
 		}
 	}
@@ -179,7 +187,7 @@ func (h *consoleHandler) refreshProfile(w http.ResponseWriter, r *http.Request) 
 		if netease.IsCredentialError(fetchErr) {
 			_ = h.accounts.SetAccountSessionError(body.Index, token, "登录已过期，请更新登录")
 		}
-		h.state.Record("账号", fmt.Sprintf("房间 %d 游戏名解析失败：%s", body.Index+1, message))
+		h.state.RecordLevel("账号", core.EventLevelWarn, fmt.Sprintf("房间 %d 游戏名解析失败：%s", body.Index+1, message))
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}
@@ -235,12 +243,27 @@ func (h *consoleHandler) setAccountName(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "账号登录方式无效", http.StatusBadRequest)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 75*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 	defer cancel()
-	profile, err := auth.SetPlayerName(ctx, method, token, name)
+	profile, err := setPlayerName(ctx, method, token, name)
+	if err != nil && netease.IsCredentialError(err) {
+		// Same recovery as refreshProfile: a saved password lets an expired
+		// session be renewed automatically, then retry once with the fresh token.
+		if h.accounts.AutoRenewAccount(ctx, body.Index, func(level, message string) {
+			h.state.RecordLevel("账号", level, message)
+		}) {
+			if renewed, tokenErr := h.accounts.Token(body.Index); tokenErr == nil && renewed != "" {
+				token = renewed
+				profile, err = setPlayerName(ctx, method, token, name)
+			}
+		}
+	}
 	if err != nil {
 		message := redact.Sanitize(err.Error(), token)
-		h.state.Record("账号", fmt.Sprintf("房间 %d 设置游戏名失败：%s", body.Index+1, message))
+		if netease.IsCredentialError(err) {
+			_ = h.accounts.SetAccountSessionError(body.Index, token, "登录已过期，请更新登录")
+		}
+		h.state.RecordLevel("账号", core.EventLevelWarn, fmt.Sprintf("房间 %d 设置游戏名失败：%s", body.Index+1, message))
 		http.Error(w, message, http.StatusBadRequest)
 		return
 	}

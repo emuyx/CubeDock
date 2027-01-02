@@ -197,6 +197,10 @@ func (s *roomSupervisor) recordLimboLine(profileName, line string) {
 	case strings.Contains(lower, "login"), strings.Contains(lower, "encryption"),
 		strings.Contains(lower, "failed"), strings.Contains(lower, "panic"),
 		strings.Contains(lower, "accept:"), strings.Contains(lower, "start game:"):
-		s.manager.record("limbo", line, false, 0, profileName)
+		level := EventLevelInfo
+		if strings.Contains(lower, "failed") || strings.Contains(lower, "panic") {
+			level = EventLevelWarn
+		}
+		s.manager.record(level, "limbo", line, 0, profileName)
 	}
 }

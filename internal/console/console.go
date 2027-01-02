@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 	"unicode"
 )
 
@@ -139,6 +141,63 @@ func Hosts(port int, addresses []net.IP) map[string]bool {
 		allowed[net.JoinHostPort(ip.String(), portText)] = true
 	}
 	return allowed
+}
+
+const (
+	hostCacheTTL      = 20 * time.Second
+	hostRefreshMinGap = time.Second
+)
+
+// HostValidator checks the Host header against loopback names and the machine's
+// current interface addresses. The interface list is cached briefly and
+// refreshed on a miss, so a DHCP change, VPN or hotspot switch does not need a
+// restart to reach the console from the new address.
+type HostValidator struct {
+	port    int
+	mu      sync.Mutex
+	hosts   map[string]bool
+	loaded  time.Time
+	ttl     time.Duration
+	minGap  time.Duration
+	now     func() time.Time
+	address func() []net.IP
+}
+
+// NewHostValidator returns a validator for the console port.
+func NewHostValidator(port int) *HostValidator {
+	return &HostValidator{
+		port:    port,
+		ttl:     hostCacheTTL,
+		minGap:  hostRefreshMinGap,
+		now:     time.Now,
+		address: IPv4Addresses,
+	}
+}
+
+func (v *HostValidator) refreshLocked(now time.Time) {
+	v.hosts = Hosts(v.port, v.address())
+	v.loaded = now
+}
+
+// Allowed reports whether the request's Host header is acceptable.
+func (v *HostValidator) Allowed(hostHeader string) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	now := v.now()
+	fresh := v.hosts != nil && now.Sub(v.loaded) < v.ttl
+	if !fresh {
+		v.refreshLocked(now)
+	}
+	if v.hosts[hostHeader] {
+		return true
+	}
+	if fresh && now.Sub(v.loaded) >= v.minGap {
+		// A miss may mean the network changed since the cache was built (new
+		// DHCP lease, wired/wireless switch, VPN); refresh once and retry.
+		v.refreshLocked(now)
+		return v.hosts[hostHeader]
+	}
+	return false
 }
 
 // URLs prints the local and LAN console endpoints.

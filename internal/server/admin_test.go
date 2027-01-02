@@ -79,6 +79,24 @@ func TestAdminLoginProtectAndPasswordChange(t *testing.T) {
 	}
 }
 
+// Unauthenticated API requests carry a stable error code so clients react to
+// an expired console session without matching the Chinese message text.
+func TestProtectSetsUnauthorizedErrorCode(t *testing.T) {
+	admin := newConfiguredAdmin(t, "owner", "correct-horse")
+	protected := admin.Protect(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	response := httptest.NewRecorder()
+	protected.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d", response.Code)
+	}
+	if got := response.Header().Get("X-Error-Code"); got != "unauthorized" {
+		t.Fatalf("X-Error-Code = %q, want unauthorized", got)
+	}
+}
+
 func TestAdminSetupFlow(t *testing.T) {
 	manager, err := core.New(t.TempDir(), config.Defaults(), nil, nil)
 	if err != nil {
